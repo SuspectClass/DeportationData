@@ -15,11 +15,12 @@ geography codes as text, even when they look numeric. A blank is missing or
 inapplicable information, not zero or “No.” Dates with an offset include time-zone
 information; preserve the original column when converting dates in a spreadsheet.
 
-Every file starts with `include_in_analysis`, currently `True` throughout. Keep
-that value when filtering. Records that DeportationData marked for removal as
-duplicates have already been excluded from the arrest, admissions, and detainer
-files. A person can still appear more than once because they had several events.
-Do not remove repeated person IDs to clean up duplicates.
+Each file contains only rows that pass its selection and duplicate rules,
+described below. Records that DeportationData marked for removal as duplicates
+have already been excluded from the arrest, admissions, and detainer files.
+There is no additional inclusion column to filter. A person can still appear
+more than once because they had several events. Do not remove repeated person
+IDs to clean up duplicates.
 
 For a pivot table, **Count** counts nonblank rows; **Distinct Count** counts each
 different ID once. Use the latter when asking how many people are represented.
@@ -49,8 +50,6 @@ period. For completed-stay duration, exclude blank `stay_book_out_date_time`
 values and average `stay_length_days`.
 
 ### Columns
-
-- **include_in_analysis** — Analysis inclusion flag; currently `True` for every exported journey.
 
 - **journey_id** — Unique reference for this arrest and its associated detention journey. Count it for arrest/journey totals.
 
@@ -154,8 +153,6 @@ with each jail's selected stays. For city detail, use `origin_state_city`; keep
 period, filter `jail_admission_at`, not `entry_date` (which concerns U.S. entry).
 
 ### Columns
-
-- **include_in_analysis** — Analysis inclusion flag; all current rows are included.
 
 - **unique_identifier** — Anonymized person ID. Use distinct count for people.
 
@@ -280,8 +277,6 @@ blanks and can make a partially observed total look complete.
 
 ### Columns
 
-- **include_in_analysis** — All exported dates are included; this does not certify complete measurements for every facility.
-
 - **date** — Date of the population measurement, for daily plots/calendar grouping.
 
 - **CALHOMI** — Source `daily_pop` for Calhoun County Jail.
@@ -338,8 +333,6 @@ blank or unclear outcomes visible. Do not filter out rows just because
 `apprehension_date` is blank; the request itself can still be dated and valid.
 
 ### Columns
-
-- **include_in_analysis** — Whether to include the request in analysis. All exported rows are `True`; requests marked for removal as duplicates have already been removed.
 
 - **detainer_prepare_date** — Request preparation/issuance date. Use for request-volume pivots, not apprehension or U.S. entry dates.
 
@@ -411,7 +404,7 @@ blank or unclear outcomes visible. Do not filter out rows just because
    duplicate-removal flag is blank. Keep all original information, including
    any arrest, case and U.S. departure details already present in this source.
 3. Arrange request/facility information toward the left and duplicate/source
-   references toward the right. Add the analysis-inclusion flag.
+   references toward the right.
 
 All available request dates are included; outcomes remain as recorded by the
 source. This selection does not cover every possible detainer recipient in
@@ -485,6 +478,12 @@ one selected jail visit and one arrest origin per person/stay. A later event or
 separate stay involving the same person can still be a valid additional row.
 In the population file, a repeated facility/date uses the first nonblank value;
 the person-event duplicate flags do not apply to that file.
+
+The analysis notebook displays an inclusion audit with the number of rows kept,
+the source rows considered, duplicate exclusions, and other exclusions. This
+audit records how the spreadsheets were prepared; it is not an additional
+spreadsheet or a set of columns in these files. The exported files contain the
+retained rows only.
 
 The analytical goal is January 2025 through the latest complete usable month,
 with earlier context. **Current exports do not enforce one common date window
