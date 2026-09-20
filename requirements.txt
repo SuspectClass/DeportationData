@@ -1,0 +1,21 @@
+# Core data analysis dependencies
+pandas>=3.0.0
+pyarrow>=25.0.0
+duckdb>=1.5.0
+numpy>=2.0.0
+matplotlib>=3.10.0
+seaborn>=0.13.0
+statsmodels>=0.14.0
+scipy>=1.18.0
+tqdm>=4.67.0
+
+# Jupyter environment
+jupyter>=1.1.0
+ipykernel>=7.0.0
+nbformat>=5.10.0
+nbstripout>=0.9.0
+nbqa>=1.9.0
+
+# Testing and code quality
+pytest>=9.0.0
+mypy>=1.19.0

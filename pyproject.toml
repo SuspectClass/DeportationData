@@ -1,0 +1,36 @@
+[project]
+name = "deportation"
+version = "0.1.0"
+description = "ICE Deportation and Detention Data Analysis"
+requires-python = ">=3.11"
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+ignore_missing_imports = true
+show_error_codes = true
+pretty = true
+
+exclude = [
+    "^build/",
+    "^dist/",
+    "^\\.venv/",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+pythonpath = ["."]
+addopts = "-v --tb=short"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
