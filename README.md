@@ -6,6 +6,7 @@ Jupyter notebooks and Python analysis tools for exploring administrative immigra
 
 ## Table of Contents
 - [Datasets](#datasets)
+- [Obtaining and placing input data](#obtaining-and-placing-input-data)
 - [Quick Start](#quick-start)
 - [Project Structure](#project-structure)
 - [Notebook Contents](#notebook-contents)
@@ -29,6 +30,51 @@ The analysis queries the five core Parquet datasets located in `../parquet`:
 | `joined-arrests-detention-stays-latest.parquet` | Arrests linked to subsequent detention stays | ~886,369 | Oct 2022 – Aug 2026 |
 
 ---
+
+## Obtaining and placing input data
+
+Download the processed ICE files from the [Deportation Data Project ICE data
+page](https://deportationdata.org/data/processed/ice). The page provides a
+Parquet download (usually as a ZIP archive), and links to the [ICE core data
+codebook](https://deportationdata.org/docs/ice/codebook.html). Unzip the five
+files listed above into:
+
+```text
+/Users/sgifford/Documents/DeportationData/parquet/
+```
+
+Keep the filenames exactly as shown in the Datasets table. The code does not
+include copies of these large source files and does not recreate them; they
+are the processed source data supplied by the Deportation Data Project. If the
+project publishes a newer release, download its corresponding five files and
+update the inventory dates after checking the schema against the codebook.
+
+The notebook also expects these smaller local reference inputs:
+
+```text
+data/ice_criminal_offense_levels_business_rules.tsv
+data/geography/us_place_to_county_2020_mcdc.csv
+data/geography/mi_place_aliases.csv
+data/geography/census_gazetteer_2025/2025_gaz_place_26.txt
+data/geography/census_gazetteer_2025/2025_gaz_counties_26.txt
+```
+
+The geography files are the downloaded Census/Missouri Census Data Center
+references described later in this README; the aliases file is maintained for
+this project. The offense TSV is the local tab-separated version of the ICE
+offense-level business-rules crosswalk. For the Pax population analysis, also
+place the County Jails utilization source at:
+
+```text
+County Jails/Detention Utilization /michigan.csv
+```
+
+That utilization file is an external local input and cannot be regenerated
+from the Deportation Data Project files. The notebook validates every required
+path before opening DuckDB and raises an error listing the missing paths and
+the download location. The TSV spreadsheet extracts and `exports/EXPORTS.docx`
+are generated outputs; rerun the notebook's export cells to recreate them.
+
 
 ## Quick Start
 

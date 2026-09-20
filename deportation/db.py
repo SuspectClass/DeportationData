@@ -8,7 +8,7 @@ import os
 from typing import List, Optional
 import duckdb
 import pandas as pd
-from deportation.config import DATASET_FILES
+from deportation.config import DATASET_FILES, validate_required_files
 
 _DEFAULT_CON: Optional[duckdb.DuckDBPyConnection] = None
 
@@ -27,10 +27,12 @@ def get_db(db_path: str = ":memory:") -> duckdb.DuckDBPyConnection:
         Connection with registered views: arrests, detainers, detention_stays,
         detention_stints, joined_arrests_stays.
     """
+    # Fail at setup with the missing path and download instructions instead of
+    # silently creating an incomplete set of views.
+    validate_required_files(DATASET_FILES, label='core Deportation Data Parquet files')
     con = duckdb.connect(db_path)
     for view_name, file_path in DATASET_FILES.items():
-        if os.path.exists(file_path):
-            con.execute(f"CREATE OR REPLACE VIEW {view_name} AS SELECT * FROM read_parquet('{file_path}')")
+        con.execute(f"CREATE OR REPLACE VIEW {view_name} AS SELECT * FROM read_parquet('{file_path}')")
     return con
 
 
