@@ -36,8 +36,8 @@ destinations, recorded routes and stay outcomes. Count `journey_id` for journeys
 use a distinct count of `person_id` for people. The county assignment describes
 the arrest; detention destinations can be outside Oakland County or Michigan.
 
-The combination of `city_key` and `stint_1_facility_name` shows the first
-recorded detention destination from each arrest city. `apprehension_date`
+The combination of `arrest_city` and `stint_1_facility_name` shows the first
+recorded detention destination from each arrest city. `arrest_date`
 identifies the arrest period. Completed-stay duration summaries should use only
 rows with a recorded `stay_book_out_date_time`; `stay_length_days` gives their
 duration.
@@ -61,7 +61,13 @@ visible. All available qualifying arrest dates are included.
 
 - **`arrest_county_name`, `arrest_county_fips`** — Assigned county and its standard geographic code: Oakland County, `26125`. Assignment uses the recorded city, not an exact arrest address.
 
-- **`apprehension_date`** — Arrest date; use for monthly arrest comparisons.
+- **`arrest_date`** — Arrest date, renamed from the source field `apprehension_date`; use for monthly arrest comparisons.
+
+- **`arrest_city`, `arrest_city_original`, `arrest_state`** — Normalized arrest city, original source city, and source-filled state. These are renamed from the journey fields `city_key`, `city`, and `state`.
+
+- **`arrest_landmark`** — Arrest event landmark, renamed from the journey field `location`. It may be a location or an ICE organizational category such as ERO STREET ARREST; use `arrest_city` for city comparisons.
+
+- **`arrest_at`** — Arrest date/time retained from the apprehension event, renamed from the journey field `entered_at`; it is not detention book-in.
 
 - **`stint_1_facility_code`, `stint_1_facility_name`, `stint_1_id`** — Code, name and source ID of the first recorded detention stint.
 
@@ -76,16 +82,6 @@ visible. All available qualifying arrest dates are included.
 - **`stint_3_entry_at`, `stint_3_exit_at`, `stint_3_release_reason`** — Third stint's book-in, book-out and facility-exit reason.
 
 - **`full_recorded_route`** — All available detention facility names in order, separated by ` -> `, including visits beyond the first three. Does not include the arrest location or final outcome; repeated facility visits remain visible.
-
-- **`location`** — Arrest event landmark: a location or an ICE organizational category such as ERO STREET ARREST. Use `city_key` for city comparisons.
-
-- **`city`, `state`** — Original arrest city and source-filled arrest state, not detention-facility geography.
-
-- **`city_key`** — Arrest-city name with capitalization and recognized spelling variations made consistent. Recommended field for grouping cities.
-
-- **`entered_at`** — Arrest date/time retained from the apprehension event; not detention book-in.
-
-- **`event_type`, `stop_order`** — Always `apprehension` and `0` in this file, identifying the arrest as the starting point. Use the numbered stint columns for subsequent facility visits.
 
 - **`has_detention_stay`** — Whether DeportationData associated a stay with this arrest. This does not establish that information about every facility visit is available.
 
@@ -129,7 +125,7 @@ visible. All available qualifying arrest dates are included.
 4. Put the first three visits in separate column groups on the arrest row. Add
    a readable route containing all recorded visits, including later ones.
 
-All available qualifying arrest dates are included. Filter `apprehension_date`
+All available qualifying arrest dates are included. Filter `arrest_date`
 for your analysis period. Missing detention columns mean no corresponding
 information was found; they do not prove that the person was never detained.
 
