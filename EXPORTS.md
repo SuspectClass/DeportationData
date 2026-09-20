@@ -1,34 +1,27 @@
 # Spreadsheet export reference
 
 These four spreadsheets help you explore arrests, detention, and detainer
-requests using filters and pivot tables. Each file brings related information
+requests in Oakland County, MI. Each file brings related information
 together so you can use it on its own. This guide explains what each row means,
 which columns to use, and how the information was selected and combined.
+
+The section headings below match the converted spreadsheet or tab names:
+`oakland_arrest_journeys`, `four_county_jail_admissions`,
+`facility_daily_population`, and `oakland_detainers`.
 
 Each **Columns** section describes every column, grouping related ones together.
 Definitions follow the
 [Deportation Data Project ICE core data codebook](https://deportationdata.org/docs/ice/codebook.html),
 which also identifies information whose meaning or reliability is uncertain.
 
-Import with a tab delimiter. Keep person, journey, stay, stint, facility and
-geography codes as text, even when they look numeric. A blank is missing or
+## Using these spreadsheets
+
+Keep person, journey, stay, stint, facility and geography codes as text, even
+when they look numeric. A blank is missing or
 inapplicable information, not zero or “No.” Dates with an offset include time-zone
 information; preserve the original column when converting dates in a spreadsheet.
 
-Each file contains only rows that pass its selection and duplicate rules,
-described below. Records that DeportationData marked for removal as duplicates
-have already been excluded from the arrest, admissions, and detainer files.
-There is no additional inclusion column to filter. A person can still appear
-more than once because they had several events. Do not remove repeated person
-IDs to clean up duplicates.
-
-For a pivot table, **Count** counts nonblank rows; **Distinct Count** counts each
-different ID once. Use the latter when asking how many people are represented.
-If your spreadsheet does not support distinct counts, ordinary row counts should
-be labeled as events or stays, not people. Filter dates separately in each file:
-their date ranges differ, and the final month may be incomplete.
-
-## oakland_arrest_journeys.tsv
+## oakland_arrest_journeys
 
 ### Overview
 
@@ -43,23 +36,32 @@ destinations, recorded routes and stay outcomes. Count `journey_id` for journeys
 use a distinct count of `person_id` for people. The county assignment describes
 the arrest; detention destinations can be outside Oakland County or Michigan.
 
-For example, put `city_key` in pivot rows and count `journey_id` to compare
-arrest locations. Put `stint_1_facility_name` in columns to see the first recorded
-detention destination from each city. Use `apprehension_date` to choose your
-period. For completed-stay duration, exclude blank `stay_book_out_date_time`
-values and average `stay_length_days`.
+The combination of `city_key` and `stint_1_facility_name` shows the first
+recorded detention destination from each arrest city. `apprehension_date`
+identifies the arrest period. Completed-stay duration summaries should use only
+rows with a recorded `stay_book_out_date_time`; `stay_length_days` gives their
+duration.
+
+### Selection and duplicate handling
+
+Only arrests with a city assigned unambiguously to Oakland County and enough
+identifying information to build a journey are included. Arrests and facility
+visits marked `duplicate_drop_row = True` are already removed, and identical
+selected records are combined. Separate arrests involving the same person
+remain separate journeys; repeated facility visits within a journey remain
+visible. All available qualifying arrest dates are included.
 
 ### Columns
 
-- **journey_id** — Unique reference for this arrest and its associated detention journey. Count it for arrest/journey totals.
+- **`journey_id`** — Unique reference for this arrest and its associated detention journey. Count it for arrest/journey totals.
 
-- **person_id** — Anonymized source person ID, renamed from `unique_identifier`. Use distinct count for people.
+- **`person_id`** — Anonymized source person ID, renamed from `unique_identifier`. Use distinct count for people.
 
-- **stay_id** — Linked detention-stay ID. Blank when no stay was linked.
+- **`stay_id`** — Linked detention-stay ID. Blank when no stay was linked.
 
 - **`arrest_county_name`, `arrest_county_fips`** — Assigned county and its standard geographic code: Oakland County, `26125`. Assignment uses the recorded city, not an exact arrest address.
 
-- **apprehension_date** — Arrest date; use for monthly arrest pivots.
+- **`apprehension_date`** — Arrest date; use for monthly arrest comparisons.
 
 - **`stint_1_facility_code`, `stint_1_facility_name`, `stint_1_id`** — Code, name and source ID of the first recorded detention stint.
 
@@ -73,41 +75,41 @@ values and average `stay_length_days`.
 
 - **`stint_3_entry_at`, `stint_3_exit_at`, `stint_3_release_reason`** — Third stint's book-in, book-out and facility-exit reason.
 
-- **full_recorded_route** — All available detention facility names in order, separated by ` -> `, including visits beyond the first three. Does not include the arrest location or final outcome; repeated facility visits remain visible.
+- **`full_recorded_route`** — All available detention facility names in order, separated by ` -> `, including visits beyond the first three. Does not include the arrest location or final outcome; repeated facility visits remain visible.
 
-- **location** — Arrest event landmark: a location or an ICE organizational category such as ERO STREET ARREST. Use `city_key` for city pivots.
+- **`location`** — Arrest event landmark: a location or an ICE organizational category such as ERO STREET ARREST. Use `city_key` for city comparisons.
 
 - **`city`, `state`** — Original arrest city and source-filled arrest state, not detention-facility geography.
 
-- **city_key** — Arrest-city name with capitalization and recognized spelling variations made consistent. Recommended field for grouping cities.
+- **`city_key`** — Arrest-city name with capitalization and recognized spelling variations made consistent. Recommended field for grouping cities.
 
-- **entered_at** — Arrest date/time retained from the apprehension event; not detention book-in.
+- **`entered_at`** — Arrest date/time retained from the apprehension event; not detention book-in.
 
 - **`event_type`, `stop_order`** — Always `apprehension` and `0` in this file, identifying the arrest as the starting point. Use the numbered stint columns for subsequent facility visits.
 
-- **has_detention_stay** — Whether DeportationData associated a stay with this arrest. This does not establish that information about every facility visit is available.
+- **`has_detention_stay`** — Whether DeportationData associated a stay with this arrest. This does not establish that information about every facility visit is available.
 
 - **`stay_book_out_date_time`, `stay_release_reason`** — End of the entire detention stay and final release reason. A missing end generally means the person was still detained when ICE compiled the records; later outcomes may be unknown.
 
-- **stay_length_days** — Source whole-stay duration, including fractional days. For completed-duration summaries, restrict to records with a stay book-out.
+- **`stay_length_days`** — Source whole-stay duration, including fractional days. For completed-duration summaries, restrict to records with a stay book-out.
 
-- **expected_stints** — Number of stints reported by the linked stay source; not a prediction.
+- **`expected_stints`** — Number of stints reported by the linked stay source; not a prediction.
 
-- **recorded_stints** — Number of facility visits found for this stay after removing duplicates; can exceed the three individually displayed visits.
+- **`recorded_stints`** — Number of facility visits found for this stay after removing duplicates; can exceed the three individually displayed visits.
 
-- **booking_before_apprehension** — A recorded facility visit begins before the arrest date/time. Review before calculating arrest-to-booking delay; the source's arrest-to-stay matching is approximate.
+- **`booking_before_apprehension`** — A recorded facility visit begins before the arrest date/time. Review before calculating arrest-to-booking delay; the source's arrest-to-stay matching is approximate.
 
-- **stint_count_mismatch** — The number of facility visits found differs from the count reported for the stay. `False` does not establish completeness if the reported count is missing.
+- **`stint_count_mismatch`** — The number of facility visits found differs from the count reported for the stay. `False` does not establish completeness if the reported count is missing.
 
-- **order_uncertain** — A facility entry time is missing or shared by two visits, so their actual order is uncertain. Filter to `False` when your question requires a clear transfer sequence.
+- **`order_uncertain`** — A facility entry time is missing or shared by two visits, so their actual order is uncertain. Filter to `False` when your question requires a clear transfer sequence.
 
 - **`file_original_arrest`, `sheet_original_arrest`, `row_original_arrest`** — Original arrest file, worksheet and row number, for finding the source record.
 
 - **`file_original_stint`, `sheet_original_stint`, `row_original_stint`** — Blank in this file. The row starts with an arrest, which has no facility-visit source reference of its own. Use the numbered stint IDs to identify the detention records.
 
-- **counting_grain** — Reminder that a row represents a source arrest/journey.
+- **`counting_grain`** — Reminder that a row represents a source arrest/journey.
 
-- **source_row_complete** — Person ID and the original arrest file/sheet/row reference are available. Required for inclusion here, so exported rows should be `True`.
+- **`source_row_complete`** — Person ID and the original arrest file/sheet/row reference are available. Required for inclusion here, so exported rows should be `True`.
 
 ### How the file is prepared
 
@@ -131,13 +133,17 @@ All available qualifying arrest dates are included. Filter `apprehension_date`
 for your analysis period. Missing detention columns mean no corresponding
 information was found; they do not prove that the person was never detained.
 
-## four_county_jail_admissions.tsv
+## four_county_jail_admissions
 
 ### Overview
 
 **Each row is one person's detention stay, represented by the first visit to
-any of the four selected county jails during that stay.** The assumed jails are
-Calhoun, Monroe, St. Clair and Chippewa; Monroe has two facility codes.
+any of the four provisionally selected county-jail facility groups during that
+stay.** The current analysis uses Calhoun, Monroe, St. Clair and Chippewa;
+Monroe has two facility codes. This selection implements the working scope of
+the analysis; it is not a verified exhaustive list of county facilities
+participating in ICE detention. Facility identity and coverage require source
+verification where they affect a conclusion.
 
 Use this file to compare the first selected jail reached, associated arrest
 city/state, and facility/stay durations. Count rows for selected person/stay
@@ -146,23 +152,32 @@ can appear several times. A stay visiting several selected jails appears only
 once: this is not all jail admissions or all transfers. It does not yet contain
 North Lake transfer-lag columns.
 
-For a useful first pivot, put `detention_facility_group` in rows, `origin_state`
-in columns, and count `stay_ID`. This compares the arrest origins associated
-with each jail's selected stays. For city detail, use `origin_state_city`; keep
+`detention_facility_group` and `origin_state` support comparisons of arrest
+origins associated with each jail's selected stays. `stay_ID` identifies the
+stays being counted. For city detail, use `origin_state_city`; keep
 `Unlinked or missing` visible so the gaps are apparent. For a jail-admission
 period, filter `jail_admission_at`, not `entry_date` (which concerns U.S. entry).
 
+### Selection and duplicate handling
+
+Stays qualify when a visit to a selected jail begins on or after January 1,
+2025. After source-marked duplicate visits are removed, the file keeps the first
+selected jail visit in each person's qualifying stay, even if that first visit
+began earlier. This one-visit-per-stay selection is not duplicate removal:
+later valid visits are omitted deliberately. Separate stays for the same person
+remain, including stays without a matched arrest.
+
 ### Columns
 
-- **unique_identifier** — Anonymized person ID. Use distinct count for people.
+- **`unique_identifier`** — Anonymized person ID. Use distinct count for people.
 
 - **`stay_ID`, `stint_ID`** — Source detention-stay and selected facility-stint IDs; keep as text.
 
-- **detention_facility_group** — Calhoun, Monroe, St. Clair or Chippewa County Jail; the main field for comparing the selected jails. The selection does not include Oakland County Jail. No stints were found under its assumed code, `OAKLAMI`, in the source used here.
+- **`detention_facility_group`** — Calhoun, Monroe, St. Clair or Chippewa County Jail; the main field for comparing the selected jails. The selection does not include Oakland County Jail. No stints were found under its provisionally selected code, `OAKLAMI`, in the source used here.
 
 - **`detention_facility`, `detention_facility_code`** — Selected stint's source facility name/code. The code distinguishes Monroe components.
 
-- **stint_order** — This visit's position among the recorded facility visits in this stay, starting at 1; not a lifetime detention count.
+- **`stint_order`** — This visit's position among the recorded facility visits in this stay, starting at 1; not a lifetime detention count.
 
 - **`jail_admission_at`, `jail_release_at`** — When this facility visit began and ended. Use these for jail admission dates and completed-visit duration.
 
@@ -178,15 +193,15 @@ period, filter `jail_admission_at`, not `entry_date` (which concerns U.S. entry)
 
 - **`origin_city`, `origin_state`, `origin_state_city`** — Linked arrest city, state and combined label. Missing city becomes `Unlinked or missing`; missing state becomes `Unknown`. These are neither residence nor preceding detention facility.
 
-- **origin_linked** — `True` when an arrest-city value is available. It does not independently confirm that the arrest was matched to the correct stay.
+- **`origin_linked`** — `True` when an arrest-city value is available. It does not independently confirm that the arrest was matched to the correct stay.
 
-- **apprehension_date** — Selected linked arrest date; may precede the admission window.
+- **`apprehension_date`** — Selected linked arrest date; may precede the admission window.
 
 - **`apprehension_city_common_case`, `apprehension_city_original`, `apprehension_state_filled_in`** — Source arrest-city variants and source-filled state used for origin labels. No arrest-county assignment is added here.
 
-- **event_landmark** — Linked arrest landmark or ICE organizational label; not reliably a municipality.
+- **`event_landmark`** — Linked arrest landmark or ICE organizational label; not reliably a municipality.
 
-- **multiple_linked_arrests** — Several arrest records were available for this person and stay; the earliest was used. Blank when no associated arrest record was found.
+- **`multiple_linked_arrests`** — Several arrest records were available for this person and stay; the earliest was used. Blank when no associated arrest record was found.
 
 - **`city`, `state`, `county`** — Selected detention facility location, not arrest origin or residence.
 
@@ -198,17 +213,17 @@ period, filter `jail_admission_at`, not `entry_date` (which concerns U.S. entry)
 
 - **`birth_year`, `citizenship_country`, `gender`, `ethnicity`, `marital_status`, `religion`** — Source person characteristics; gender, ethnicity and religion reflect ICE classifications. Missing values do not establish absence.
 
-- **book_in_criminality** — Recorded booking category: conviction, pending charge, or other immigration violator.
+- **`book_in_criminality`** — Recorded booking category: conviction, pending charge, or other immigration violator.
 
 - **`msc_charge`, `most_serious_conviction_code`** — Recorded most-serious conviction description and offense code. Use `msc_charge` for a readable category; the code is available for checking classifications against an offense reference.
 
-- **conviction** — Source grouping into violent crime, nonviolent crime or none.
+- **`conviction`** — Source grouping into violent crime, nonviolent crime or none.
 
-- **felon** — Source aggravated-felony flag; the codebook expresses uncertainty about its use.
+- **`felon`** — Source aggravated-felony flag; the codebook expresses uncertainty about its use.
 
 - **`case_category`, `case_status`, `case_threat_level`** — Recorded case category/status and conviction-related ICE threat classification. Status may describe when ICE compiled the records rather than jail admission. Threat level is not a measured risk score.
 
-- **final_charge** — Immigration ground of inadmissibility/deportability, not the criminal charge in `msc_charge`.
+- **`final_charge`** — Immigration ground of inadmissibility/deportability, not the criminal charge in `msc_charge`.
 
 - **`final_order_date`, `final_order_yes_no`** — Final removal order date and flag; an order is not proof of completed removal.
 
@@ -218,11 +233,11 @@ period, filter `jail_admission_at`, not `entry_date` (which concerns U.S. entry)
 
 - **`departed_date`, `departure_country`** — Recorded U.S. departure/removal date and destination country, not jail departure.
 
-- **recorded_stints** — Number of recorded visits in this stay after duplicate removal, including visits to other facilities.
+- **`recorded_stints`** — Number of recorded visits in this stay after duplicate removal, including visits to other facilities.
 
-- **is_target_facility** — Code belongs to the selected jail set; always `True` for exported entries.
+- **`is_target_facility`** — Code belongs to the selected jail set; always `True` for exported entries.
 
-- **sequence_uncertain** — `True` when this visit's entry time is missing or matches the preceding visit. It can be blank for the first visit because there is no preceding time to compare. This does not assess the order of every visit in the stay.
+- **`sequence_uncertain`** — `True` when this visit's entry time is missing or matches the preceding visit. It can be blank for the first visit because there is no preceding time to compare. This does not assess the order of every visit in the stay.
 
 - **`duplicate_drop_row`, `duplicate_likely`, `duplicate_likely_sameday`** — DeportationData's duplicate-removal flag and other duplicate warnings. Rows marked for removal are already excluded; the other warnings are retained for review.
 
@@ -230,7 +245,7 @@ period, filter `jail_admission_at`, not `entry_date` (which concerns U.S. entry)
 
 - **`file_original_arrest`, `sheet_original_arrest`, `row_original_arrest`** — Original arrest file, worksheet and row number; blank if no associated arrest was found.
 
-- **counting_grain** — Row-grain reminder. Its target-jail admission wording means first selected stint per person/stay, not every admission.
+- **`counting_grain`** — Row-grain reminder. Its target-jail admission wording means first selected stint per person/stay, not every admission.
 
 ### How the file is prepared
 
@@ -256,7 +271,7 @@ There is no end-date restriction. Filter `jail_admission_at` for first selected
 admissions within your chosen period. This will not recover later jail visits
 omitted by the one-row-per-stay selection.
 
-## facility_daily_population.tsv
+## facility_daily_population
 
 ### Overview
 
@@ -270,30 +285,39 @@ are missing, not zero; compare periods with comparable coverage. To calculate a
 combined daily peak, add facilities on each day first, then take the maximum.
 Adding each facility's separate maximum does not produce that measure.
 
-Filter `date` to the period of interest. In a monthly pivot, use **Average** or
-**Max** for a facility column, rather than the usual **Sum**. Before adding
+Filter `date` to the period of interest. Monthly averages and maxima describe
+different aspects of population than a sum across days. Before adding
 facility columns together, check for blanks: spreadsheet sums commonly ignore
 blanks and can make a partially observed total look complete.
 
+### Selection and duplicate handling
+
+The file includes available daily measurements for the selected county-jail
+codes and North Lake, with no date restriction. If a facility/date appears more
+than once in the source, its first nonblank measurement is used rather than
+adding the repeated values. Person-level duplicate flags do not apply to this
+date-level table. Missing facility measurements remain blank; dates with no
+measurements for any selected facility are not added.
+
 ### Columns
 
-- **date** — Date of the population measurement, for daily plots/calendar grouping.
+- **`date`** — Date of the population measurement, for daily plots/calendar grouping.
 
-- **CALHOMI** — Source `daily_pop` for Calhoun County Jail.
+- **`CALHOMI`** — Source `daily_pop` for Calhoun County Jail.
 
-- **MONROMI** — Source `daily_pop` for the first Monroe component.
+- **`MONROMI`** — Source `daily_pop` for the first Monroe component.
 
-- **MNROEMI** — Source `daily_pop` for the second Monroe component. Preserve both components when building a Monroe total.
+- **`MNROEMI`** — Source `daily_pop` for the second Monroe component. Preserve both components when building a Monroe total.
 
-- **STCLAMI** — Source `daily_pop` for St. Clair County Jail.
+- **`STCLAMI`** — Source `daily_pop` for St. Clair County Jail.
 
-- **CHIPPMI** — Source `daily_pop` for Chippewa County Jail.
+- **`CHIPPMI`** — Source `daily_pop` for Chippewa County Jail.
 
-- **NRLKCMI** — Source `daily_pop` for North Lake Correctional Facility.
+- **`NRLKCMI`** — Source `daily_pop` for North Lake Correctional Facility.
 
-- **counting_grain** — One row per date, with population values by facility code.
+- **`counting_grain`** — One row per date, with population values by facility code.
 
-- **source_measure** — Identifies County Jails `michigan.csv`, the `daily_pop` measure and the missing-value convention.
+- **`source_measure`** — Identifies County Jails `michigan.csv`, the `daily_pop` measure and the missing-value convention.
 
 ### How the file is prepared
 
@@ -311,7 +335,7 @@ explain exactly how `daily_pop` was calculated, so it should not be described as
 midnight occupancy, facility capacity or a count of different people. The
 unverified North Lake “1,800” reference is not part of this file.
 
-## oakland_detainers.tsv
+## oakland_detainers
 
 ### Overview
 
@@ -327,24 +351,33 @@ declined, superseded or other dispositions. Count rows for requests and distinct
 `unique_identifier` for identified people. Several valid requests can concern
 one person. Raw outcomes are retained; no binary “honored” field is exported.
 
-For example, group `detainer_prepare_date` by month, put `detainer_lift_reason`
-in columns, and count `detainer_prepare_date` to compare monthly outcomes. Keep
+`detainer_prepare_date` and `detainer_lift_reason` support comparison of request
+volume and recorded outcomes over time. Keep
 blank or unclear outcomes visible. Do not filter out rows just because
 `apprehension_date` is blank; the request itself can still be dated and valid.
 
+### Selection and duplicate handling
+
+Only requests addressed to Oakland County Jail's code, `OAKLAMI`, are included,
+across all available request dates. Requests marked `duplicate_drop_row = True`
+are already removed; requests with a blank removal flag remain. Several
+requests for the same person can be valid separate events. Neither a missing
+apprehension date nor an unclear outcome is a reason for exclusion from this
+file.
+
 ### Columns
 
-- **detainer_prepare_date** — Request preparation/issuance date. Use for request-volume pivots, not apprehension or U.S. entry dates.
+- **`detainer_prepare_date`** — Request preparation/issuance date. Use for request-volume summaries, not apprehension or U.S. entry dates.
 
 - **`detainer_type`, `detainer_type_original`** — Processed request type and original label. Can distinguish holding requests from release notifications; reliability is uncertain in the codebook.
 
-- **detainer_prep_threat_level** — ICE preparation-time classification, potentially anticipating convictions from pending charges. Not proof of an existing conviction.
+- **`detainer_prep_threat_level`** — ICE preparation-time classification, potentially anticipating convictions from pending charges. Not proof of an existing conviction.
 
-- **detainer_prepared_criminality** — Recorded conviction/pending-charge/other-immigration-violator category at preparation.
+- **`detainer_prepared_criminality`** — Recorded conviction/pending-charge/other-immigration-violator category at preparation.
 
-- **detainer_lift_reason** — Why the detainer ended; central outcome field for whether it was followed by immigration detention or another disposition. Keep missing/other outcomes separate.
+- **`detainer_lift_reason`** — Why the detainer ended; central outcome field for whether it was followed by immigration detention or another disposition. Keep missing/other outcomes separate.
 
-- **processing_disposition** — Source disposition label; precise interpretation and relationship to case category are uncertain.
+- **`processing_disposition`** — Source disposition label; precise interpretation and relationship to case category are uncertain.
 
 - **`detention_facility`, `detention_facility_code`** — Receiving jail/prison, here `OAKLAMI`. Does not establish that ICE was holding the person there, unlike facility fields in stints.
 
@@ -352,7 +385,7 @@ blank or unclear outcomes visible. Do not filter out rows just because
 
 - **`entry_date`, `entry_status`** — Most recent U.S. entry date and entry-status label, not Oakland Jail admission. Entry-status usage is uncertain in the codebook.
 
-- **unique_identifier** — Anonymized person ID; use distinct count for identified people.
+- **`unique_identifier`** — Anonymized person ID; use distinct count for identified people.
 
 - **`gender`, `birth_year`, `birth_country`, `citizenship_country`** — Recorded person characteristics. Gender is the source classification; citizenship and birth country differ.
 
@@ -368,25 +401,25 @@ blank or unclear outcomes visible. Do not filter out rows just because
 
 - **`msc_sentence_days`, `msc_sentence_months`, `msc_sentence_years`** — Sentence fields in stated units. Missing sentence information is common and is not a zero sentence. No combined sentence length is computed.
 
-- **conviction** — Source grouping into violent crime, nonviolent crime or none.
+- **`conviction`** — Source grouping into violent crime, nonviolent crime or none.
 
-- **felon** — Source aggravated-felony flag, whose use is uncertain in the codebook.
+- **`felon`** — Source aggravated-felony flag, whose use is uncertain in the codebook.
 
 - **`final_order_date`, `final_order_yes_no`** — Final removal order date/flag. Does not establish that departure occurred.
 
-- **order_show_cause_served_yes_no** — Source indicator for Notice to Appear (formerly Order to Show Cause) issuance/service.
+- **`order_show_cause_served_yes_no`** — Source indicator for Notice to Appear (formerly Order to Show Cause) issuance/service.
 
-- **deportation_ordered_yes_no** — Removal-order indicator; the codebook recommends preferring final-order date where available.
+- **`deportation_ordered_yes_no`** — Removal-order indicator; the codebook recommends preferring final-order date where available.
 
-- **tod_final_program** — Source final-program label, retained as provided. Do not infer a transfer route or outcome from it.
+- **`tod_final_program`** — Source final-program label, retained as provided. Do not infer a transfer route or outcome from it.
 
 - **`departed_date`, `departure_country`, `port_of_departure`** — Recorded U.S. departure/removal date, destination and port. Not release from Oakland Jail and not proof this detainer caused removal.
 
-- **resume_custody_yes_no** — Source indicator whose meaning the codebook identifies as unknown.
+- **`resume_custody_yes_no`** — Source indicator whose meaning the codebook identifies as unknown.
 
-- **statements_made_yes_no** — Source statements indicator with limited definition and substantial missingness noted in the codebook.
+- **`statements_made_yes_no`** — Source statements indicator with limited definition and substantial missingness noted in the codebook.
 
-- **biometric_match_yes_no** — Source biometric-match indicator; exact meaning is uncertain.
+- **`biometric_match_yes_no`** — Source biometric-match indicator; exact meaning is uncertain.
 
 - **`duplicate_drop_row`, `duplicate_likely`** — DeportationData's duplicate-removal flag and duplicate warning. Records marked for removal have already been excluded.
 
@@ -394,7 +427,7 @@ blank or unclear outcomes visible. Do not filter out rows just because
 
 - **`file_original`, `sheet_original`, `row_original`** — Original file, worksheet and row number, for finding the source request.
 
-- **counting_grain** — Reminder: one retained Oakland County Jail detainer record per row.
+- **`counting_grain`** — Reminder: one retained Oakland County Jail detainer record per row.
 
 ### How the file is prepared
 
@@ -417,8 +450,13 @@ added to these rows.
 
 These spreadsheets draw on the following Deportation Data Project sources,
 which organize records provided by ICE. The
+[ICE documentation and frequently asked questions](https://deportationdata.org/docs/ice.html)
+explain the collection, while the
+[processed ICE data download page](https://deportationdata.org/data/processed/ice.html)
+provides the source datasets. The
 [ICE core data codebook](https://deportationdata.org/docs/ice/codebook.html)
-explains their definitions and limitations.
+explains field definitions and limitations. These links lead to external
+source material, not to the four prepared spreadsheets described here.
 
 - **Arrests** records ICE arrest events. It supplies the initial list of arrests
   whose cities can be assigned to Oakland County.
@@ -445,9 +483,20 @@ See the codebook's
 
 ### Geography and facilities
 
-Oakland arrest selection uses a 2020 list connecting Census places to counties
-from the Missouri Census Data Center, supplemented by reviewed Michigan spelling
-variations and local names. Places that could be in more than one county are
+Oakland arrest selection uses the Missouri Census Data Center's
+[2020 U.S. place-to-county reference](https://mcdc.missouri.edu/geography/reference/US_place-to-county_2020.html),
+available as a
+[direct CSV download](https://mcdc.missouri.edu/geography/reference/US_place-to-county_2020.csv).
+MCDC lists it among its
+[geographic reference reports](https://mcdc.missouri.edu/geography/reference/).
+The Census Bureau explains the
+[geographic identifiers used for places and counties](https://www.census.gov/programs-surveys/geography/guidance/geo-identifiers.html).
+
+The locally downloaded source artifact is
+`data/geography/us_place_to_county_2020_mcdc.csv`; the reviewed local name list
+is `data/geography/mi_place_aliases.csv`. These are preparation references, not
+additional spreadsheets the reader needs to analyze. The name list covers
+Michigan spelling variations and local names. Places that could be in more than one county are
 excluded. The additional names include townships and unincorporated places;
 they need not be incorporated cities. County assignment is based on the recorded
 place name, not an exact arrest address.
@@ -459,11 +508,24 @@ used as the person's arrest location or home address.
 
 ### County Jails utilization data
 
-Population data comes from **michigan.csv** in the County Jails collection's
-Detention Utilization folder. It supplies the existing daily population figures;
-they are not calculated from the admissions spreadsheet. The accompanying
-“ICE Data Code Book Link” points to the DeportationData codebook, but the
-material available here does not explain how that daily series was calculated.
+Population data comes from the local source artifact
+[michigan.csv](<../County Jails/Detention Utilization /michigan.csv>) in the County
+Jails collection's Detention Utilization folder. It supplies existing daily
+population figures; they are not calculated from the admissions spreadsheet.
+Its accompanying local source document,
+[ICE Data Code Book Link](<../County Jails/Detention Utilization /ICE Data Code Book Link.docx>),
+points to the external
+[ICE core data codebook](https://deportationdata.org/docs/ice/codebook.html).
+These local-file links require access to the project source collection and may
+not open for recipients of the shared spreadsheets alone.
+
+The external
+[ICE detention facilities codebook](https://deportationdata.org/docs/ice/codebook-facilities.html)
+provides related facility documentation. A public download or dedicated
+methodology page for this exact local Michigan daily series has not been
+verified. Its `daily_pop` and `midnight_pop` definitions therefore remain an open
+source question; the general facility codebook is not proof of how those
+measurements were calculated.
 
 ### Duplicate rules and date coverage
 
