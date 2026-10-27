@@ -202,16 +202,15 @@ The main notebook [`deportation_data_analysis.ipynb`](file:///Users/sgifford/Doc
 6. **Michigan & Calhoun County Focus**: Exploration of Michigan detention facilities, with a deep dive into the Calhoun County Jail in Battle Creek, MI.
 7. **Oakland County**: City-based arrest cohort, arrest-linked journey data, a configurable Sankey diagram, ranked routes, jail-specific summaries, detainers, and the planned **Pax Questions** subsection.
 
-### Pax Questions implementation plan
+### Pax Questions
 
-[`PAX_QUESTIONS_IMPLEMENTATION_PLAN.md`](PAX_QUESTIONS_IMPLEMENTATION_PLAN.md)
-specifies five analyses under **7. Oakland County → Pax Questions**: Oakland
-Jail arrests and detention starts, arrest origins of people entering the four
-assumed county ICE jails (Calhoun, Monroe, St. Clair, and Chippewa), Willow Run
+The **7. Oakland County → Pax Questions** subsection contains the current
+analysis of Oakland Jail starts, origins of people entering the four assumed
+county ICE jails (Calhoun, Monroe, St. Clair, and Chippewa), Willow Run
 departures, time from county jail to North Lake, and county-jail capacity
-contribution. Each question has its own notebook sub-subsection. The Oakland
+contribution. Each question has its own notebook subsection. The Oakland
 Jail-start, four-county-origin, county-jail-to-North-Lake lag, and detention-capacity
-questions now have executable first-pass cells; the Willow Run question retains
+questions have executable first-pass cells; the Willow Run question retains
 source-gap documentation.
 
 The main period is January 2025 through each source's latest complete usable
@@ -233,6 +232,9 @@ Run/YIP value in the local core data. `detainers.port_of_departure` includes
 Detroit labels and Oakland County International Airport (PTK), which must not
 be treated as Willow Run (YIP/KYIP). A defensible Willow Run deportation count
 requires a separate removals or flight source.
+
+The detailed source search and field-by-field assessment is documented in
+[`WILLOW_RUN_INVESTIGATION.md`](WILLOW_RUN_INVESTIGATION.md).
 
 ---
 
