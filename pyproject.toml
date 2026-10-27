@@ -30,7 +30,10 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 pythonpath = ["."]
-addopts = "-v --tb=short"
+markers = [
+    "integration: tests that execute complete notebooks",
+]
+addopts = "-v --tb=short -m 'not integration'"
 filterwarnings = [
     "ignore::DeprecationWarning",
 ]

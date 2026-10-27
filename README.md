@@ -368,6 +368,17 @@ Run the test suite from the `code/` directory:
 pytest
 ```
 
+The full notebook execution test uses [Papermill](https://papermill.readthedocs.io/)
+and is marked as an integration test because it requires the local source data:
+
+```bash
+pytest -m integration tests/test_notebook.py
+```
+
+It runs the notebook in a fresh kernel, writes the executed notebook and all
+generated artifacts under a temporary directory, and fails on any cell error.
+It does not overwrite the project's `exports/` directory.
+
 ---
 
 ## References

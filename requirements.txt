@@ -18,4 +18,5 @@ nbqa>=1.9.0
 
 # Testing and code quality
 pytest>=9.0.0
+papermill>=2.6.0
 mypy>=1.19.0
