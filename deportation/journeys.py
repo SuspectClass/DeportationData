@@ -213,3 +213,30 @@ def summarize_journey_routes(journeys):
         completed_stays_with_duration=('days', 'count'), median_completed_stay_days=('days', 'median'))
     result['pct_journeys'] = result.journeys * 100 / len(records)
     return result[columns].sort_values(['journeys', 'route', 'outcome'], ascending=[False, True, True]).reset_index(drop=True)
+
+
+def summarize_stage_locations(journeys, stage):
+    """Count journeys and people by location at one recorded journey stage.
+
+    ``stage`` is the long-form ``stop_order`` value: zero is the apprehension
+    and positive values are detention stints. The complete journey table is
+    summarized, independent of any top-N grouping used for a chart.
+    """
+    required = {"journey_id", "person_id", "stop_order", "location", "facility_code"}
+    missing = required.difference(journeys.columns)
+    if missing:
+        raise ValueError(f"journeys is missing required columns: {sorted(missing)}")
+    columns = ["Location", "Facility code", "Journeys", "Unique people", "Share of stage journeys"]
+    stage_rows = journeys.loc[journeys["stop_order"].eq(stage)].copy()
+    if stage_rows.empty:
+        return pd.DataFrame(columns=columns)
+    grouped = (
+        stage_rows.groupby(["location", "facility_code"], dropna=False)
+        .agg(Journeys=("journey_id", "nunique"), **{"Unique people": ("person_id", "nunique")})
+        .reset_index()
+        .rename(columns={"location": "Location", "facility_code": "Facility code"})
+        .sort_values(["Journeys", "Location"], ascending=[False, True], na_position="last")
+    )
+    denominator = stage_rows["journey_id"].nunique()
+    grouped["Share of stage journeys"] = grouped["Journeys"].mul(100).div(denominator).round(1)
+    return grouped[columns].reset_index(drop=True)

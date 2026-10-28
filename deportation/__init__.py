@@ -58,6 +58,7 @@ from deportation.journeys import (
     get_arrest_journeys,
     summarize_journey_flows,
     summarize_journey_routes,
+    summarize_stage_locations,
 )
 from deportation.pax import (
     PAX_FACILITY_GROUPS,
@@ -66,12 +67,14 @@ from deportation.pax import (
     get_oakland_jail_arrests,
     pax_facility_mapping,
 )
+from deportation.population import audit_population_coverage
 
-__all__ += ['get_arrest_journeys', 'summarize_journey_flows', 'summarize_journey_routes']
+__all__ += ['get_arrest_journeys', 'summarize_journey_flows', 'summarize_journey_routes', 'summarize_stage_locations']
 __all__ += [
     'PAX_FACILITY_GROUPS',
     'first_target_stints',
     'get_facility_stay_paths',
     'get_oakland_jail_arrests',
     'pax_facility_mapping',
+    'audit_population_coverage',
 ]

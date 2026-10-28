@@ -180,7 +180,10 @@ restricted execution environments may need permission to create that socket.
     │   ├── config.py                 # Paths, codebook mappings, constants
     │   ├── db.py                     # DuckDB in-memory query engine over Parquet
     │   ├── analysis.py               # Pre-built aggregations and table formatters
-    │   ├── journeys.py               # Arrest-linked stops, flows, and routes
+    │   ├── journeys.py               # Arrest-linked stops, flows, routes, and stage summaries
+    │   ├── origins.py                # Place-to-county matching and origin classifications
+    │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
+    │   ├── population.py             # Daily population coverage and completeness audits
     │   └── pax.py                    # Pax Questions facility cohorts and paths
     ├── scripts/
     │   └── build_notebook.py         # Programmatic notebook builder using nbformat
