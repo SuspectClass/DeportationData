@@ -78,31 +78,25 @@ are generated outputs; rerun the notebook's export cells to recreate them.
 
 ## Quick Start
 
-### 1. Activate Environment
-```bash
-cd /Users/sgifford/Documents/DeportationData/code
-source .venv/bin/activate
-```
+### 1. Install dependencies
 
-### 2. Install dependencies
-
-The Python dependencies are listed in [`requirements.txt`](requirements.txt).
-For a fresh checkout, create the virtual environment and install them with:
+Install the locked Python dependencies with [Poetry](https://python-poetry.org/):
 
 ```bash
 cd /Users/sgifford/Documents/DeportationData/code
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+poetry config virtualenvs.in-project true --local
+poetry sync
 ```
 
-Register the environment as a Jupyter kernel if it is not already available:
+The committed `poetry.lock` pins the resolved dependency versions. Run project
+commands with `poetry run`; there is no need to activate `.venv` manually.
+Register the Poetry environment as a Jupyter kernel if it is not already
+available:
 
 ```bash
-python -m ipykernel install --user \
+poetry run python -m ipykernel install --user \
   --name deportationdata \
-  --display-name "Python (DeportationData code .venv)"
+  --display-name "Python (DeportationData)"
 ```
 
 Pandoc is a system dependency used by the notebook to convert
@@ -117,7 +111,7 @@ The project does not use a separate `exports.txt` dependency file. The
 spreadsheet export definitions and conventions are documented in
 [`EXPORTS.md`](EXPORTS.md).
 
-### 3. Configure notebook output filtering
+### 2. Configure notebook output filtering
 Register the repository's `nbstripout` Git filter once per clone:
 
 ```bash
@@ -133,21 +127,21 @@ git config --local --get filter.nbstripout.clean
 git check-attr -a -- deportation_data_analysis.ipynb
 ```
 
-### 4. Launch Jupyter
+### 3. Launch Jupyter
 ```bash
-jupyter lab
+poetry run jupyter lab
 # or:
-jupyter notebook deportation_data_analysis.ipynb
+poetry run jupyter notebook deportation_data_analysis.ipynb
 ```
-Select the **`Python (DeportationData code .venv)`** kernel in your notebook runner.
+Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
-### 5. Headless notebook execution
+### 4. Headless notebook execution
 
 For a headless validation run that preserves the source notebook, execute to a
 temporary output path:
 
 ```bash
-.venv/bin/jupyter nbconvert --to notebook --execute \
+poetry run jupyter nbconvert --to notebook --execute \
   deportation_data_analysis.ipynb \
   --output /private/tmp/deportation_oakland_verified.ipynb \
   --ExecutePreprocessor.timeout=300
@@ -170,8 +164,8 @@ restricted execution environments may need permission to create that socket.
     ├── .venv/                        # Dedicated Python 3.14 virtual environment
     ├── .gitattributes                # nbstripout filters for clean git diffs
     ├── .gitignore                    # Data, venv, and cache exclusions
-    ├── requirements.txt              # Pinned/tested dependencies
-    ├── pyproject.toml                # Configuration for pytest, mypy, pythonpath
+    ├── pyproject.toml                # Poetry dependencies and tool configuration
+    ├── poetry.lock                   # Locked dependency versions
     ├── README.md                     # Project documentation
     ├── EXPORTS.md                    # Spreadsheet export reference
     ├── deportation_data_analysis.ipynb # Main analysis notebook
@@ -365,17 +359,17 @@ file descriptions, row grains, column conventions, and duplicate rules are in
 
 ## Running Tests
 
-Run the test suite from the `code/` directory:
+Run the unit test suite from the `code/` directory:
 
 ```bash
-pytest
+poetry run pytest
 ```
 
 The full notebook execution test uses [Papermill](https://papermill.readthedocs.io/)
 and is marked as an integration test because it requires the local source data:
 
 ```bash
-pytest -m integration tests/test_notebook.py
+poetry run pytest -m integration tests/test_notebook.py
 ```
 
 It runs the notebook in a fresh kernel, writes the executed notebook and all
