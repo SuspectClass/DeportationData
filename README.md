@@ -182,7 +182,6 @@ restricted execution environments may need permission to create that socket.
     │   ├── baseline_runner.py        # Shared notebook capture and comparison workflow
     │   └── baseline_adapter.py      # DeportationData paths and mirror behavior
     ├── scripts/
-    │   ├── build_notebook.py         # Programmatic notebook builder using nbformat
     │   └── notebook_baseline.py      # Compatibility entry point
     └── tests/
         └── test_deportation.py       # Pytest unit test suite
