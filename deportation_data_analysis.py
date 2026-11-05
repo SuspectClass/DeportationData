@@ -55,6 +55,8 @@
 # Papermill may override this with a temporary output directory during tests.
 # Leave it as None for normal interactive runs, which write to ../exports.
 OUTPUT_ROOT = None
+# Papermill overrides this with the path to the input .ipynb it is executing.
+TEMPLATE_NOTEBOOK_PATH = None
 
 
 # %%
@@ -82,6 +84,12 @@ if not os.path.isdir(os.path.join(NOTEBOOK_DIR, "deportation")):
     NOTEBOOK_DIR = next((p for p in candidates if os.path.isdir(os.path.join(p, "deportation"))), NOTEBOOK_DIR)
 if NOTEBOOK_DIR not in sys.path:
     sys.path.insert(0, NOTEBOOK_DIR)
+
+# Read tagged templates from the exact .ipynb being executed (Papermill or VS Code).
+REPORT_TEMPLATE_NOTEBOOK_PATH = (
+    Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH
+    else Path(NOTEBOOK_DIR) / "deportation_data_analysis.ipynb"
+)
 
 # Import project utilities
 from deportation.config import (
