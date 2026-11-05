@@ -178,9 +178,12 @@ restricted execution environments may need permission to create that socket.
     │   ├── origins.py                # Place-to-county matching and origin classifications
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
-    │   └── pax.py                    # Pax Questions facility cohorts and paths
+    │   ├── pax.py                    # Pax Questions facility cohorts and paths
+    │   ├── baseline_runner.py        # Shared notebook capture and comparison workflow
+    │   └── baseline_adapter.py      # DeportationData paths and mirror behavior
     ├── scripts/
-    │   └── build_notebook.py         # Programmatic notebook builder using nbformat
+    │   ├── build_notebook.py         # Programmatic notebook builder using nbformat
+    │   └── notebook_baseline.py      # Compatibility entry point
     └── tests/
         └── test_deportation.py       # Pytest unit test suite
 ```
@@ -375,6 +378,37 @@ poetry run pytest -m integration tests/test_notebook.py
 It runs the notebook in a fresh kernel, writes the executed notebook and all
 generated artifacts under a temporary directory, and fails on any cell error.
 It does not overwrite the project's `exports/` directory.
+
+### Notebook baseline captures and comparison
+
+To capture the notebook and compare its outputs, use unique local directories:
+
+After changing the console entry point, run `poetry install` once to register it
+in the virtual environment.
+
+```bash
+poetry run deportation-notebook-baseline capture .notebook-baselines/run-1
+poetry run deportation-notebook-baseline capture .notebook-baselines/run-2
+poetry run deportation-notebook-baseline compare .notebook-baselines/run-1 .notebook-baselines/run-2
+poetry run deportation-notebook-baseline html .notebook-baselines/run-1 .notebook-baselines/run-2
+```
+
+Captures are immutable and stored under the ignored `.notebook-baselines/`
+directory. The runner copies the code into a temporary project mirror, links
+the parquet and reference inputs for reading, and writes notebook outputs only
+inside the mirror. Each capture contains the executed notebook, all generated
+exports, and a manifest with input SHA-256 fingerprints, source revision and
+dirty-tree state, Python/Papermill versions, and capture time. Inputs remain
+outside the repository. The comparison produces a local HTML review with
+line-by-line text/table diffs and side-by-side PNGs, plus a JSON discrepancy
+list. TSV row order is ignored, figures are compared by pixels, executed
+notebooks are checked for errors, and DOCX content is treated as derived from
+Markdown. The older single-run captures remain readable and can still be
+compared or verified. Keep captures local because reports and exports may
+contain sensitive content. The repeat comparison checks determinism for the
+recorded inputs and environment; it does not validate the analysis itself.
+When no `.current` or `current` baseline link exists, `repeat` uses the local
+Phase 0 capture at `.notebook-baselines/pre-refactor-1` as its starting point.
 
 ---
 

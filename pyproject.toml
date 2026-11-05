@@ -16,6 +16,9 @@ dependencies = [
     "tqdm>=4.67.0,<5.0.0",
 ]
 
+[project.scripts]
+deportation-notebook-baseline = "deportation.baseline_adapter:DeportationBaselineAdapter.main"
+
 [tool.poetry]
 packages = [{ include = "deportation" }]
 
