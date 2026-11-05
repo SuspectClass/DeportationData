@@ -111,20 +111,20 @@ The project does not use a separate `exports.txt` dependency file. The
 spreadsheet export definitions and conventions are documented in
 [`EXPORTS.md`](EXPORTS.md).
 
-### 2. Configure notebook output filtering
-Register the repository's `nbstripout` Git filter once per clone:
+### 2. Create or sync the working notebook
+
+The tracked source of truth is [`deportation_data_analysis.py`](deportation_data_analysis.py), in Jupytext percent format. The paired `.ipynb` is a local working copy and is ignored by Git. Create it after a clean checkout with:
 
 ```bash
-nbstripout --install --attributes .gitattributes
+poetry run jupytext --to ipynb --output deportation_data_analysis.ipynb \
+  deportation_data_analysis.py
 ```
 
-This removes cell outputs, including embedded visualizations, from the staged
-and committed notebook while leaving the working notebook available for local
-analysis. Verify the filter with:
+If you edit cells in the notebook UI, sync the changes back to the tracked text
+source before committing:
 
 ```bash
-git config --local --get filter.nbstripout.clean
-git check-attr -a -- deportation_data_analysis.ipynb
+poetry run jupytext --sync deportation_data_analysis.py
 ```
 
 ### 3. Launch Jupyter
@@ -137,8 +137,7 @@ Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### 4. Headless notebook execution
 
-For a headless validation run that preserves the source notebook, execute to a
-temporary output path:
+After materializing the local `.ipynb`, execute to a temporary output path:
 
 ```bash
 poetry run jupyter nbconvert --to notebook --execute \
@@ -162,13 +161,13 @@ restricted execution environments may need permission to create that socket.
 ├── exports/                          # Denormalized TSV extracts for spreadsheet review
 └── code/                             # Code repository (mirrors NoviDems pattern)
     ├── .venv/                        # Dedicated Python 3.14 virtual environment
-    ├── .gitattributes                # nbstripout filters for clean git diffs
     ├── .gitignore                    # Data, venv, and cache exclusions
     ├── pyproject.toml                # Poetry dependencies and tool configuration
     ├── poetry.lock                   # Locked dependency versions
     ├── README.md                     # Project documentation
     ├── EXPORTS.md                    # Spreadsheet export reference
-    ├── deportation_data_analysis.ipynb # Main analysis notebook
+    ├── deportation_data_analysis.py  # Tracked Jupytext percent source
+    ├── deportation_data_analysis.ipynb # Local generated notebook (ignored)
     ├── deportation/                  # Reusable library package
     │   ├── __init__.py               # Top-level exports
     │   ├── config.py                 # Paths, codebook mappings, constants
@@ -191,7 +190,7 @@ restricted execution environments may need permission to create that socket.
 
 ## Notebook Contents
 
-The main notebook [`deportation_data_analysis.ipynb`](file:///Users/sgifford/Documents/DeportationData/code/deportation_data_analysis.ipynb) provides seven structured analysis modules:
+The main analysis source [`deportation_data_analysis.py`](deportation_data_analysis.py) provides seven structured analysis modules. Jupytext materializes it as a local `deportation_data_analysis.ipynb` for notebook editing and execution.
 
 1. **Dataset Inventory & Verification**: Row counts, unique individuals (`unique_identifier`), date ranges, and file sizes.
 2. **ICE Administrative Arrests**: Monthly trends (2022–2026), criminality breakdown (Convicted vs. Pending vs. Non-criminal violator), apprehension methods (Custodial, At-Large, 287(g)), and top states.
@@ -374,9 +373,10 @@ and is marked as an integration test because it requires the local source data:
 poetry run pytest -m integration tests/test_notebook.py
 ```
 
-It runs the notebook in a fresh kernel, writes the executed notebook and all
-generated artifacts under a temporary directory, and fails on any cell error.
-It does not overwrite the project's `exports/` directory.
+It materializes the tracked Jupytext source under the test's temporary
+directory, runs it in a fresh kernel, writes the executed notebook and all
+generated artifacts there, and fails on any cell error. It does not overwrite
+the project's `exports/` directory.
 
 ### Notebook baseline captures and comparison
 

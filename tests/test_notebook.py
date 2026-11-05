@@ -9,12 +9,13 @@ from pathlib import Path
 
 import nbformat
 import pytest
+import jupytext
 
 papermill = pytest.importorskip("papermill")
 
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-NOTEBOOK_PATH = CODE_DIR / "deportation_data_analysis.ipynb"
+NOTEBOOK_SOURCE = CODE_DIR / "deportation_data_analysis.py"
 OUTPUT_NAMES = (
     "oakland_arrest_journeys.tsv",
     "four_county_jail_admissions.tsv",
@@ -52,18 +53,20 @@ def _missing_inputs() -> list[str]:
 @pytest.mark.integration
 def test_analysis_notebook_executes_without_errors(tmp_path: Path) -> None:
     """Execute the complete notebook without touching the real exports."""
-    if not NOTEBOOK_PATH.exists():
-        pytest.fail(f"Notebook not found: {NOTEBOOK_PATH}")
+    if not NOTEBOOK_SOURCE.exists():
+        pytest.fail(f"Jupytext notebook source not found: {NOTEBOOK_SOURCE}")
 
     missing = _missing_inputs()
     if missing:
         pytest.skip("Required local source files are unavailable: " + "; ".join(missing))
 
     output_root = tmp_path / "exports"
+    input_notebook = tmp_path / "deportation_data_analysis.ipynb"
     executed_notebook = tmp_path / "deportation_data_analysis.executed.ipynb"
+    nbformat.write(jupytext.read(str(NOTEBOOK_SOURCE)), input_notebook)
 
     papermill.execute_notebook(
-        str(NOTEBOOK_PATH),
+        str(input_notebook),
         str(executed_notebook),
         parameters={"OUTPUT_ROOT": str(output_root)},
         kernel_name="python3",
