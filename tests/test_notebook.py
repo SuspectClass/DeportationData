@@ -68,7 +68,10 @@ def test_analysis_notebook_executes_without_errors(tmp_path: Path) -> None:
     papermill.execute_notebook(
         str(input_notebook),
         str(executed_notebook),
-        parameters={"OUTPUT_ROOT": str(output_root)},
+        parameters={
+            "OUTPUT_ROOT": str(output_root),
+            "TEMPLATE_NOTEBOOK_PATH": str(input_notebook),
+        },
         kernel_name="python3",
         cwd=str(CODE_DIR),
         progress_bar=False,

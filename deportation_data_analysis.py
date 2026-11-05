@@ -106,6 +106,7 @@ from deportation.config import (
     MICHIGAN_FACILITIES,
 )
 from deportation.db import get_default_con, query, read_table
+from deportation.report_templates import render_markdown_template
 from deportation.analysis import (
     get_dataset_inventory,
     get_arrest_trends,
@@ -1004,7 +1005,7 @@ plt.show()
 #
 # Use the [README](README.md) and [ICE codebook](https://deportationdata.org/docs/ice/codebook.html) as references. Preserve missing/ambiguous origins, uncertain sequences, incomplete follow-up, and source exclusions in the reported coverage. Movement records can document detention and transfers; county authorization, specific harms, and effects of removing jail capacity require additional evidence.
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # #### Pax handoff artifact setup
 #
 # These constants and the ordered narrative map are shared by the five question subsections. Each question replaces its own entry when its cells are rerun; the final report-generation cells assemble the entries in Pax's original order and write all outputs under `exports/analysis-1/`.
@@ -1022,7 +1023,7 @@ PAX_REPORT_QUESTION_ORDER = tuple(f'question_{n}' for n in range(1, 6))
 pax_report_sections = OrderedDict()
 print(f'Pax handoff output directory: {PAX_ANALYSIS_DIR}')
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # #### Shared setup
 #
 # These cells define the analysis dates and provisional facility mapping, then load the small detention cohort used by Questions 2 and 4. They do not apply the Oakland arrest-city filter.
@@ -1147,6 +1148,15 @@ print(
 #
 # The following cell writes the monthly companion data sheet and records the plain-language answer in the ordered report map. The measure is explicitly arrest-based: the current detention-stints source does not support a comparable Oakland County Jail stint-start measure.
 
+# %% [markdown] tags=["markdown-template:pax-question-1", "report_internal"]
+# ## 1. How many interactions begin at Oakland County Jail?
+#
+# **Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, involving **{pax_q1_people:,} identified people**. The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
+#
+# **Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
+#
+# **Definition and limitation.** This is an arrest-based measure: it counts records whose `event_landmark` is `OAKLAND COUNTY JAIL, PONTIAC, MI`, after excluding source-marked duplicates. The detention-stints source represents ICE detention facilities and does not provide a supported Oakland County Jail stint-start measure. Therefore these counts answer how many ICE arrest records begin at the jail; they should not be interpreted as a count of detention stays or stints beginning there, or as evidence that no such interactions occurred.
+
 # %%
 # Write Question 1's companion data sheet and narrative report entry.
 pax_q1_monthly = pax_oakland_jail_arrests_monthly.copy()
@@ -1160,13 +1170,7 @@ pax_q1_data_path = PAX_ANALYSIS_DIR / 'oakland_jail_starts.tsv'
 pax_q1_data.to_csv(pax_q1_data_path, sep='\t', index=False)
 pax_q1_records = len(pax_oakland_jail_arrests)
 pax_q1_people = pax_oakland_jail_arrests['unique_identifier'].nunique()
-pax_report_sections['question_1'] = f'''## 1. How many interactions begin at Oakland County Jail?
-
-**Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, involving **{pax_q1_people:,} identified people**. The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
-
-**Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
-
-**Definition and limitation.** This is an arrest-based measure: it counts records whose `event_landmark` is `OAKLAND COUNTY JAIL, PONTIAC, MI`, after excluding source-marked duplicates. The detention-stints source represents ICE detention facilities and does not provide a supported Oakland County Jail stint-start measure. Therefore these counts answer how many ICE arrest records begin at the jail; they should not be interpreted as a count of detention stays or stints beginning there, or as evidence that no such interactions occurred.'''
+pax_report_sections['question_1'] = render_markdown_template('pax-question-1', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(pax_q1_data)
 print(f'Wrote {pax_q1_data_path}')
 print(f'Question 1 report entry recorded: {pax_q1_records:,} arrest records; {pax_q1_people:,} identified people.')
@@ -1306,6 +1310,27 @@ q2_category_path=PAX_ANALYSIS_DIR/"origin_categories_by_jail.png"; fig.savefig(q
 #
 # The derived data sheet records the person/stay/destination-jail rows used for the classifications and previous-facility table. It is included because the crosswalk, alias, linkage, and sequence transformations should not be reconstructed manually from the four primary data sheets.
 
+# %% [markdown] tags=["markdown-template:pax-question-2", "report_internal"]
+# ## 2. Where were people arrested before entering the four county ICE jails?
+#
+# **Finding.** In the **{pax_window_label}** event window, the analysis identifies **{n:,} person/stay/destination-jail admissions** involving **{people:,} identified people**. A county was assigned to **{matched:,} admissions** through a state-and-place match. **{unresolved:,} admissions** remain unresolved because the arrest was not linked, geography was missing, the city was not in the crosswalk, or the city matched multiple counties. The data sheet `four_jail_arrest_origins` contains every row and status.
+#
+# **What the origins mean.** The origin is the recorded ICE arrest city and state, not residence or an address-level measure. A known non-Michigan state is classified as `out_of_state` even when the county lookup fails; `origin_county` remains unresolved in those rows. The compact chart keeps all admissions in the denominator and makes unresolved geography visible. A stay entering two selected jails appears once for each destination jail, so jail columns cannot be added for a network total.
+#
+# ![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)
+#
+# **City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The data sheet flags **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks. These flags identify disagreement between source fields; they do not change the city-based classification. Landmarks outside the reviewed list have not been assessed.
+#
+# **Leading assigned origin counties.** These are the three most frequent successfully assigned counties for each destination jail; they exclude rows without an assigned county, but can include assigned counties outside Michigan.
+#
+# {q2_top_table}
+#
+# **Previous facility.** The data sheet records the immediately preceding facility in the complete source path. “No earlier recorded stint” means no earlier facility was present in the source path; it does not prove that no earlier detention occurred.
+#
+# **Spreadsheet check.** To verify admission totals, sum the `admissions` rows in the displayed summaries, excluding any total row if one is added. The `people` columns are distinct-person counts and should be checked separately rather than added across jails.
+#
+# **Limitations.** The four-jail mapping is provisional. Multiple linked arrests are retained as `ambiguous_linkage`; unmatched and multi-county places are not assigned arbitrarily. These classifications describe recorded events and do not establish residence, county authorization, or causation.
+
 # %%
 q2cols=["unique_identifier","stay_ID","stint_ID","detention_facility_group","detention_facility_code","stint_order","book_in_date_time","origin_city","origin_state","origin_state_abbreviation","origin_county","origin_county_fips","link_status","geography_status","origin_category","previous_facility","apprehension_date","event_landmark","multiple_linked_arrests","reviewed_landmark_county","reviewed_landmark_county_fips","city_landmark_audit_status","city_landmark_conflict"]
 q2_export=pax_four_jail_origins.copy()
@@ -1319,25 +1344,7 @@ q2_top_lines=["| Destination jail | Three leading assigned origin counties |", "
 for jail, group in pax_q2_top_origin_counties.groupby("detention_facility_group", sort=False):
     q2_top_lines.append(f"| {jail} | " + "; ".join(f"{row.origin_county} ({int(row.admissions):,})" for row in group.itertuples()) + " |")
 q2_top_table="\n".join(q2_top_lines)
-pax_report_sections["question_2"]=f"""## 2. Where were people arrested before entering the four county ICE jails?
-
-**Finding.** In the **{pax_window_label}** event window, the analysis identifies **{n:,} person/stay/destination-jail admissions** involving **{people:,} identified people**. A county was assigned to **{matched:,} admissions** through a state-and-place match. **{unresolved:,} admissions** remain unresolved because the arrest was not linked, geography was missing, the city was not in the crosswalk, or the city matched multiple counties. The data sheet `four_jail_arrest_origins` contains every row and status.
-
-**What the origins mean.** The origin is the recorded ICE arrest city and state, not residence or an address-level measure. A known non-Michigan state is classified as `out_of_state` even when the county lookup fails; `origin_county` remains unresolved in those rows. The compact chart keeps all admissions in the denominator and makes unresolved geography visible. A stay entering two selected jails appears once for each destination jail, so jail columns cannot be added for a network total.
-
-![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)
-
-**City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The data sheet flags **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks. These flags identify disagreement between source fields; they do not change the city-based classification. Landmarks outside the reviewed list have not been assessed.
-
-**Leading assigned origin counties.** These are the three most frequent successfully assigned counties for each destination jail; they exclude rows without an assigned county, but can include assigned counties outside Michigan.
-
-{q2_top_table}
-
-**Previous facility.** The data sheet records the immediately preceding facility in the complete source path. “No earlier recorded stint” means no earlier facility was present in the source path; it does not prove that no earlier detention occurred.
-
-**Spreadsheet check.** To verify admission totals, sum the `admissions` rows in the displayed summaries, excluding any total row if one is added. The `people` columns are distinct-person counts and should be checked separately rather than added across jails.
-
-**Limitations.** The four-jail mapping is provisional. Multiple linked arrests are retained as `ambiguous_linkage`; unmatched and multi-county places are not assigned arbitrarily. These classifications describe recorded events and do not establish residence, county authorization, or causation."""
+pax_report_sections['question_2'] = render_markdown_template('pax-question-2', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(q2_export.head(20)); print(f"Wrote {q2_data_path}")
 
 
@@ -1419,6 +1426,17 @@ print('Willow Run value matches in local sources:', int(pax_q3_source_assessment
 #
 # The source assessment data sheet records which local event files contain port or airport fields and whether a Willow Run value was found. It preserves the source gap instead of creating an unsupported zero-valued deportation count.
 
+# %% [markdown] tags=["markdown-template:pax-question-3", "report_internal"]
+# ## 3. How many people are deported through Willow Run Airport?
+#
+# **Finding.** The available sources cannot produce a defensible count of people deported through Willow Run Airport. The source assessment found no removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. The data sheet `willow_run_source_assessment` records this field and source check. Detailed source-search notes are in `WILLOW_RUN_INVESTIGATION.md`.
+#
+# **What was found.** The detainer data is the only local source with `port_of_departure`. In the complete departure-date window from {q3_detainer_start:%B %Y} through {q3_detainer_latest_complete_month:%B %Y}, it contains {q3_detroit_records:,} Detroit-labeled records involving {q3_detroit_people:,} identified people after combining the Detroit labels, and {q3_oakland_records:,} records involving {q3_oakland_people:,} identified people labeled `OAKLAND COUNTY INTERNATIONAL AIRPORT - USER FEE`. The latter is Oakland County International Airport (PTK), not Willow Run (YIP/KYIP). The Detroit labels are not specific enough to recode as Willow Run.
+#
+# **Interpretation and limitation.** A detainer is a request to hold a person and may record a subsequent outcome; it is not a removal event. The Detroit and Oakland County airport values therefore must not be presented as deportation counts. The available data support a documented source gap, not a measured zero. A future removals or flight source would need a verified departure-airport field or code, a departure date, a person identifier or passenger count, and duplicate and missing-identifier rules.
+#
+# **Spreadsheet check.** There is no deportation total to verify from the current sources. To inspect the source assessment, filter `willow_run_value_matches` and confirm that every value is zero; the Detroit and Oakland airport rows are contextual detainer labels and should not be summed as deportations.
+
 # %%
 q3_data_path = PAX_ANALYSIS_DIR / 'willow_run_source_assessment.tsv'
 pax_q3_source_assessment.to_csv(q3_data_path, sep='\t', index=False)
@@ -1430,15 +1448,7 @@ q3_detroit_filtered_records = int(q3_detroit.get('duplicate_filtered_records', 0
 q3_oakland_records = int(q3_oakland.get('records', 0))
 q3_oakland_people = int(q3_oakland.get('identified_people', 0))
 q3_oakland_filtered_records = int(q3_oakland.get('duplicate_filtered_records', 0))
-pax_report_sections['question_3'] = f'''## 3. How many people are deported through Willow Run Airport?
-
-**Finding.** The available sources cannot produce a defensible count of people deported through Willow Run Airport. The source assessment found no removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. The data sheet `willow_run_source_assessment` records this field and source check. Detailed source-search notes are in `WILLOW_RUN_INVESTIGATION.md`.
-
-**What was found.** The detainer data is the only local source with `port_of_departure`. In the complete departure-date window from {q3_detainer_start:%B %Y} through {q3_detainer_latest_complete_month:%B %Y}, it contains {q3_detroit_records:,} Detroit-labeled records involving {q3_detroit_people:,} identified people after combining the Detroit labels, and {q3_oakland_records:,} records involving {q3_oakland_people:,} identified people labeled `OAKLAND COUNTY INTERNATIONAL AIRPORT - USER FEE`. The latter is Oakland County International Airport (PTK), not Willow Run (YIP/KYIP). The Detroit labels are not specific enough to recode as Willow Run.
-
-**Interpretation and limitation.** A detainer is a request to hold a person and may record a subsequent outcome; it is not a removal event. The Detroit and Oakland County airport values therefore must not be presented as deportation counts. The available data support a documented source gap, not a measured zero. A future removals or flight source would need a verified departure-airport field or code, a departure date, a person identifier or passenger count, and duplicate and missing-identifier rules.
-
-**Spreadsheet check.** There is no deportation total to verify from the current sources. To inspect the source assessment, filter `willow_run_value_matches` and confirm that every value is zero; the Detroit and Oakland airport rows are contextual detainer labels and should not be summed as deportations.'''
+pax_report_sections['question_3'] = render_markdown_template('pax-question-3', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(pax_q3_source_assessment)
 display(q3_label_summary)
 print(f'Wrote {q3_data_path}')
@@ -1681,6 +1691,23 @@ if not pax_county_north_lake_lag.empty and pax_county_north_lake_lag["north_lake
 # The derived data sheet contains one row per first qualifying county-jail visit per person and stay. It is included because the same-stay sequence, follow-up status, and lag calculations cannot be reconstructed safely from the four primary data sheets alone.
 #
 
+# %% [markdown] tags=["markdown-template:pax-question-4", "report_internal"]
+# ## 4. What is the lag from county jail to North Lake?
+#
+# **Finding.** The analysis follows **{q4_admissions:,} first qualifying county-jail visits** involving **{q4_people:,} identified people** in the {q4_window} entry cohort. A later North Lake stint appears in the same stay for **{q4_arrivals:,} observations**. Of those records, **{q4_direct:,}** have North Lake as the next recorded stint and **{q4_indirect:,}** have one or more recorded facilities in between. Among valid observed arrivals, the median elapsed time from county-jail entry to North Lake entry is **{q4_report_entry_median}**.
+#
+# **Follow-up and denominator.** **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
+#
+# **Definitions.** “Entry-to-North Lake” is the elapsed time between the selected county-jail admission and the first subsequent North Lake admission within the same stay. Direct and indirect describe the recorded stint sequence; neither measure is driving time. A North Lake visit before the selected county-jail visit is retained as a prior visit and is not counted as the later transition.
+#
+# **How to read the chart.** The boxplot shows the distribution of entry-to-entry lags for each county jail. The line is the median, the box covers the middle half of observed lags, whiskers show the usual range under the standard boxplot rule, and circles mark unusually long observations. The monthly line counts observed later North Lake arrivals by the month of county-jail entry.
+#
+# **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. To verify the displayed admission total, count rows whose `in_main_period` value is true. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
+#
+# ![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)
+#
+# **Limitations.** The source provides recorded facility stints and dates, not a complete transport log. The follow-up cutoff is the latest dated event in the selected paths; continuity through that date is not independently documented. The four-jail mapping is provisional, and visits to different jail groups can overlap across the network, so per-jail counts should not be added as a unique-person total.
+
 # %%
 # Write Question 4's derived data sheet and narrative report entry.
 q4_export = pax_county_north_lake_lag.copy()
@@ -1725,19 +1752,7 @@ q4_exit_median = q4_main["valid_days_jail_exit_to_north_lake"].dropna().median()
 q4_report_entry_median = "not available" if pd.isna(q4_entry_median) else f"{q4_entry_median:.1f} days"
 q4_report_exit_median = "not available" if pd.isna(q4_exit_median) else f"{q4_exit_median:.1f} days"
 q4_window = f"{pd.Timestamp(pax_start_date):%B %Y} through {pd.Timestamp(pax_end_date):%B %Y}" if pax_end_date is not None else f"{pd.Timestamp(pax_start_date):%B %Y} through the latest available record"
-pax_report_sections["question_4"] = f"""## 4. What is the lag from county jail to North Lake?
-
-**Finding.** The analysis follows **{q4_admissions:,} first qualifying county-jail visits** involving **{q4_people:,} identified people** in the {q4_window} entry cohort. A later North Lake stint appears in the same stay for **{q4_arrivals:,} observations**. Of those records, **{q4_direct:,}** have North Lake as the next recorded stint and **{q4_indirect:,}** have one or more recorded facilities in between. Among valid observed arrivals, the median elapsed time from county-jail entry to North Lake entry is **{q4_report_entry_median}**.
-
-**Follow-up and denominator.** **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
-
-**Definitions.** “Entry-to-North Lake” is the elapsed time between the selected county-jail admission and the first subsequent North Lake admission within the same stay. Direct and indirect describe the recorded stint sequence; neither measure is driving time. A North Lake visit before the selected county-jail visit is retained as a prior visit and is not counted as the later transition.
-
-**How to read the chart.** The boxplot shows the distribution of entry-to-entry lags for each county jail. The line is the median, the box covers the middle half of observed lags, whiskers show the usual range under the standard boxplot rule, and circles mark unusually long observations. The monthly line counts observed later North Lake arrivals by the month of county-jail entry.\n\n**Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. To verify the displayed admission total, count rows whose `in_main_period` value is true. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
-
-![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)
-
-**Limitations.** The source provides recorded facility stints and dates, not a complete transport log. The follow-up cutoff is the latest dated event in the selected paths; continuity through that date is not independently documented. The four-jail mapping is provisional, and visits to different jail groups can overlap across the network, so per-jail counts should not be added as a unique-person total."""
+pax_report_sections['question_4'] = render_markdown_template('pax-question-4', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(q4_export.head(20))
 print(f"Wrote {q4_data_path}")
 print(f"Question 4 report entry recorded: {q4_admissions:,} admissions; {q4_arrivals:,} observed North Lake arrivals.")
@@ -1867,6 +1882,27 @@ assert capacity_duplicate_facility_days == 0
 # held without county-jail beds.
 #
 
+# %% [markdown] tags=["markdown-template:pax-question-5", "report_internal"]
+# ## 5. How do county jails contribute to the detention network's capacity?
+#
+# **Finding.** In the common complete-month window **{q5_window}**, the five selected county-jail facility codes recorded an average combined daily population of **{q5_avg_text}** and a monthly peak of **{q5_county_peak:,}**. North Lake recorded an average daily population of **{q5_north_avg_text}** and a monthly peak of **{q5_north_peak:,}**. These are recorded population measures, not contractual capacity, verified simultaneous occupancy, or a count of unique people. The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
+#
+# The same window contains **{q5_total_entries:,}** selected county-jail entries and **{q5_total_arrivals:,}** later North Lake arrivals in the separate same-stay lag analysis. Those event counts should not be added to population totals: people can appear in multiple events, and population-days are repeated daily measurements.
+#
+# **Monthly comparison.**
+#
+# {q5_month_table}
+#
+# **How to read the figure.** The blue line sums the recorded daily population measure across the five selected county-jail facility codes, including Monroe's main jail and dorm. The orange line shows North Lake's recorded daily population measure. Missing facility-days remain missing rather than being treated as zero. The figure shows co-occurring recorded occupancy; it does not show that county-jail beds caused North Lake occupancy or that removing them would produce a specific counterfactual population.
+#
+# ![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)
+#
+# **The 1,800 question.** The reported North Lake figure of 1,800 remains an open question because no source, date, or definition has been established for it. This analysis does not use 1,800 as a capacity limit or claim that the observed population peak is capacity.
+#
+# **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
+#
+# **Limitations.** The local utilization file does not define `daily_pop` or `midnight_pop` beyond the field names, so the reported measures should be treated as recorded source measures. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
+
 # %%
 # Build Question 5's daily and monthly handoff tables.
 # The five county-jail facility codes include Monroe's main jail and dorm; they
@@ -1977,29 +2013,11 @@ q5_month_lines = ["| Month | County-jail average | North Lake average | County-j
 for row in q5_monthly_summary.itertuples():
     q5_month_lines.append(f"| {row.month} | {row.county_jail_average_recorded_population:,.1f} | {row.north_lake_average_recorded_population:,.1f} | {int(row.county_jail_entries):,} | {int(row.observed_north_lake_arrivals):,} |")
 q5_month_table = "\n".join(q5_month_lines)
-pax_report_sections["question_5"] = f"""## 5. How do county jails contribute to the detention network's capacity?
-
-**Finding.** In the common complete-month window **{q5_window}**, the five selected county-jail facility codes recorded an average combined daily population of **{q5_avg_text}** and a monthly peak of **{q5_county_peak:,}**. North Lake recorded an average daily population of **{q5_north_avg_text}** and a monthly peak of **{q5_north_peak:,}**. These are recorded population measures, not contractual capacity, verified simultaneous occupancy, or a count of unique people. The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
-
-The same window contains **{q5_total_entries:,}** selected county-jail entries and **{q5_total_arrivals:,}** later North Lake arrivals in the separate same-stay lag analysis. Those event counts should not be added to population totals: people can appear in multiple events, and population-days are repeated daily measurements.
-
-**Monthly comparison.**
-
-{q5_month_table}
-
-**How to read the figure.** The blue line sums the recorded daily population measure across the five selected county-jail facility codes, including Monroe's main jail and dorm. The orange line shows North Lake's recorded daily population measure. Missing facility-days remain missing rather than being treated as zero. The figure shows co-occurring recorded occupancy; it does not show that county-jail beds caused North Lake occupancy or that removing them would produce a specific counterfactual population.
-
-![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)
-
-**The 1,800 question.** The reported North Lake figure of 1,800 remains an open question because no source, date, or definition has been established for it. This analysis does not use 1,800 as a capacity limit or claim that the observed population peak is capacity.
-
-**Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
-
-**Limitations.** The local utilization file does not define `daily_pop` or `midnight_pop` beyond the field names, so the reported measures should be treated as recorded source measures. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails."""
+pax_report_sections['question_5'] = render_markdown_template('pax-question-5', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 print(f"Question 5 report entry recorded: {q5_total_entries:,} county-jail entries and {q5_total_arrivals:,} later North Lake arrivals.")
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # #### Generate Pax handoff artifacts
 #
 # Assemble the Pax report, convert it to DOCX, and write its companion data files and reference document.
@@ -2092,6 +2110,21 @@ for _name, _frame in pax_table_frames.items():
         print(f'Wrote {_docx}')
 
 
+# %% [markdown] tags=["markdown-template:pax-intro", "report_internal"]
+# # Oakland County and the detention network analysis
+#
+# This report covers Questions 1 through 5 for the current validation pass. The event analyses use a common window from January 2025 through the latest common usable month. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
+#
+# Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
+#
+
+# %% [markdown] tags=["markdown-template:pax-caveats", "report_internal"]
+#
+# ## Shared caveats
+#
+# These results describe recorded source events and should not be interpreted as residence, detention-stint, deportation, authorization, or causal measures unless the relevant source and definition are stated.
+#
+
 # %%
 # Assemble the current report from the ordered narrative map.
 expected_pax_report_keys = ['question_1', 'question_2', 'question_3', 'question_4', 'question_5']
@@ -2101,17 +2134,8 @@ missing_pax_report_keys = [
 if missing_pax_report_keys:
     raise RuntimeError(f'Missing Pax report sections: {missing_pax_report_keys}')
 
-pax_report_intro = '''# Oakland County and the detention network analysis
-
-This report covers Questions 1 through 5 for the current validation pass. The event analyses use a common window from January 2025 through the latest common usable month. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
-
-Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
-'''
-pax_report_caveats = '''
-## Shared caveats
-
-These results describe recorded source events and should not be interpreted as residence, detention-stint, deportation, authorization, or causal measures unless the relevant source and definition are stated.
-'''
+pax_report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+pax_report_caveats = render_markdown_template('pax-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 pax_report_data_tables = [
     '## Data Tables', '',
     'The analysis is accompanied by five data sheets. Each has the row grain described below. Paired definitions and derivations documents explain the fields and how they were produced. Names are shown without file extensions so they can be used as spreadsheet or document names.', '',
@@ -2423,7 +2447,7 @@ print(f"Wrote {exports_docx}")
 #
 # The source records what ICE entered as the disposition of a request. `Booked into Detention` is used as an operational measure of a request recorded as honored; it is not an independent observation of every action taken by Oakland County. This first pass covers request volume and dispositions. Later questions will compare these records with arrests and detention events without treating a time sequence as proof of causation.
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # #### Setup and reporting window
 #
 # All CAFE results begin on January 1, 2025. Because the latest Oakland County Jail detainer record falls in a partial month, the analysis ends on the final day of the preceding month.
@@ -2548,20 +2572,23 @@ fig.savefig(CAFE_Q1_FIGURE_PATH, dpi=180, bbox_inches='tight')
 plt.show()
 print(f'Wrote {CAFE_Q1_FIGURE_PATH}')
 
+# %% [markdown] tags=["markdown-template:cafe-question-1", "report_internal"]
+# ## 1. How many Oakland County Jail detainer requests are recorded?
+#
+# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, ICE data records **{cafe_q1_requests:,} deduplicated detainer requests** sent to Oakland County Jail. Repeated requests for the same person remain separate requests. The source duplicate flag excludes {cafe_q1_duplicates:,} rows from this total.
+#
+# The figure shows the monthly request volume.
+#
+# ![Monthly Oakland County Jail detainer requests](oakland_detainer_requests_by_month.png)
+#
+# The data sheet `oakland_detainer_requests` contains one row per retained request, including the preparation date and month, person identifier, exact source fields, and duplicate flag.
+#
+# **Check this answer in the data sheets.** In `oakland_detainer_requests`, count `request_id` to count requests, then group by `detainer_prepare_month` to reproduce the monthly line. Every row is one retained request, including requests with a blank person identifier. Count distinct nonblank `unique_identifier` values only when asking about people. Include all calendar months in the stated reporting period.
+
 # %%
 cafe_q1_requests = int(cafe_q1_period['request_count'])
 cafe_q1_duplicates = int(cafe_q1_source_audit['duplicate_rows_excluded'])
-cafe_report_sections['question_1'] = f'''## 1. How many Oakland County Jail detainer requests are recorded?
-
-From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, ICE data records **{cafe_q1_requests:,} deduplicated detainer requests** sent to Oakland County Jail. Repeated requests for the same person remain separate requests. The source duplicate flag excludes {cafe_q1_duplicates:,} rows from this total.
-
-The figure shows the monthly request volume.
-
-![Monthly Oakland County Jail detainer requests](oakland_detainer_requests_by_month.png)
-
-The data sheet `oakland_detainer_requests` contains one row per retained request, including the preparation date and month, person identifier, exact source fields, and duplicate flag.
-
-**Check this answer in the data sheets.** In `oakland_detainer_requests`, count `request_id` to count requests, then group by `detainer_prepare_month` to reproduce the monthly line. Every row is one retained request, including requests with a blank person identifier. Count distinct nonblank `unique_identifier` values only when asking about people. Include all calendar months in the stated reporting period.'''
+cafe_report_sections['question_1'] = render_markdown_template('cafe-question-1', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 print(cafe_report_sections['question_1'])
 
 # %% [markdown]
@@ -2711,6 +2738,23 @@ fig.savefig(CAFE_Q2_FIGURE_PATH, dpi=180, bbox_inches='tight')
 plt.show()
 print(f'Wrote {CAFE_Q2_FIGURE_PATH}')
 
+# %% [markdown] tags=["markdown-template:cafe-question-2", "report_internal"]
+# ## 2. What dispositions were recorded for the requests?
+#
+# This analysis treats `Booked into Detention` as the operational measure of a request that ICE recorded as honored. The Deportation Data Project documents the detainer lift-reason field and cautions that it should not be read as direct evidence of a local agency's broader policy or actions; see its [detainer data release documentation](https://deportationdata.org/news/2026-09-08-detainers-release.html). Under that definition, ICE recorded **{cafe_q2_booked_request_count:,} of {cafe_q1_requests:,} requests ({cafe_q2_booked_request_share_pct:.1f}%) as booked into detention**, involving {cafe_q2_booked_identified_people:,} identified people. The remaining {cafe_q2_non_booked_requests:,} requests have another or missing recorded disposition. Only {cafe_q2_declined_requests:,} request is explicitly recorded as `Detainer Declined by LEA`.
+#
+# The remaining {cafe_q2_non_booked_requests:,} requests have another or missing recorded disposition. Only {cafe_q2_declined_requests:,} request is explicitly recorded as `Detainer Declined by LEA`. The report's `Other` group combines {cafe_q2_other_labels_text} for presentation. It does not imply that those source outcomes have the same meaning or that they were all honored or refused. These are ICE-recorded outcomes, not independent observations of every action taken by Oakland County.
+#
+# {cafe_q2_table_markdown}
+#
+# The pie chart uses the same four period-level groups as the table. The exact denominator is {cafe_q1_requests:,} deduplicated requests.
+#
+# ![Oakland County Jail detainer disposition groups](oakland_detainer_disposition_groups.png)
+#
+# The data sheet `oakland_detainer_requests` retains each request's exact `detainer_lift_reason` alongside the presentation `disposition_group`, preparation month, person identifier, and duplicate flag. It does not replace smaller source categories with `Other`.
+#
+# **Check this answer in the data sheets.** In `oakland_detainer_requests`, group by `disposition_group` and count `request_id` to reproduce the period table and chart. Use `detainer_lift_reason` to inspect exact recorded reasons, and add `detainer_prepare_month` to examine change over time. For people, count distinct nonblank `unique_identifier` values within the selected group; do not add monthly person counts to obtain a period total.
+
 # %%
 cafe_q2_booked = cafe_q2_report_groups.loc[cafe_q2_report_groups['report_group'].eq('Booked into Detention')]
 if len(cafe_q2_booked) != 1:
@@ -2740,21 +2784,10 @@ cafe_q2_table_lines = [
 for row in cafe_q2_report_table.itertuples(index=False, name=None):
     cafe_q2_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
 cafe_q2_table_markdown = '\n'.join(cafe_q2_table_lines)
-cafe_report_sections['question_2'] = f'''## 2. What dispositions were recorded for the requests?
-
-This analysis treats `Booked into Detention` as the operational measure of a request that ICE recorded as honored. The Deportation Data Project documents the detainer lift-reason field and cautions that it should not be read as direct evidence of a local agency's broader policy or actions; see its [detainer data release documentation](https://deportationdata.org/news/2026-09-08-detainers-release.html). Under that definition, ICE recorded **{int(cafe_q2_booked['request_count']):,} of {cafe_q1_requests:,} requests ({float(cafe_q2_booked['request_share_pct']):.1f}%) as booked into detention**, involving {int(cafe_q2_booked['identified_people']):,} identified people. The remaining {cafe_q2_non_booked_requests:,} requests have another or missing recorded disposition. Only {cafe_q2_declined_requests:,} request is explicitly recorded as `Detainer Declined by LEA`.
-
-The remaining {cafe_q2_non_booked_requests:,} requests have another or missing recorded disposition. Only {cafe_q2_declined_requests:,} request is explicitly recorded as `Detainer Declined by LEA`. The report's `Other` group combines {cafe_q2_other_labels_text} for presentation. It does not imply that those source outcomes have the same meaning or that they were all honored or refused. These are ICE-recorded outcomes, not independent observations of every action taken by Oakland County.
-
-{cafe_q2_table_markdown}
-
-The pie chart uses the same four period-level groups as the table. The exact denominator is {cafe_q1_requests:,} deduplicated requests.
-
-![Oakland County Jail detainer disposition groups](oakland_detainer_disposition_groups.png)
-
-The data sheet `oakland_detainer_requests` retains each request's exact `detainer_lift_reason` alongside the presentation `disposition_group`, preparation month, person identifier, and duplicate flag. It does not replace smaller source categories with `Other`.
-
-**Check this answer in the data sheets.** In `oakland_detainer_requests`, group by `disposition_group` and count `request_id` to reproduce the period table and chart. Use `detainer_lift_reason` to inspect exact recorded reasons, and add `detainer_prepare_month` to examine change over time. For people, count distinct nonblank `unique_identifier` values within the selected group; do not add monthly person counts to obtain a period total.'''
+cafe_q2_booked_identified_people = int(cafe_q2_booked['identified_people'])
+cafe_q2_booked_request_count = int(cafe_q2_booked['request_count'])
+cafe_q2_booked_request_share_pct = float(cafe_q2_booked['request_share_pct'])
+cafe_report_sections['question_2'] = render_markdown_template('cafe-question-2', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 print(cafe_report_sections['question_2'])
 
 # %% [markdown]
@@ -2887,6 +2920,21 @@ fig.savefig(CAFE_Q3_FIGURE_PATH, dpi=180, bbox_inches='tight')
 plt.show()
 print(f'Wrote {CAFE_Q3_FIGURE_PATH}')
 
+# %% [markdown] tags=["markdown-template:cafe-question-3", "report_internal"]
+# ## 3. What criminality classifications are recorded for honored detainers?
+#
+# Among the **{cafe_q3_booked_requests:,} retained requests** that ICE recorded as `Booked into Detention`, the source records the criminality classifications shown below. These are classifications ICE recorded when preparing the detainer; they are not an independent legal finding made by this analysis.
+#
+# {cafe_q3_table_markdown}
+#
+# The stacked bar chart shows how the recorded composition changes by detainer preparation month. The data sheet `oakland_detainer_requests` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request. `Missing / Unknown` combines blank values and values outside the three documented source labels so that unclassified records remain in the denominator. In total, **{cafe_q3_unknown_requests:,} booked requests ({cafe_q3_unknown_share_pct:.1f}%)** have no recognized criminality classification in this analysis.
+#
+# ![Monthly criminality classifications among honored detainers](oakland_honored_detainers_criminality_by_month.png)
+#
+# The chart and counts describe recorded classifications among requests with a recorded booked outcome. They do not establish why a request was honored, whether the underlying charge led to detention, or a causal relationship between criminality and the outcome.
+#
+# **Check this answer in the data sheets.** Filter `oakland_detainer_requests` to `detainer_lift_reason = Booked into Detention`. Group by `detainer_prepare_month` and `criminality_group` and count `request_id` to reproduce the stacked bars. For the period table, group by `criminality_group` and divide each request count by all requests remaining after the booked-outcome filter. Use the unmodified `detainer_prepared_criminality` to inspect what was grouped as missing or unknown.
+
 # %%
 # Add the completed Question 3 narrative to the ordered report map.
 cafe_q3_booked_requests = cafe_q3_booked_request_total
@@ -2907,19 +2955,8 @@ cafe_q3_table_lines = [
 for row in cafe_q3_table.itertuples(index=False, name=None):
     cafe_q3_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
 cafe_q3_table_markdown = '\n'.join(cafe_q3_table_lines)
-cafe_report_sections['question_3'] = f'''## 3. What criminality classifications are recorded for honored detainers?
-
-Among the **{cafe_q3_booked_requests:,} retained requests** that ICE recorded as `Booked into Detention`, the source records the criminality classifications shown below. These are classifications ICE recorded when preparing the detainer; they are not an independent legal finding made by this analysis.
-
-{cafe_q3_table_markdown}
-
-The stacked bar chart shows how the recorded composition changes by detainer preparation month. The data sheet `oakland_detainer_requests` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request. `Missing / Unknown` combines blank values and values outside the three documented source labels so that unclassified records remain in the denominator. In total, **{cafe_q3_unknown_requests:,} booked requests ({100 * cafe_q3_unknown_requests / cafe_q3_booked_requests:.1f}%)** have no recognized criminality classification in this analysis.
-
-![Monthly criminality classifications among honored detainers](oakland_honored_detainers_criminality_by_month.png)
-
-The chart and counts describe recorded classifications among requests with a recorded booked outcome. They do not establish why a request was honored, whether the underlying charge led to detention, or a causal relationship between criminality and the outcome.
-
-**Check this answer in the data sheets.** Filter `oakland_detainer_requests` to `detainer_lift_reason = Booked into Detention`. Group by `detainer_prepare_month` and `criminality_group` and count `request_id` to reproduce the stacked bars. For the period table, group by `criminality_group` and divide each request count by all requests remaining after the booked-outcome filter. Use the unmodified `detainer_prepared_criminality` to inspect what was grouped as missing or unknown.'''
+cafe_q3_unknown_share_pct = 100 * cafe_q3_unknown_requests / cafe_q3_booked_requests
+cafe_report_sections['question_3'] = render_markdown_template('cafe-question-3', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 print(cafe_report_sections['question_3'])
 
 # %%
@@ -3120,6 +3157,27 @@ fig.savefig(CAFE_Q5_FIGURE_PATH, dpi=180, bbox_inches="tight")
 plt.close(fig)
 print(f"Wrote {CAFE_Q5_FIGURE_PATH}")
 
+# %% [markdown] tags=["markdown-template:cafe-question-4", "report_internal"]
+# ## 4. How many ICE arrests are recorded in Oakland County, and how does this compare with CAFE's count?
+#
+# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the established Oakland County city-based cohort contains **{cafe_q4_records:,} arrest records involving {cafe_q4_people:,} identified people**. These are ICE arrest records whose normalized apprehension city was assigned to Oakland County by the reviewed place-to-county method. The data sheet `oakland_arrests` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.
+#
+# The cohort contains **{cafe_q4_local_records:,} records involving {cafe_q4_local_people:,} identified people with explicit local-jail evidence** in the recorded landmark or apprehension method. A named jail, detention, or correctional landmark is the strongest available indicator; missing or generic landmarks do not establish a jail setting. The same `oakland_arrests` data sheet retains the recorded landmark, apprehension method, and local-jail classification.
+#
+# For the same arrest cohort, {cafe_q4_no_match:,} arrest records have no matching retained Oakland County Jail detainer by person identifier. The matched and ambiguous records are classified in the detail data sheet by detainer date relative to the arrest: before, same date, after, or ambiguous when multiple detainer candidates exist. **{cafe_q4_booked_match:,} arrest records have at least one matched detainer whose ICE-recorded lift reason includes `Booked into Detention`.** These are observed overlaps in administrative records, not evidence that the detainer caused the arrest or that a county action enabled it.
+#
+# ### 2026 sanity check
+#
+# From January 1, 2026 through {CAFE_END_DATE:%B %-d, %Y}, the cohort contains **{cafe_q4_2026_records:,} arrest records involving {cafe_q4_2026_people:,} identified people**. These figures are in the same general range as CAFE's approximate **609** Oakland County count. This is a **rough sanity check**, not an exact reconciliation: arrest records count events, while identified people count individuals. The comparison is meaningful only after checking the date range, Oakland place-to-county assignment, ambiguous-city exclusions, duplicate exclusions, and unresolved or missing geography.
+#
+# The monthly figure shows the full Oakland County arrest-record count.
+#
+# ![Oakland County ICE arrest records by month](oakland_county_arrests_by_month.png)
+#
+# The `oakland_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
+#
+# **Check this answer in the data sheets.** In `oakland_arrests`, count `arrest_id` by `apprehension_month` to reproduce the monthly chart. Filter `apprehension_date` to 2026 and count distinct nonblank `unique_identifier` values for the people comparison. Filter `any_detainer_booked_into_detention` to true for the booked-detainer overlap. To inspect candidate matches, use `oakland_arrest_detainer_matches`, which contains both events' dates and source fields; count distinct `arrest_id` because one arrest can have several candidate requests.
+
 # %%
 # Record the completed Question 4 narrative.
 cafe_q4_records = len(cafe_q4_arrests)
@@ -3135,13 +3193,7 @@ cafe_q4_relation_table = (cafe_q4_arrests["detainer_date_relationship"].value_co
                           .rename_axis("Date relationship").rename("Arrest records").to_frame())
 cafe_q4_location_preview = cafe_q4_locations.head(10).to_string(index=False)
 cafe_q4_method_preview = cafe_q4_methods.to_string(index=False)
-cafe_report_sections["question_4"] = f"""## 4. How many ICE arrests are recorded in Oakland County, and how does this compare with CAFE's count?\n\nFrom {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the established Oakland County city-based cohort contains **{cafe_q4_records:,} arrest records involving {cafe_q4_people:,} identified people**. These are ICE arrest records whose normalized apprehension city was assigned to Oakland County by the reviewed place-to-county method. The data sheet `oakland_arrests` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.\n\nThe cohort contains **{cafe_q4_local_records:,} records involving {cafe_q4_local_people:,} identified people with explicit local-jail evidence** in the recorded landmark or apprehension method. A named jail, detention, or correctional landmark is the strongest available indicator; missing or generic landmarks do not establish a jail setting. The same `oakland_arrests` data sheet retains the recorded landmark, apprehension method, and local-jail classification.\n\nFor the same arrest cohort, {cafe_q4_no_match:,} arrest records have no matching retained Oakland County Jail detainer by person identifier. The matched and ambiguous records are classified in the detail data sheet by detainer date relative to the arrest: before, same date, after, or ambiguous when multiple detainer candidates exist. **{cafe_q4_booked_match:,} arrest records have at least one matched detainer whose ICE-recorded lift reason includes `Booked into Detention`.** These are observed overlaps in administrative records, not evidence that the detainer caused the arrest or that a county action enabled it.\n\n### 2026 sanity check\n\nFrom January 1, 2026 through {CAFE_END_DATE:%B %-d, %Y}, the cohort contains **{cafe_q4_2026_records:,} arrest records involving {cafe_q4_2026_people:,} identified people**. These figures are in the same general range as CAFE's approximate **609** Oakland County count. This is a **rough sanity check**, not an exact reconciliation: arrest records count events, while identified people count individuals. The comparison is meaningful only after checking the date range, Oakland place-to-county assignment, ambiguous-city exclusions, duplicate exclusions, and unresolved or missing geography.\n\nThe monthly figure shows the full Oakland County arrest-record count.
-
-![Oakland County ICE arrest records by month](oakland_county_arrests_by_month.png)
-
-The `oakland_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
-
-**Check this answer in the data sheets.** In `oakland_arrests`, count `arrest_id` by `apprehension_month` to reproduce the monthly chart. Filter `apprehension_date` to 2026 and count distinct nonblank `unique_identifier` values for the people comparison. Filter `any_detainer_booked_into_detention` to true for the booked-detainer overlap. To inspect candidate matches, use `oakland_arrest_detainer_matches`, which contains both events' dates and source fields; count distinct `arrest_id` because one arrest can have several candidate requests."""
+cafe_report_sections['question_4'] = render_markdown_template('cafe-question-4', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 print(cafe_report_sections["question_4"])
 
 
@@ -3244,6 +3296,21 @@ fig.savefig(CAFE_Q5_FIGURE_PATH, dpi=180, bbox_inches="tight")
 plt.show()
 print(f"Wrote {CAFE_Q5_FIGURE_PATH}")
 
+# %% [markdown] tags=["markdown-template:cafe-question-5", "report_internal"]
+# ## 5. What ICE arrests are recorded in local jails?
+#
+# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the Oakland County arrest cohort contains **{cafe_q5_records:,} arrest records involving {cafe_q5_people:,} identified people**. **{cafe_q5_oakland_records:,} records ({cafe_q5_oakland_share:.1f}%) involving {cafe_q5_oakland_people:,} identified people explicitly name Oakland County Jail** in the recorded arrest landmark.
+#
+# The remaining records are separated into **{cafe_q5_other_named_records:,} other named-jail record** (Wayne County Jail), **{cafe_q5_custodial_records:,} other `Custodial Arrest` records**, and **{cafe_q5_no_reference_records:,} records with no explicit local-jail reference**. The last category does not mean the arrest occurred on the street; it means the recorded landmark and method do not identify a jail under this conservative classification.
+#
+# ![Oakland County ICE arrest records by jail evidence category](oakland_local_jail_arrests_by_month.png)
+#
+# The data sheet `oakland_arrests` contains the monthly arrest fields, all four jail-evidence categories, the underlying landmark, method, city, person identifier, and source fields for manual review.
+#
+# This is a documented classification of ICE-recorded arrest fields. It does not establish who requested, authorized, or caused an arrest, and `Custodial Arrest` does not identify a specific facility.
+#
+# **Check this answer in the data sheets.** In `oakland_arrests`, group by `apprehension_month` and `arrest_setting` and count `arrest_id` to reproduce the stacked chart. Filter `arrest_setting` to `Oakland County Jail` to examine that jail; keep `Other named jail` separate. Review `event_landmark` and `apprehension_method` to check the classification.
+
 # %%
 # Record the completed Question 5 narrative.
 cafe_q5_records = int(cafe_q5_monthly["total_arrest_records"].sum())
@@ -3254,19 +3321,7 @@ cafe_q5_other_named_records = int(cafe_q5_source["q5_jail_group"].eq("Other name
 cafe_q5_custodial_records = int(cafe_q5_source["q5_jail_group"].eq("Other Custodial Arrest").sum())
 cafe_q5_no_reference_records = int(cafe_q5_source["q5_jail_group"].eq("No explicit local-jail reference").sum())
 cafe_q5_oakland_share = 100 * cafe_q5_oakland_records / cafe_q5_records if cafe_q5_records else float("nan")
-cafe_report_sections["question_5"] = f"""## 5. What ICE arrests are recorded in local jails?
-
-From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the Oakland County arrest cohort contains **{cafe_q5_records:,} arrest records involving {cafe_q5_people:,} identified people**. **{cafe_q5_oakland_records:,} records ({cafe_q5_oakland_share:.1f}%) involving {cafe_q5_oakland_people:,} identified people explicitly name Oakland County Jail** in the recorded arrest landmark.
-
-The remaining records are separated into **{cafe_q5_other_named_records:,} other named-jail record** (Wayne County Jail), **{cafe_q5_custodial_records:,} other `Custodial Arrest` records**, and **{cafe_q5_no_reference_records:,} records with no explicit local-jail reference**. The last category does not mean the arrest occurred on the street; it means the recorded landmark and method do not identify a jail under this conservative classification.
-
-![Oakland County ICE arrest records by jail evidence category](oakland_local_jail_arrests_by_month.png)
-
-The data sheet `oakland_arrests` contains the monthly arrest fields, all four jail-evidence categories, the underlying landmark, method, city, person identifier, and source fields for manual review.
-
-This is a documented classification of ICE-recorded arrest fields. It does not establish who requested, authorized, or caused an arrest, and `Custodial Arrest` does not identify a specific facility.
-
-**Check this answer in the data sheets.** In `oakland_arrests`, group by `apprehension_month` and `arrest_setting` and count `arrest_id` to reproduce the stacked chart. Filter `arrest_setting` to `Oakland County Jail` to examine that jail; keep `Other named jail` separate. Review `event_landmark` and `apprehension_method` to check the classification."""
+cafe_report_sections['question_5'] = render_markdown_template('cafe-question-5', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 print(cafe_report_sections["question_5"])
 
 # %% [markdown]
@@ -3450,6 +3505,19 @@ print(f"Question 6 linked-stint journeys: {total:,}")
 print(f"Wrote {CAFE_Q6_JOURNEY_FIGURE_PATH}")
 
 
+# %% [markdown] tags=["markdown-template:cafe-question-6", "report_internal"]
+# ## 6. What recorded journeys follow Oakland County arrests and detainers?
+#
+# The journey table contains **{cafe_q6_journey_records:,} arrest journeys involving {cafe_q6_people:,} identified people**. Each arrest remains a separate journey, even when the same person appears more than once. **{cafe_q6_detainer:,} journeys** begin with a matched Oakland County Jail detainer; other journeys begin with the most-specific available arrest location, usually a normalized city. The figure keeps both Oakland County Jail entry categories visible, labels locations with their states, shows the leading Michigan cities separately, and groups remaining locations as `Other (MI)` or `Other (Out-of-State)`.
+#
+# The Sankey follows up to three later linked ICE detention stints, using the same journey structure as the Oakland Sankey, and then a final recorded disposition. Exits appear in the first stage where a journey ends, so shorter journeys do not create empty later-stage space. **{cafe_q6_stay1:,} journeys** have at least one qualifying ICE stay after the arrest. The leading facilities remain visible and less-common facilities are grouped by state; journeys with fewer stays move directly to their final outcome.
+#
+# ![Oakland County arrest-to-ICE-detention journeys](oakland_arrest_detention_journeys_sankey.png)
+#
+# The data sheet `oakland_arrests` contains one row per accepted arrest journey, including the starting location, detainer relationship, canonical journey location labels, and terminal outcome. The data sheet `oakland_detention_stints` contains the linked facility stints and transfers. Outcomes use a combined hierarchy: a recorded departure, an open detention record, a recorded release or transfer, and `Unknown` when the available fields do not support a clearer label. These are observed administrative sequences, not proof that a detainer or local agency caused a later arrest, detention, transfer, or departure.
+#
+# **Check this answer in the data sheets.** Filter `oakland_arrests` to `journey_status = Included`. Count `journey_id` by `entry_location` to check the first column. For any band, group adjacent pairs among `entry_location`, `stint_1_location`, `stint_2_location`, `stint_3_location`, and `remaining_location`, then count `journey_id`, excluding blank labels. Use `oakland_detention_stints` for an ungrouped facility view: filter to one `stint_order` and count `journey_id` by `detention_facility` and `state`, or follow one journey across orders. Counting stint rows counts facility visits, not arrests or unique people.
+
 # %%
 # Add the completed Question 6 journey narrative.
 cafe_q6_people = cafe_q6_journeys["unique_identifier"].dropna().nunique()
@@ -3457,17 +3525,8 @@ cafe_q6_stay1 = cafe_q6_chart_journeys.loc[
     cafe_q6_chart_journeys["event_type"].eq("detention") & cafe_q6_chart_journeys["stop_order"].eq(1), "journey_id"
 ].nunique()
 cafe_q6_detainer = cafe_q6_journeys["start_location"].eq("Oakland County Jail — Detainer").sum()
-cafe_q6_report = f"""## 6. What recorded journeys follow Oakland County arrests and detainers?
-
-The journey table contains **{len(cafe_q6_journeys):,} arrest journeys involving {cafe_q6_people:,} identified people**. Each arrest remains a separate journey, even when the same person appears more than once. **{cafe_q6_detainer:,} journeys** begin with a matched Oakland County Jail detainer; other journeys begin with the most-specific available arrest location, usually a normalized city. The figure keeps both Oakland County Jail entry categories visible, labels locations with their states, shows the leading Michigan cities separately, and groups remaining locations as `Other (MI)` or `Other (Out-of-State)`.
-
-The Sankey follows up to three later linked ICE detention stints, using the same journey structure as the Oakland Sankey, and then a final recorded disposition. Exits appear in the first stage where a journey ends, so shorter journeys do not create empty later-stage space. **{cafe_q6_stay1:,} journeys** have at least one qualifying ICE stay after the arrest. The leading facilities remain visible and less-common facilities are grouped by state; journeys with fewer stays move directly to their final outcome.
-
-![Oakland County arrest-to-ICE-detention journeys](oakland_arrest_detention_journeys_sankey.png)
-
-The data sheet `oakland_arrests` contains one row per accepted arrest journey, including the starting location, detainer relationship, canonical journey location labels, and terminal outcome. The data sheet `oakland_detention_stints` contains the linked facility stints and transfers. Outcomes use a combined hierarchy: a recorded departure, an open detention record, a recorded release or transfer, and `Unknown` when the available fields do not support a clearer label. These are observed administrative sequences, not proof that a detainer or local agency caused a later arrest, detention, transfer, or departure.
-
-**Check this answer in the data sheets.** Filter `oakland_arrests` to `journey_status = Included`. Count `journey_id` by `entry_location` to check the first column. For any band, group adjacent pairs among `entry_location`, `stint_1_location`, `stint_2_location`, `stint_3_location`, and `remaining_location`, then count `journey_id`, excluding blank labels. Use `oakland_detention_stints` for an ungrouped facility view: filter to one `stint_order` and count `journey_id` by `detention_facility` and `state`, or follow one journey across orders. Counting stint rows counts facility visits, not arrests or unique people."""
+cafe_q6_journey_records = len(cafe_q6_journeys)
+cafe_q6_report = render_markdown_template('cafe-question-6', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 cafe_report_sections["question_6"] = cafe_q6_report
 print(cafe_q6_report)
 
@@ -4388,10 +4447,26 @@ for _table_name, _table_spec in cafe_handoff_table_specs.items():
         print(f"Wrote {_table_docx_path}")
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # #### Generate CAFE handoff artifacts
 #
 # Assemble the CAFE report and convert it to DOCX after all nine question sections have run.
+
+# %% [markdown] tags=["markdown-template:cafe-intro", "report_internal"]
+# # Oakland County Jail detainer analysis
+#
+# This report examines ICE detainer requests recorded for Oakland County Jail from {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the latest complete month in the available detainer source. Request counts are the primary measure. The accompanying data sheets retain month, distinct-person, and identifier-audit fields so the trends and denominators can be checked. The field definitions and data structure are documented in the [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). The four companion data sheets are `oakland_detainer_requests`, `oakland_arrests`, `oakland_detention_stints`, and `oakland_arrest_detainer_matches`; each is self-contained at its stated row grain.
+#
+# Questions 1 through 6 report the completed detainer-volume, recorded-disposition, criminality-composition, Oakland County arrest, local-jail arrest, and arrest-to-detention journey analyses. The arrest analysis compares detainers with arrests using observed person identifiers and dates. A recorded sequence or shared person identifier can establish association and timing, but not causation.
+
+# %% [markdown] tags=["markdown-template:cafe-caveats", "report_internal"]
+# ## Caveats and limitations
+#
+# `detainer_lift_reason` is ICE's recorded reason that a detainer ended and is described by the Deportation Data Project as information about the outcome of a detainer request. `Booked into Detention` is the analysis's operational measure of a request followed by ICE taking custody, but it does not independently document every action taken by Oakland County or whether a jail held someone beyond a scheduled release. Other lift reasons do not form a single category of requests that were not honored. Request totals count records; person totals count distinct non-missing person identifiers. People with missing identifiers cannot be included in person totals, and a person may appear in more than one month or disposition.
+#
+# The source duplicate rule is applied with `duplicate_drop_row`: 12 of 275 raw Oakland County Jail rows (4.4%) are excluded, leaving 263 retained requests. The retained cohort contains 229 identified people and 6 requests without a person identifier. Source-marked duplicates do not change the distinct-person count, and no exact duplicate rows remain after filtering. Repeated retained requests are still possible: 27 people have multiple requests, including 11 same-person, same-day pairs with different request types. A disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
+#
+# The analysis describes recorded events and does not establish legal validity, intent, residence, or causation.
 
 # %%
 # All six CAFE questions have completed report entries by this point.
@@ -4407,18 +4482,8 @@ for required_path in [*CAFE_HANDOFF_PATHS.values(), CAFE_Q1_FIGURE_PATH, CAFE_Q2
     if not required_path.exists():
         raise FileNotFoundError(f'Missing CAFE handoff artifact: {required_path}')
 
-cafe_report_intro = f'''# Oakland County Jail detainer analysis
-
-This report examines ICE detainer requests recorded for Oakland County Jail from {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the latest complete month in the available detainer source. Request counts are the primary measure. The accompanying data sheets retain month, distinct-person, and identifier-audit fields so the trends and denominators can be checked. The field definitions and data structure are documented in the [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). The four companion data sheets are `oakland_detainer_requests`, `oakland_arrests`, `oakland_detention_stints`, and `oakland_arrest_detainer_matches`; each is self-contained at its stated row grain.
-
-Questions 1 through 6 report the completed detainer-volume, recorded-disposition, criminality-composition, Oakland County arrest, local-jail arrest, and arrest-to-detention journey analyses. The arrest analysis compares detainers with arrests using observed person identifiers and dates. A recorded sequence or shared person identifier can establish association and timing, but not causation.'''
-cafe_report_caveats = '''## Caveats and limitations
-
-`detainer_lift_reason` is ICE's recorded reason that a detainer ended and is described by the Deportation Data Project as information about the outcome of a detainer request. `Booked into Detention` is the analysis's operational measure of a request followed by ICE taking custody, but it does not independently document every action taken by Oakland County or whether a jail held someone beyond a scheduled release. Other lift reasons do not form a single category of requests that were not honored. Request totals count records; person totals count distinct non-missing person identifiers. People with missing identifiers cannot be included in person totals, and a person may appear in more than one month or disposition.
-
-The source duplicate rule is applied with `duplicate_drop_row`: 12 of 275 raw Oakland County Jail rows (4.4%) are excluded, leaving 263 retained requests. The retained cohort contains 229 identified people and 6 requests without a person identifier. Source-marked duplicates do not change the distinct-person count, and no exact duplicate rows remain after filtering. Repeated retained requests are still possible: 27 people have multiple requests, including 11 same-person, same-day pairs with different request types. A disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
-
-The analysis describes recorded events and does not establish legal validity, intent, residence, or causation.'''
+cafe_report_intro = render_markdown_template('cafe-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+cafe_report_caveats = render_markdown_template('cafe-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 cafe_report_data_tables = [
     '## Data Tables',
     '',
