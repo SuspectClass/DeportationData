@@ -113,20 +113,21 @@ spreadsheet export definitions and conventions are documented in
 
 ### 2. Create or sync the working notebooks
 
-The tracked sources of truth are [`pax_report.py`](pax_report.py) and
-[`oakland_cafe_report.py`](oakland_cafe_report.py), in Jupytext percent format.
-Their paired `.ipynb` files are local working copies ignored by Git. Create or
-refresh both after a clean checkout with:
+The tracked sources of truth are [`pax_report.py`](pax_report.py),
+[`oakland_cafe_report.py`](oakland_cafe_report.py), and
+[`macomb_county_report.py`](macomb_county_report.py), in Jupytext percent
+format. Their paired `.ipynb` files are local working copies ignored by Git.
+Create or refresh them after a clean checkout with:
 
 ```bash
-poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py
+poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py
 ```
 
 If you edit cells in the notebook UI, sync the changes back to the corresponding
 tracked text source before committing:
 
 ```bash
-poetry run jupytext --sync pax_report.py oakland_cafe_report.py
+poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py
 ```
 
 ### 3. Launch Jupyter
@@ -136,6 +137,8 @@ poetry run jupyter lab
 poetry run jupyter notebook pax_report.ipynb
 # or:
 poetry run jupyter notebook oakland_cafe_report.ipynb
+# or:
+poetry run jupyter notebook macomb_county_report.ipynb
 ```
 Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
@@ -174,8 +177,10 @@ restricted execution environments may need permission to create that socket.
     ├── EXPORTS.md                    # Spreadsheet export reference
     ├── pax_report.py                # Tracked Pax Jupytext percent source
     ├── pax_report.ipynb             # Local generated notebook (ignored)
-    ├── oakland_cafe_report.py       # Tracked CAFE Jupytext percent source
+    ├── oakland_cafe_report.py       # Tracked Oakland County report source
     ├── oakland_cafe_report.ipynb    # Local generated notebook (ignored)
+    ├── macomb_county_report.py      # Tracked Macomb County report source
+    ├── macomb_county_report.ipynb   # Local generated notebook (ignored)
     ├── deportation/                  # Reusable library package
     │   ├── __init__.py               # Top-level exports
     │   ├── config.py                 # Paths, codebook mappings, constants
@@ -199,10 +204,11 @@ restricted execution environments may need permission to create that socket.
 
 ## Notebook Contents
 
-The standalone report notebooks are [`pax_report.py`](pax_report.py) and
-[`oakland_cafe_report.py`](oakland_cafe_report.py). Both run independently and
-share the tested city-based arrest cohort and canonical linked journey
-calculation through `deportation/locality_reports.py`.
+The standalone report notebooks are [`pax_report.py`](pax_report.py),
+[`oakland_cafe_report.py`](oakland_cafe_report.py), and
+[`macomb_county_report.py`](macomb_county_report.py). Each runs independently;
+the Oakland and Macomb reports share the tested city-based arrest cohort and
+canonical linked journey calculation through `deportation/locality_reports.py`.
 
 - **Pax report:** detention-network origins, Oakland County Jail starts,
   Willow Run source assessment, same-stay North Lake lags, and population
@@ -210,6 +216,11 @@ calculation through `deportation/locality_reports.py`.
 - **Oakland CAFE report:** Oakland County Jail detainer volume and dispositions,
   criminality classifications, Oakland County arrests and local-jail evidence,
   and linked arrest-to-detention journeys.
+- **Macomb County report:** mirrors the six Oakland report questions using
+  Macomb County FIPS `26099`, detainer facility code `MACCOMI`, and the exact
+  arrest landmark `MACOMB COUNTY JAIL, MT. CLEMENS, MI`. The notebook documents
+  the source-label and location assumptions for review; the report artifacts
+  are written under `exports/analysis-macomb/`.
 
 ### Pax Questions
 
@@ -364,8 +375,9 @@ arrest-address geocoding.
 ## Spreadsheet Exports
 
 The Pax notebook writes the common tab-separated extracts to the project-level
-`exports/` directory for review in spreadsheet software. The CAFE notebook
-writes its report-specific data sheets under `exports/analysis-cafe/`. The
+`exports/` directory for review in spreadsheet software. The Oakland report
+writes its report-specific artifacts under `exports/analysis-cafe/`; the Macomb
+report writes to `exports/analysis-macomb/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
 [`EXPORTS.md`](EXPORTS.md). A copy is placed beside the TSV files at
 [`../exports/EXPORTS.md`](../exports/EXPORTS.md) for sharing.

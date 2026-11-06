@@ -140,8 +140,11 @@ def build_stints(canonical_journeys, arrests, *, table=None, return_table=False)
     return (out, table) if return_table else out
 
 
-def build_matches(arrests, detainers, *, table=None, return_table=False):
-    """All dated Oakland Jail requests for a person; no temporal/cause inference.
+def build_matches(
+    arrests, detainers, *, facility_label='Oakland County Jail', table=None,
+    return_table=False,
+):
+    """All dated requests for a person at the selected facility; no temporal/cause inference.
 
     Mirrors Q4's existing all-available-dates rule, including before the reporting
     window and after the arrest. Missing dates/people cannot be candidate pairs.
@@ -164,7 +167,7 @@ def build_matches(arrests, detainers, *, table=None, return_table=False):
     out['detainer_timing_category'] = 'detainer same date as arrest'
     out.loc[delta.dt.days.lt(0), 'detainer_timing_category'] = 'detainer before arrest'
     out.loc[delta.dt.days.gt(0), 'detainer_timing_category'] = 'detainer after arrest'
-    out['match_rule'] = 'Same nonblank person identifier; Oakland County Jail; known preparation date; all available dates; not a causal link'
+    out['match_rule'] = f'Same nonblank person identifier; {facility_label}; known preparation date; all available dates; not a causal link'
     out = out.rename(columns={'duplicate_drop_row_arrest': 'arrest_duplicate_drop_row',
                               'duplicate_drop_row_detainer': 'detainer_duplicate_drop_row'})
     columns = ['include_in_analysis', 'arrest_id', 'request_id', 'journey_id', 'unique_identifier',

@@ -35,6 +35,7 @@ class DeportationBaselineAdapter(BaselineRunner):
         return (
             (self.code_dir / "pax_report.py", "pax_report.ipynb"),
             (self.code_dir / "oakland_cafe_report.py", "oakland_cafe_report.ipynb"),
+            (self.code_dir / "macomb_county_report.py", "macomb_county_report.ipynb"),
         )
 
     @property
@@ -69,6 +70,12 @@ class DeportationBaselineAdapter(BaselineRunner):
             "analysis-1/ANALYSIS-1.docx",
             "analysis-cafe/ANALYSIS-CAFE.md",
             "analysis-cafe/ANALYSIS-CAFE.docx",
+            "analysis-macomb/ANALYSIS-MACOMB.md",
+            "analysis-macomb/ANALYSIS-MACOMB.docx",
+            "analysis-macomb/macomb_detainer_requests.tsv",
+            "analysis-macomb/macomb_arrests.tsv",
+            "analysis-macomb/macomb_detention_stints.tsv",
+            "analysis-macomb/macomb_arrest_detainer_matches.tsv",
             "oakland_arrest_journeys.tsv",
             "four_county_jail_admissions.tsv",
             "facility_daily_population.tsv",

@@ -17,6 +17,7 @@ __pycache__/
 deportation_data_analysis.ipynb
 pax_report.ipynb
 oakland_cafe_report.ipynb
+macomb_county_report.ipynb
 
 # Environment variables
 .env
