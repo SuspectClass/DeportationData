@@ -1,0 +1,62 @@
+"""Tests for tagged Markdown templates used by the report notebooks."""
+
+import nbformat
+import pytest
+
+from deportation.report_templates import render_markdown_template
+
+
+def write_notebook(tmp_path, cells):
+    notebook = nbformat.v4.new_notebook(cells=cells)
+    path = tmp_path / "templates.ipynb"
+    nbformat.write(notebook, path)
+    return path
+
+
+def markdown_template(source, tag="markdown-template:example"):
+    return nbformat.v4.new_markdown_cell(source, metadata={"tags": [tag]})
+
+
+def test_render_markdown_template_substitutes_values(tmp_path):
+    notebook_path = write_notebook(
+        tmp_path,
+        [markdown_template("Hello **{name}**: {count} records.")],
+    )
+
+    result = render_markdown_template(
+        "example", {"name": "Oakland", "count": 3}, notebook_path=notebook_path
+    )
+
+    assert result == "Hello **Oakland**: 3 records."
+
+
+def test_render_markdown_template_fails_for_missing_value(tmp_path):
+    notebook_path = write_notebook(
+        tmp_path, [markdown_template("Hello {name}.")]
+    )
+
+    with pytest.raises(KeyError, match="missing values:.*name"):
+        render_markdown_template("example", {}, notebook_path=notebook_path)
+
+
+def test_render_markdown_template_fails_for_missing_tag(tmp_path):
+    notebook_path = write_notebook(
+        tmp_path, [markdown_template("Hello {name}.", tag="markdown-template:other")]
+    )
+
+    with pytest.raises(ValueError, match="Expected one Markdown cell.*found 0"):
+        render_markdown_template(
+            "example", {"name": "Oakland"}, notebook_path=notebook_path
+        )
+
+
+def test_render_markdown_template_fails_for_duplicate_tag(tmp_path):
+    notebook_path = write_notebook(
+        tmp_path,
+        [markdown_template("First {name}."), markdown_template("Second {name}.")],
+    )
+
+    with pytest.raises(ValueError, match="Expected one Markdown cell.*found 2"):
+        render_markdown_template(
+            "example", {"name": "Oakland"}, notebook_path=notebook_path
+        )
