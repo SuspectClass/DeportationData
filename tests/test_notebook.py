@@ -15,7 +15,10 @@ papermill = pytest.importorskip("papermill")
 
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-NOTEBOOK_SOURCE = CODE_DIR / "deportation_data_analysis.py"
+NOTEBOOK_SOURCES = (
+    (CODE_DIR / "pax_report.py", "pax_report.ipynb"),
+    (CODE_DIR / "oakland_cafe_report.py", "oakland_cafe_report.ipynb"),
+)
 OUTPUT_NAMES = (
     "oakland_arrest_journeys.tsv",
     "four_county_jail_admissions.tsv",
@@ -51,41 +54,43 @@ def _missing_inputs() -> list[str]:
 
 
 @pytest.mark.integration
-def test_analysis_notebook_executes_without_errors(tmp_path: Path) -> None:
-    """Execute the complete notebook without touching the real exports."""
-    if not NOTEBOOK_SOURCE.exists():
-        pytest.fail(f"Jupytext notebook source not found: {NOTEBOOK_SOURCE}")
+def test_standalone_report_notebooks_execute_without_errors(tmp_path: Path) -> None:
+    """Execute both standalone notebooks without touching the real exports."""
+    missing_sources = [str(source) for source, _ in NOTEBOOK_SOURCES if not source.exists()]
+    if missing_sources:
+        pytest.fail("Jupytext notebook sources not found: " + "; ".join(missing_sources))
 
     missing = _missing_inputs()
     if missing:
         pytest.skip("Required local source files are unavailable: " + "; ".join(missing))
 
     output_root = tmp_path / "exports"
-    input_notebook = tmp_path / "deportation_data_analysis.ipynb"
-    executed_notebook = tmp_path / "deportation_data_analysis.executed.ipynb"
-    nbformat.write(jupytext.read(str(NOTEBOOK_SOURCE)), input_notebook)
+    for source, notebook_name in NOTEBOOK_SOURCES:
+        input_notebook = tmp_path / notebook_name
+        executed_notebook = tmp_path / f"{Path(notebook_name).stem}.executed.ipynb"
+        nbformat.write(jupytext.read(str(source)), input_notebook)
 
-    papermill.execute_notebook(
-        str(input_notebook),
-        str(executed_notebook),
-        parameters={
-            "OUTPUT_ROOT": str(output_root),
-            "TEMPLATE_NOTEBOOK_PATH": str(input_notebook),
-        },
-        kernel_name="python3",
-        cwd=str(CODE_DIR),
-        progress_bar=False,
-        log_output=False,
-    )
+        papermill.execute_notebook(
+            str(input_notebook),
+            str(executed_notebook),
+            parameters={
+                "OUTPUT_ROOT": str(output_root),
+                "TEMPLATE_NOTEBOOK_PATH": str(input_notebook),
+            },
+            kernel_name="python3",
+            cwd=str(CODE_DIR),
+            progress_bar=False,
+            log_output=False,
+        )
 
-    assert executed_notebook.exists()
-    executed = nbformat.read(executed_notebook, as_version=4)
-    errors = []
-    for index, cell in enumerate(executed.cells):
-        for output in cell.get("outputs", []):
-            if output.output_type == "error":
-                errors.append((index, output.ename, output.evalue))
-    assert not errors, f"Notebook contained error outputs: {errors}"
+        assert executed_notebook.exists()
+        executed = nbformat.read(executed_notebook, as_version=4)
+        errors = []
+        for index, cell in enumerate(executed.cells):
+            for output in cell.get("outputs", []):
+                if output.output_type == "error":
+                    errors.append((index, output.ename, output.evalue))
+        assert not errors, f"{notebook_name} contained error outputs: {errors}"
 
     for name in OUTPUT_NAMES:
         assert (output_root / name).exists(), f"Missing core export: {name}"

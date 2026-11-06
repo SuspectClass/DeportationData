@@ -111,43 +111,49 @@ The project does not use a separate `exports.txt` dependency file. The
 spreadsheet export definitions and conventions are documented in
 [`EXPORTS.md`](EXPORTS.md).
 
-### 2. Create or sync the working notebook
+### 2. Create or sync the working notebooks
 
-The tracked source of truth is [`deportation_data_analysis.py`](deportation_data_analysis.py), in Jupytext percent format. The paired `.ipynb` is a local working copy and is ignored by Git. Create it after a clean checkout with:
+The tracked sources of truth are [`pax_report.py`](pax_report.py) and
+[`oakland_cafe_report.py`](oakland_cafe_report.py), in Jupytext percent format.
+Their paired `.ipynb` files are local working copies ignored by Git. Create or
+refresh both after a clean checkout with:
 
 ```bash
-poetry run jupytext --to ipynb --output deportation_data_analysis.ipynb \
-  deportation_data_analysis.py
+poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py
 ```
 
-If you edit cells in the notebook UI, sync the changes back to the tracked text
-source before committing:
+If you edit cells in the notebook UI, sync the changes back to the corresponding
+tracked text source before committing:
 
 ```bash
-poetry run jupytext --sync deportation_data_analysis.py
+poetry run jupytext --sync pax_report.py oakland_cafe_report.py
 ```
 
 ### 3. Launch Jupyter
 ```bash
 poetry run jupyter lab
 # or:
-poetry run jupyter notebook deportation_data_analysis.ipynb
+poetry run jupyter notebook pax_report.ipynb
+# or:
+poetry run jupyter notebook oakland_cafe_report.ipynb
 ```
 Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### 4. Headless notebook execution
 
-After materializing the local `.ipynb`, execute to a temporary output path:
+The integration test and baseline tool execute both report notebooks in fresh
+kernels. To run one notebook manually, first materialize its `.ipynb` and use:
 
 ```bash
 poetry run jupyter nbconvert --to notebook --execute \
-  deportation_data_analysis.ipynb \
-  --output /private/tmp/deportation_oakland_verified.ipynb \
+  pax_report.ipynb \
+  --output /private/tmp/pax_report_verified.ipynb \
   --ExecutePreprocessor.timeout=300
 ```
 
-This runs the notebook's export cells and writes the TSVs to the project-level
-`exports/` directory. Jupyter starts a local kernel using a loopback socket;
+This writes that report's TSVs and figures to the project-level `exports/`
+directory. The CAFE notebook uses the same output root for its companion files.
+Jupyter starts a local kernel using a loopback socket;
 restricted execution environments may need permission to create that socket.
 
 ---
@@ -166,14 +172,17 @@ restricted execution environments may need permission to create that socket.
     ├── poetry.lock                   # Locked dependency versions
     ├── README.md                     # Project documentation
     ├── EXPORTS.md                    # Spreadsheet export reference
-    ├── deportation_data_analysis.py  # Tracked Jupytext percent source
-    ├── deportation_data_analysis.ipynb # Local generated notebook (ignored)
+    ├── pax_report.py                # Tracked Pax Jupytext percent source
+    ├── pax_report.ipynb             # Local generated notebook (ignored)
+    ├── oakland_cafe_report.py       # Tracked CAFE Jupytext percent source
+    ├── oakland_cafe_report.ipynb    # Local generated notebook (ignored)
     ├── deportation/                  # Reusable library package
     │   ├── __init__.py               # Top-level exports
     │   ├── config.py                 # Paths, codebook mappings, constants
     │   ├── db.py                     # DuckDB in-memory query engine over Parquet
     │   ├── analysis.py               # Pre-built aggregations and table formatters
     │   ├── journeys.py               # Arrest-linked stops, flows, routes, and stage summaries
+    │   ├── locality_reports.py       # Locality cohort and journey calculations
     │   ├── origins.py                # Place-to-county matching and origin classifications
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
@@ -190,19 +199,21 @@ restricted execution environments may need permission to create that socket.
 
 ## Notebook Contents
 
-The main analysis source [`deportation_data_analysis.py`](deportation_data_analysis.py) provides seven structured analysis modules. Jupytext materializes it as a local `deportation_data_analysis.ipynb` for notebook editing and execution.
+The standalone report notebooks are [`pax_report.py`](pax_report.py) and
+[`oakland_cafe_report.py`](oakland_cafe_report.py). Both run independently and
+share the tested city-based arrest cohort and canonical linked journey
+calculation through `deportation/locality_reports.py`.
 
-1. **Dataset Inventory & Verification**: Row counts, unique individuals (`unique_identifier`), date ranges, and file sizes.
-2. **ICE Administrative Arrests**: Monthly trends (2022–2026), criminality breakdown (Convicted vs. Pending vs. Non-criminal violator), apprehension methods (Custodial, At-Large, 287(g)), and top states.
-3. **ICE Detainer Requests**: Detainer issuance by threat level and top receiving correctional facilities.
-4. **Detention Stays & Transfers**: Confinement duration distribution (`stay_length_days`), transfer dynamics (`n_stints`), and top national detention facilities.
-5. **The Arrest-to-Detention Pipeline**: Detention rates following arrest across criminality and apprehension programs.
-6. **Michigan & Calhoun County Focus**: Exploration of Michigan detention facilities, with a deep dive into the Calhoun County Jail in Battle Creek, MI.
-7. **Oakland County**: City-based arrest cohort, arrest-linked journey data, a configurable Sankey diagram, ranked routes, jail-specific summaries, detainers, and the planned **Pax Questions** subsection.
+- **Pax report:** detention-network origins, Oakland County Jail starts,
+  Willow Run source assessment, same-stay North Lake lags, and population
+  comparisons for selected county jails and North Lake.
+- **Oakland CAFE report:** Oakland County Jail detainer volume and dispositions,
+  criminality classifications, Oakland County arrests and local-jail evidence,
+  and linked arrest-to-detention journeys.
 
 ### Pax Questions
 
-The **7. Oakland County → Pax Questions** subsection contains the current
+The Pax notebook contains the current
 analysis of Oakland Jail starts, origins of people entering the four assumed
 county ICE jails (Calhoun, Monroe, St. Clair, and Chippewa), Willow Run
 departures, time from county jail to North Lake, and county-jail capacity
@@ -326,7 +337,7 @@ selects candidates for `county_fips = '26125'`, and returns a pandas DataFrame
 with the original arrest fields, candidate counties, match type, county status,
 and exclusion reason. Population percentages are not used to assign arrests.
 
-At the beginning of section 7, `oakland_candidates` is split into
+In the shared Oakland cohort section, `oakland_candidates` is split into
 `oakland_arrests` (accepted records), `oakland_ambiguous_arrests` (city keys
 matching multiple counties), and `oakland_duplicate_arrests` (source-flagged
 duplicates among unambiguous records). The notebook shows every ambiguous
@@ -352,8 +363,9 @@ arrest-address geocoding.
 
 ## Spreadsheet Exports
 
-The notebook's **Spreadsheet Exports** subsection writes tab-separated files to
-the project-level `exports/` directory for review in spreadsheet software. The
+The Pax notebook writes the common tab-separated extracts to the project-level
+`exports/` directory for review in spreadsheet software. The CAFE notebook
+writes its report-specific data sheets under `exports/analysis-cafe/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
 [`EXPORTS.md`](EXPORTS.md). A copy is placed beside the TSV files at
 [`../exports/EXPORTS.md`](../exports/EXPORTS.md) for sharing.
@@ -373,8 +385,8 @@ and is marked as an integration test because it requires the local source data:
 poetry run pytest -m integration tests/test_notebook.py
 ```
 
-It materializes the tracked Jupytext source under the test's temporary
-directory, runs it in a fresh kernel, writes the executed notebook and all
+It materializes both tracked Jupytext sources under the test's temporary
+directory, runs each in a fresh kernel, writes the executed notebooks and all
 generated artifacts there, and fails on any cell error. It does not overwrite
 the project's `exports/` directory.
 
@@ -393,9 +405,10 @@ poetry run deportation-notebook-baseline html .notebook-baselines/run-1 .noteboo
 ```
 
 Captures are immutable and stored under the ignored `.notebook-baselines/`
-directory. The runner copies the code into a temporary project mirror, links
+directory. Each candidate capture runs both standalone notebooks in sequence
+in a clean temporary project mirror. The runner links
 the parquet and reference inputs for reading, and writes notebook outputs only
-inside the mirror. Each capture contains the executed notebook, all generated
+inside the mirror. Each capture contains both executed notebooks, all generated
 exports, and a manifest with input SHA-256 fingerprints, source revision and
 dirty-tree state, Python/Papermill versions, and capture time. Inputs remain
 outside the repository. The comparison produces a local HTML review with

@@ -24,11 +24,18 @@ class DeportationBaselineAdapter(BaselineRunner):
 
     @property
     def notebook_source(self) -> Path:
-        return self.code_dir / "deportation_data_analysis.py"
+        return self.code_dir / "pax_report.py"
 
     @property
     def notebook_name(self) -> str:
-        return "deportation_data_analysis.ipynb"
+        return "pax_report.ipynb"
+
+    @property
+    def notebook_sources(self) -> tuple[tuple[Path, str], ...]:
+        return (
+            (self.code_dir / "pax_report.py", "pax_report.ipynb"),
+            (self.code_dir / "oakland_cafe_report.py", "oakland_cafe_report.ipynb"),
+        )
 
     @property
     def data_dir(self) -> Path:
@@ -48,7 +55,7 @@ class DeportationBaselineAdapter(BaselineRunner):
     def copy_ignore(self):
         return shutil.ignore_patterns(
             ".git", ".venv", "__pycache__", ".pytest_cache", "tmp",
-            ".notebook-baselines", self.notebook_name, "*.pyc",
+            ".notebook-baselines", "*.ipynb", "*.pyc",
         )
 
     @property

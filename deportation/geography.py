@@ -12,15 +12,18 @@ def city_key_sql(column):
     return f"upper(trim(regexp_replace({column}, '[^A-Za-z0-9]+', ' ', 'g')))"
 
 
-def get_place_county_lookup(state_abbreviation='MI', con=None):
+def get_place_county_lookup(state_abbreviation='MI', con=None, alias_view='mi_place_aliases'):
     """One row per normalized city key, retaining ALL candidate counties.
 
-Requires the notebook's mcdc_place_counties and mi_place_aliases views.
-Aliases add evidence; they never erase another county. Census-place aliases
-inherit all counties of their canonical place. Township labels retain their
-explicit county assignment and match type. County names are supplied by MCDC.
+Requires the notebook's ``mcdc_place_counties`` and configured place-alias
+views. Aliases add evidence; they never erase another county. Census-place
+aliases inherit all counties of their canonical place. Township labels retain
+their explicit county assignment and match type. County names are supplied by
+MCDC.
 """
     con = con if con is not None else get_default_con()
+    if not alias_view.isidentifier():
+        raise ValueError(f"Invalid place-alias view name: {alias_view!r}")
     canonical = "regexp_replace(regexp_replace(\"Place name\", ',\\s*[A-Z]{2}$', '', 'g'), '\\s+(city|village|town|CDP)$', '', 'gi')"
     alias_canonical = "regexp_replace(regexp_replace(canonical_name, ',\\s*[A-Z]{2}$', '', 'g'), '\\s+(city|village|town|CDP)$', '', 'gi')"
     return con.execute(f'''
@@ -36,7 +39,7 @@ explicit county assignment and match type. County names are supplied by MCDC.
             SELECT {city_key_sql('raw_name')} AS city_key,
                    {city_key_sql(alias_canonical)} AS canonical_key,
                    county_fips, match_type
-            FROM mi_place_aliases WHERE state_abbreviation = ?
+            FROM {alias_view} WHERE state_abbreviation = ?
         ), candidates AS (
             SELECT * FROM places
             UNION ALL
