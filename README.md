@@ -400,6 +400,23 @@ and is marked as an integration test because it requires the local source data:
 poetry run pytest -m integration tests/test_notebook.py
 ```
 
+### Ruff
+
+Run the configured unused-import check from the `code/` directory:
+
+```bash
+poetry run ruff check
+```
+
+To remove unused imports Ruff can safely fix automatically:
+
+```bash
+poetry run ruff check --fix
+```
+
+Review the diff afterward. Some imports in notebook source files may be
+intentional because later notebook cells use them.
+
 It materializes both tracked Jupytext sources under the test's temporary
 directory, runs each in a fresh kernel, writes the executed notebooks and all
 generated artifacts there, and fails on any cell error. It does not overwrite

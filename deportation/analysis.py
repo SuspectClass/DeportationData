@@ -6,7 +6,7 @@ import duckdb
 import pandas as pd
 from IPython.display import display
 from deportation.config import DATASET_FILES, DATASET_LABELS
-from deportation.db import get_default_con, query
+from deportation.db import get_default_con
 
 
 def get_dataset_inventory(con: Optional[duckdb.DuckDBPyConnection] = None) -> pd.DataFrame:

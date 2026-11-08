@@ -1,15 +1,11 @@
 """Unit tests for the deportation analysis library."""
 
 import os
-import pytest
-import duckdb
 import pandas as pd
 from deportation.config import BASE_DIR, PARQUET_DIR, DATASET_FILES, DATASET_LABELS
-from deportation.db import get_db, query, read_table
+from deportation.db import get_db, query
 from deportation.analysis import (
     get_dataset_inventory,
-    get_arrest_trends,
-    get_state_arrest_breakdown,
     get_facility_stats,
     get_calhoun_summary,
     get_oakland_county_summary,

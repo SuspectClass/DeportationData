@@ -49,7 +49,6 @@ import os
 import sys
 import warnings
 from pathlib import Path
-from typing import Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -76,26 +75,15 @@ REPORT_TEMPLATE_NOTEBOOK_PATH = (
 # Import project utilities
 from deportation.config import (
     BASE_DIR,
-    CODE_DIR,
     PARQUET_DIR,
     DATASET_FILES,
     REFERENCE_FILES,
     validate_required_files,
-    DATASET_LABELS,
-    CRIMINALITY_LABELS,
-    THREAT_LEVEL_LABELS,
-    APPREHENSION_METHOD_LABELS,
-    MICHIGAN_FACILITIES,
 )
-from deportation.db import get_default_con, query, read_table
+from deportation.db import get_default_con, query
 from deportation.report_templates import render_markdown_template
 from deportation.analysis import (
     get_dataset_inventory,
-    get_arrest_trends,
-    get_state_arrest_breakdown,
-    get_facility_stats,
-    get_calhoun_summary,
-    get_oakland_county_summary,
     fmt_table,
 )
 
@@ -312,7 +300,7 @@ print(f"Accepted Oakland arrest records (oakland_arrests): {len(oakland_arrests)
 #
 
 # %%
-from deportation import summarize_journey_flows, summarize_journey_routes
+from deportation import summarize_journey_flows
 from deportation.locality_reports import get_locality_arrest_journeys
 
 oakland_journeys, oakland_invalid_source_rows = get_locality_arrest_journeys(

@@ -4,7 +4,6 @@ Provides in-memory virtual views over Parquet files for fast, memory-efficient
 SQL analytics and seamless integration with pandas DataFrames.
 """
 
-import os
 from typing import List, Optional
 import duckdb
 import pandas as pd

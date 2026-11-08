@@ -151,7 +151,6 @@ class BaselineRunner(ABC):
         if path.suffix.lower() == ".png":
             try:
                 from PIL import Image
-                import io
                 image = Image.open(path).convert("RGBA")
                 return (image.size, image.tobytes())
             except ImportError:
