@@ -636,7 +636,7 @@ fig, ax = plt.subplots(figsize=(14, 6))
 
 # Generate distinct palette based on actual number of columns
 num_categories = len(outcome_plot.columns)
-distinct_colors = plt.cm.tab20.colors[:num_categories]
+distinct_colors = plt.color_sequences["tab20"][:num_categories]
 
 outcome_plot.plot(kind='bar', stacked=True, ax=ax, color=distinct_colors, width=0.85)
 
@@ -718,10 +718,19 @@ from deportation.pax import (
 # detainer sources. The latest common usable month ends one month before the
 # earliest source maximum, so a partially observed current month is excluded.
 pax_start_date = "2025-01-01"
+
+
+def _query_scalar(sql: str):
+    row = con.execute(sql).fetchone()
+    if row is None:
+        raise RuntimeError("Expected the scalar query to return one row.")
+    return row[0]
+
+
 pax_source_max_dates = [
-    con.execute("SELECT MAX(apprehension_date) FROM arrests").fetchone()[0],
-    con.execute("SELECT MAX(CAST(book_in_date_time AS DATE)) FROM detention_stints").fetchone()[0],
-    con.execute("SELECT MAX(CAST(departed_date AS DATE)) FROM detainers").fetchone()[0],
+    _query_scalar("SELECT MAX(apprehension_date) FROM arrests"),
+    _query_scalar("SELECT MAX(CAST(book_in_date_time AS DATE)) FROM detention_stints"),
+    _query_scalar("SELECT MAX(CAST(departed_date AS DATE)) FROM detainers"),
 ]
 if any(value is None for value in pax_source_max_dates):
     raise RuntimeError(f"Cannot determine a common Pax end date from source maxima: {pax_source_max_dates}")
@@ -1049,11 +1058,11 @@ for view_name, dataset_label, event_type in q3_source_specs:
     )
     willow_matches = 0
     if 'port_of_departure' in columns:
-        willow_matches = int(con.execute(f"""
+        willow_matches = int(_query_scalar(f"""
             SELECT COUNT(*)
             FROM {view_name}
             WHERE regexp_matches(upper(COALESCE(CAST(port_of_departure AS VARCHAR), '')), 'WILLOW|YIP|KYIP|3882|WAYNE|ROMULUS')
-        """).fetchone()[0])
+        """))
     q3_source_rows.append({
         'source': dataset_label,
         'event_type': event_type,
@@ -1068,7 +1077,7 @@ pax_q3_source_assessment = pd.DataFrame(q3_source_rows)
 # its relevant labels for the available complete-month window, while retaining
 # the distinction between detainer records and removals.
 q3_detainer_max_date = pd.to_datetime(
-    con.execute("SELECT MAX(CAST(departed_date AS DATE)) FROM detainers").fetchone()[0]
+    _query_scalar("SELECT MAX(CAST(departed_date AS DATE)) FROM detainers")
 )
 q3_detainer_latest_complete_month = q3_detainer_max_date.to_period('M').start_time - pd.Timedelta(days=1)
 q3_detainer_start = pd.Timestamp(pax_start_date)
@@ -1811,18 +1820,18 @@ if missing_pax_report_keys:
 
 pax_report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 pax_report_caveats = render_markdown_template('pax-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-pax_report_data_tables = [
+pax_report_data_table_lines = [
     '## Data Tables', '',
     'The analysis is accompanied by five data sheets. Each has the row grain described below. Paired definitions and derivations documents explain the fields and how they were produced. Names are shown without file extensions so they can be used as spreadsheet or document names.', '',
 ]
 for _table_name, _table_spec in pax_table_specs.items():
-    pax_report_data_tables.extend([
+    pax_report_data_table_lines.extend([
         f'### {_table_name}', '', _table_spec.description, '',
         f'Data sheet: `{_table_name}`',
         f'Column definitions: `{_table_name}_definitions`',
         f'Column derivations: `{_table_name}_derivations`', '',
     ])
-pax_report_data_tables = '\n'.join(pax_report_data_tables).rstrip()
+pax_report_data_tables = '\n'.join(pax_report_data_table_lines).rstrip()
 
 pax_report_text = (
     pax_report_intro.rstrip() + '\n\n'

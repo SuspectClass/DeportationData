@@ -3,15 +3,27 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import TypedDict
 
 import pandas as pd
+
+
+class PopulationCoverageAudit(TypedDict):
+    """Typed result returned by :func:`audit_population_coverage`."""
+
+    audit: pd.DataFrame
+    coverage: pd.DataFrame
+    common_complete_months: list[str]
+    duplicate_count: int
+    missing_counts: pd.Series
+    summary: pd.Series
 
 
 def audit_population_coverage(
     daily: pd.DataFrame,
     facility_codes: Iterable[str],
     start_date=None,
-) -> dict[str, object]:
+) -> PopulationCoverageAudit:
     """Audit duplicate facility-days, missing measures, and complete months.
 
     The input is expected to have ``detention_facility_code``, ``date``,

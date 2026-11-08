@@ -345,13 +345,14 @@ from collections import OrderedDict
 from pathlib import Path
 
 CAFE_START_DATE = pd.Timestamp('2025-01-01')
-cafe_source_max_date = pd.to_datetime(
-    con.execute("""
-        SELECT MAX(CAST(detainer_prepare_date AS DATE))
-        FROM detainers
-        WHERE detention_facility_code = 'OAKLAMI'
-    """).fetchone()[0]
-)
+cafe_source_max_date_row = con.execute("""
+    SELECT MAX(CAST(detainer_prepare_date AS DATE))
+    FROM detainers
+    WHERE detention_facility_code = 'OAKLAMI'
+""").fetchone()
+if cafe_source_max_date_row is None:
+    raise RuntimeError('The Oakland County Jail detainer date query returned no row.')
+cafe_source_max_date = pd.to_datetime(cafe_source_max_date_row[0])
 if pd.isna(cafe_source_max_date):
     raise RuntimeError('No Oakland County Jail detainer preparation dates are available.')
 CAFE_END_DATE = cafe_source_max_date.to_period('M').start_time - pd.Timedelta(days=1)
@@ -1575,10 +1576,6 @@ for _table_name, _table_spec in cafe_handoff_table_specs.items():
 
 # %%
 # All six CAFE questions have completed report entries by this point.
-cafe_report_pending_sections = OrderedDict()
-for key, section in cafe_report_pending_sections.items():
-    cafe_report_sections.setdefault(key, section)
-
 expected_cafe_report_keys = [f'question_{number}' for number in range(1, 7)]
 missing_cafe_report_keys = [key for key in expected_cafe_report_keys if key not in cafe_report_sections]
 if missing_cafe_report_keys:
@@ -1589,14 +1586,14 @@ for required_path in [*CAFE_HANDOFF_PATHS.values(), CAFE_Q1_FIGURE_PATH, CAFE_Q2
 
 cafe_report_intro = render_markdown_template('cafe-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 cafe_report_caveats = render_markdown_template('cafe-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-cafe_report_data_tables = [
+cafe_report_data_table_lines = [
     '## Data Tables',
     '',
     'The analysis is accompanied by four data sheets. Each has one row per event or candidate match at the grain described below. The paired documentation files provide the meaning of every field and how the field was derived. Names are shown without file extensions so they can be used as spreadsheet or document names.',
     '',
 ]
 for _table_name, _table_spec in cafe_handoff_table_specs.items():
-    cafe_report_data_tables.extend([
+    cafe_report_data_table_lines.extend([
         f'### {_table_name}',
         '',
         _table_spec.description,
@@ -1606,7 +1603,7 @@ for _table_name, _table_spec in cafe_handoff_table_specs.items():
         f'Column derivations: `{_table_name}_derivations`',
         '',
     ])
-cafe_report_data_tables = '\n'.join(cafe_report_data_tables).rstrip()
+cafe_report_data_tables = '\n'.join(cafe_report_data_table_lines).rstrip()
 
 cafe_report_text = (
     cafe_report_intro.rstrip() + '\n\n'
