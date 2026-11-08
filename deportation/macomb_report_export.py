@@ -95,17 +95,6 @@ def write_macomb_report(notebook_path: str | Path, output_dir: str | Path) -> tu
                 f"![](Novi_Flock_Analysis_files/{image_name})",
                 image_link,
             )
-            # MarkdownExporter emits the displayed figure once at the code
-            # cell output position and once alongside the Markdown generated
-            # from its template cell. Keep the template-position copy, which
-            # preserves the report's intended narrative order.
-            positions = []
-            start = 0
-            while (position := markdown.find(image_link, start)) != -1:
-                positions.append(position)
-                start = position + len(image_link)
-            for position in reversed(positions[:-1]):
-                markdown = markdown[:position] + markdown[position + len(image_link):]
         markdown = re.sub(r"[ \t]+\n", "\n", markdown)
         markdown = re.sub(r"\n{3,}", "\n\n", markdown).rstrip() + "\n"
         markdown_path.write_text(markdown, encoding="utf-8")

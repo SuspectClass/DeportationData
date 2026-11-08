@@ -116,30 +116,8 @@ plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.
 plt.rcParams['figure.figsize'] = (11, 5)
 plt.rcParams['font.size'] = 11
 
-def save_macomb_figure(fig, path):
-    """Save a chart to its semantic report filename and return the figure."""
-    path = Path(path)
-    fig.savefig(path, dpi=180, bbox_inches='tight')
-    plt.close(fig)
-    return fig
+from deportation.report_figures import FigureManager
 
-def display_macomb_figure(fig, path):
-    """Display a saved figure with its semantic filename in notebook output."""
-    path = Path(path)
-    display(fig, metadata={'filename': path.name})
-
-def display_macomb_report_section(markdown, fig, path):
-    """Render prose around its report figure and display the image inline."""
-    image_name = Path(path).name
-    marker = f"<!-- macomb-figure:{image_name} -->"
-    before, separator, after = markdown.partition(marker)
-    if not separator:
-        raise ValueError(f"Missing report figure marker for {image_name}")
-    if before.strip():
-        display(Markdown(before.strip()))
-    display_macomb_figure(fig, path)
-    if after.strip():
-        display(Markdown(after.strip()))
 
 # Reproducible tab-separated exports for spreadsheet review. The export cell
 # creates this directory when it runs; no files are written during setup.
@@ -351,6 +329,7 @@ MACOMB_REPORTING_PERIOD = f"{MACOMB_START_DATE:%B %-d, %Y} through {MACOMB_END_D
 
 MACOMB_ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-macomb' # TODO - This constant should be at the top of the file where it's visible
 MACOMB_ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
+figman = FigureManager(MACOMB_ANALYSIS_DIR, number_figures=False)
 MACOMB_TABLE_DOCS_DIR = MACOMB_ANALYSIS_DIR
 MACOMB_TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
 MACOMB_REPORT_PATH = MACOMB_ANALYSIS_DIR / 'ANALYSIS-MACOMB.md'  # TODO - This constant should be at the top of the file where it's visible
@@ -401,17 +380,15 @@ display(Markdown(macomb_report_intro))
 # ### Internal: Prepare detainer request totals
 #
 # The primary measure is the number of deduplicated detainer requests prepared each month. The monthly data sheet retains distinct identified people, requests without a person identifier, and additional within-month requests as audit fields, but those measures are not mixed into the request-volume chart.
+#
+#
 
-# %% [markdown] tags=["markdown-template:macomb-question-1", "report_internal"]
+# %% [markdown]
 # ## 1. How many Macomb County Jail detainer requests did ICE issue?
-#
+
+# %% [markdown] tags=["markdown-template:macomb-question-1-summary"]
 # From {MACOMB_START_DATE:%B %-d, %Y} through {MACOMB_END_DATE:%B %-d, %Y}, ICE data records **{macomb_q1_requests:,} detainer requests** sent to Macomb County Jail. Repeated requests for the same person remain separate requests.
-#
-# TODO: Do we need the below special HTML comment?
-#
-# <!-- macomb-figure:macomb_detainer_requests_by_month.png -->
-#
-#
+
 
 # %%
 macomb_q1_monthly = query(f"""
@@ -464,6 +441,16 @@ macomb_q1_monthly['counting_grain'] = 'one row per complete calendar month'
 fmt_table(macomb_q1_monthly.drop(columns='counting_grain'), title='Monthly Macomb County Jail Detainer Requests')
 
 # %%
+macomb_q1_requests = int(macomb_q1_period['request_count'])
+macomb_q1_missing_identifier_count = int(macomb_q1_period['requests_missing_person_id'])
+macomb_q1_duplicates = int(macomb_q1_source_audit['duplicate_rows_excluded'])
+
+# %%
+macomb_q1_summary = render_markdown_template('macomb-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections['question_1'] = macomb_q1_summary
+display(Markdown(macomb_q1_summary))
+
+# %%
 import matplotlib.dates as mdates
 
 fig, ax = plt.subplots(figsize=(11, 5))
@@ -475,31 +462,19 @@ ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-macomb_q1_figure = save_macomb_figure(fig, MACOMB_Q1_FIGURE_PATH)
 
-# %%
-macomb_q1_requests = int(macomb_q1_period['request_count'])
-macomb_q1_missing_identifier_count = int(macomb_q1_period['requests_missing_person_id'])
-macomb_q1_duplicates = int(macomb_q1_source_audit['duplicate_rows_excluded'])
-macomb_report_sections['question_1'] = render_markdown_template('macomb-question-1', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display_macomb_report_section(
-    macomb_report_sections['question_1'], macomb_q1_figure, MACOMB_Q1_FIGURE_PATH,
-)
+figman.render(fig, 'macomb_detainer_requests_by_month')
 
-# %% [markdown] tags=["markdown-template:macomb-question-2", "report_internal"]
+# %% [markdown]
 # ## 2. What dispositions were recorded for the requests?
-#
+
+# %% [markdown] tags=["markdown-template:macomb-question-2-summary"]
 # ICE recorded **{macomb_q2_booked_request_count:,} of {macomb_q1_requests:,} requests ({macomb_q2_booked_request_share_pct:.1f}%) as booked into detention**, involving {macomb_q2_booked_identified_people:,} individuals. The remaining {macomb_q2_non_booked_requests:,} requests have another or missing recorded disposition.
 #
 # {macomb_q2_declined_sentence}
 #
 # {macomb_q2_table_markdown}
-#
-# <!-- macomb-figure:macomb_detainer_disposition_groups.png -->
-#
-#
-# For more details see the data sheet `macomb_detainer_requests`, in particular the `detainer_lift_reason` field.
-#
+
 
 # %%
 macomb_q2_observed = query(f"""
@@ -617,30 +592,6 @@ fmt_table(macomb_q2_period, title='Macomb County Jail Detainer Dispositions, Ful
 display(macomb_q2_monthly.head(12))
 
 # %%
-macomb_q2_group_colors = ['#2e7d32', '#b71c1c', '#9e9e9e', '#3569a8']
-macomb_q2_group_counts = macomb_q2_report_groups['request_count'].astype(int).to_numpy()
-macomb_q2_group_legend = [
-    f"{row.report_group}: {int(row.request_count):,} ({float(row.request_share_pct):.1f}%)"
-    for row in macomb_q2_report_groups.itertuples(index=False)
-]
-fig, ax = plt.subplots(figsize=(9, 6.5))
-wedges, _, _ = ax.pie(
-    macomb_q2_group_counts,
-    colors=macomb_q2_group_colors,
-    startangle=90,
-    counterclock=False,
-    autopct=lambda pct: f'{pct:.1f}%' if pct >= 2 else '',
-    pctdistance=0.7,
-    textprops={'fontsize': 11},
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1.2},
-)
-ax.set_title('Macomb County Jail detainer requests by recorded disposition', pad=16)
-ax.legend(wedges, macomb_q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
-ax.axis('equal')
-fig.tight_layout()
-macomb_q2_figure = save_macomb_figure(fig, MACOMB_Q2_FIGURE_PATH)
-
-# %%
 macomb_q2_booked = macomb_q2_report_groups.loc[macomb_q2_report_groups['report_group'].eq('Booked into Detention')]
 if len(macomb_q2_booked) != 1:
     raise RuntimeError('Expected exactly one Booked into Detention disposition row.')
@@ -696,22 +647,55 @@ macomb_q2_table_markdown = '\n'.join(macomb_q2_table_lines)
 macomb_q2_booked_identified_people = int(macomb_q2_booked['identified_people'])
 macomb_q2_booked_request_count = int(macomb_q2_booked['request_count'])
 macomb_q2_booked_request_share_pct = float(macomb_q2_booked['request_share_pct'])
-macomb_report_sections['question_2'] = render_markdown_template('macomb-question-2', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display_macomb_report_section(
-    macomb_report_sections['question_2'], macomb_q2_figure, MACOMB_Q2_FIGURE_PATH,
-)
+# %%
+macomb_q2_summary = render_markdown_template('macomb-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections['question_2'] = macomb_q2_summary
+display(Markdown(macomb_q2_summary))
 
-# %% [markdown] tags=["markdown-template:macomb-question-3", "report_internal"]
+# %%
+macomb_q2_group_colors = ['#2e7d32', '#b71c1c', '#9e9e9e', '#3569a8']
+macomb_q2_group_counts = macomb_q2_report_groups['request_count'].astype(int).to_numpy()
+macomb_q2_group_legend = [
+    f"{row.report_group}: {int(row.request_count):,} ({float(row.request_share_pct):.1f}%)"
+    for row in macomb_q2_report_groups.itertuples(index=False)
+]
+fig, ax = plt.subplots(figsize=(9, 6.5))
+wedges, _, _ = ax.pie(
+    macomb_q2_group_counts,
+    colors=macomb_q2_group_colors,
+    startangle=90,
+    counterclock=False,
+    autopct=lambda pct: f'{pct:.1f}%' if pct >= 2 else '',
+    pctdistance=0.7,
+    textprops={'fontsize': 11},
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1.2},
+)
+ax.set_title('Macomb County Jail detainer requests by recorded disposition', pad=16)
+ax.legend(wedges, macomb_q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
+ax.axis('equal')
+fig.tight_layout()
+figman.render(fig, 'macomb_detainer_disposition_groups')
+
+# %% [markdown] tags=["markdown-template:macomb-question-2-data-sheet-note"]
+# For more details see the data sheet `macomb_detainer_requests`, in particular the `detainer_lift_reason` field.
+
+# %%
+macomb_q2_data_sheet_note = render_markdown_template('macomb-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections['question_2'] += '\n\n' + macomb_q2_data_sheet_note
+display(Markdown(macomb_q2_data_sheet_note))
+
+
+
+# %% [markdown]
 # ## 3. What criminality classifications are recorded for honored detainers?
-#
+
+# %% [markdown] tags=["markdown-template:macomb-question-3-summary"]
 # Among the **{macomb_q3_booked_requests:,} retained requests** that ICE recorded as `Booked into Detention`, the source records the criminality classifications shown below.
 #
 # {macomb_q3_table_markdown}
 #
-# The stacked bar chart shows how the recorded composition changes by detainer request month. The data sheet `macomb_detainer_requests` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request. 
-#
-# <!-- macomb-figure:macomb_honored_detainers_criminality_by_month.png -->
-#
+# The stacked bar chart shows how the recorded composition changes by detainer request month. The data sheet `macomb_detainer_requests` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request.
+
 
 # %%
 # Question 3: monthly criminality composition among requests recorded as booked into detention.
@@ -819,23 +803,6 @@ fmt_table(macomb_q3_period, title='Criminality Classifications Among Macomb Coun
 display(macomb_q3_monthly.head(12))
 
 # %%
-# Stacked monthly bars show the composition of ICE-recorded criminality classifications.
-macomb_q3_plot = macomb_q3_monthly.pivot(index='month', columns='criminality', values='request_count').reindex(
-    index=macomb_months, columns=macomb_q3_categories, fill_value=0
-)
-q3_colors = ['#7b2cbf', '#f28e2b', '#4e79a7', '#9e9e9e']
-fig, ax = plt.subplots(figsize=(11, 5.5))
-macomb_q3_plot.plot(kind='bar', stacked=True, ax=ax, color=q3_colors, width=0.82)
-ax.set_title('Criminality classifications among Macomb County Jail detainers recorded as booked')
-ax.set_xlabel('Detainer preparation month')
-ax.set_ylabel('Retained detainer requests')
-ax.set_xticklabels([date.strftime('%b\n%Y') for date in macomb_q3_plot.index], rotation=0)
-ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
-ax.grid(True, axis='y', alpha=0.3)
-fig.tight_layout()
-macomb_q3_figure = save_macomb_figure(fig, MACOMB_Q3_FIGURE_PATH)
-
-# %%
 # Add the completed Question 3 narrative to the ordered report map.
 macomb_q3_booked_requests = macomb_q3_booked_request_total
 macomb_q3_unknown_requests = int(macomb_q3_period.loc[macomb_q3_period['criminality'].eq('Missing / Unknown'), 'request_count'].sum())
@@ -856,19 +823,34 @@ for row in macomb_q3_table.itertuples(index=False, name=None):
     macomb_q3_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
 macomb_q3_table_markdown = '\n'.join(macomb_q3_table_lines)
 macomb_q3_unknown_share_pct = 100 * macomb_q3_unknown_requests / macomb_q3_booked_requests
-macomb_report_sections['question_3'] = render_markdown_template('macomb-question-3', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display_macomb_report_section(
-    macomb_report_sections['question_3'], macomb_q3_figure, MACOMB_Q3_FIGURE_PATH,
-)
+# %%
+macomb_q3_summary = render_markdown_template('macomb-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections['question_3'] = macomb_q3_summary
+display(Markdown(macomb_q3_summary))
 
-# %% [markdown] tags=["markdown-template:macomb-question-4", "report_internal"]
+# %%
+# Stacked monthly bars show the composition of ICE-recorded criminality classifications.
+macomb_q3_plot = macomb_q3_monthly.pivot(index='month', columns='criminality', values='request_count').reindex(
+    index=macomb_months, columns=macomb_q3_categories, fill_value=0
+)
+q3_colors = ['#7b2cbf', '#f28e2b', '#4e79a7', '#9e9e9e']
+fig, ax = plt.subplots(figsize=(11, 5.5))
+macomb_q3_plot.plot(kind='bar', stacked=True, ax=ax, color=q3_colors, width=0.82)
+ax.set_title('Criminality classifications among Macomb County Jail detainers recorded as booked')
+ax.set_xlabel('Detainer preparation month')
+ax.set_ylabel('Retained detainer requests')
+ax.set_xticklabels([date.strftime('%b\n%Y') for date in macomb_q3_plot.index], rotation=0)
+ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
+ax.grid(True, axis='y', alpha=0.3)
+fig.tight_layout()
+figman.render(fig, 'macomb_honored_detainers_criminality_by_month')
+
+# %% [markdown]
 # ## 4. How many ICE arrests are recorded in Macomb County?
-#
+
+# %% [markdown] tags=["markdown-template:macomb-question-4-summary"]
 # From {MACOMB_START_DATE:%B %-d, %Y} through {MACOMB_END_DATE:%B %-d, %Y}, ICE data contains **{macomb_q4_records:,} arrest records assigned to Macomb County using the recorded apprehension city**. Question 5 shows the recorded locations for these arrests. **{macomb_q4_booked_match:,} records have at least one matched Macomb County Jail detainer whose recorded lift reason is `Booked into Detention`**; the Deportation Data Project describes that disposition as indicating ICE took custody of the person subject to the detainer.
-#
-# <!-- macomb-figure:macomb_county_arrests_by_month.png -->
-#
-# The `macomb_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
+
 
 # %%
 # Question 4: build the Macomb County arrest cohort and explicit local-jail evidence fields.
@@ -1031,6 +1013,26 @@ q4_detail_columns = [
 q4_detail = macomb_q4_arrests[[c for c in q4_detail_columns if c in macomb_q4_arrests.columns]].copy()
 
 # %%
+# Record the completed Question 4 narrative.
+macomb_q4_records = len(macomb_q4_arrests)
+macomb_q4_people = macomb_q4_arrests["unique_identifier"].nunique()
+macomb_q4_local_records = int(macomb_q4_arrests["local_jail_record"].sum())
+macomb_q4_local_people = macomb_q4_arrests.loc[macomb_q4_arrests["local_jail_record"], "unique_identifier"].nunique()
+macomb_q4_no_match = int(macomb_q4_arrests["detainer_match_status"].eq("no matching detainer").sum())
+macomb_q4_booked_match = int(macomb_q4_arrests["detainer_booked_into_detention"].sum())
+macomb_q4_2026 = macomb_q4_arrests.loc[macomb_q4_arrests["arrest_date"].dt.year.eq(2026)].copy()
+macomb_q4_2026_records = len(macomb_q4_2026)
+macomb_q4_2026_people = macomb_q4_2026["unique_identifier"].nunique()
+macomb_q4_relation_table = (macomb_q4_arrests["detainer_date_relationship"].value_counts()
+                          .rename_axis("Date relationship").rename("Arrest records").to_frame())
+macomb_q4_location_preview = macomb_q4_locations.head(10).to_string(index=False)
+macomb_q4_method_preview = macomb_q4_methods.to_string(index=False)
+# %%
+macomb_q4_summary = render_markdown_template('macomb-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections["question_4"] = macomb_q4_summary
+display(Markdown(macomb_q4_summary))
+
+# %%
 # Question 4 visualization: monthly Macomb County arrest-record count.
 # The named-facility breakdown is summarized separately in Question 5.
 _macomb_q4_plot = macomb_q4_monthly.copy()
@@ -1046,40 +1048,27 @@ ax.set_xticklabels([month.strftime("%b\n%Y") for month in _macomb_q4_plot["month
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-macomb_q4_figure = save_macomb_figure(fig, MACOMB_Q4_FIGURE_PATH)
+figman.render(fig, 'macomb_county_arrests_by_month')
+
+# %% [markdown] tags=["markdown-template:macomb-question-4-data-sheet-note"]
+# The `macomb_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
 
 # %%
-# Record the completed Question 4 narrative.
-macomb_q4_records = len(macomb_q4_arrests)
-macomb_q4_people = macomb_q4_arrests["unique_identifier"].nunique()
-macomb_q4_local_records = int(macomb_q4_arrests["local_jail_record"].sum())
-macomb_q4_local_people = macomb_q4_arrests.loc[macomb_q4_arrests["local_jail_record"], "unique_identifier"].nunique()
-macomb_q4_no_match = int(macomb_q4_arrests["detainer_match_status"].eq("no matching detainer").sum())
-macomb_q4_booked_match = int(macomb_q4_arrests["detainer_booked_into_detention"].sum())
-macomb_q4_2026 = macomb_q4_arrests.loc[macomb_q4_arrests["arrest_date"].dt.year.eq(2026)].copy()
-macomb_q4_2026_records = len(macomb_q4_2026)
-macomb_q4_2026_people = macomb_q4_2026["unique_identifier"].nunique()
-macomb_q4_relation_table = (macomb_q4_arrests["detainer_date_relationship"].value_counts()
-                          .rename_axis("Date relationship").rename("Arrest records").to_frame())
-macomb_q4_location_preview = macomb_q4_locations.head(10).to_string(index=False)
-macomb_q4_method_preview = macomb_q4_methods.to_string(index=False)
-macomb_report_sections['question_4'] = render_markdown_template('macomb-question-4', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display_macomb_report_section(
-    macomb_report_sections["question_4"], macomb_q4_figure, MACOMB_Q4_FIGURE_PATH,
-)
+macomb_q4_data_sheet_note = render_markdown_template('macomb-question-4-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections["question_4"] += '\n\n' + macomb_q4_data_sheet_note
+display(Markdown(macomb_q4_data_sheet_note))
 
 
-# %% [markdown] tags=["markdown-template:macomb-question-5", "report_internal"]
+
+
+# %% [markdown]
 # ## 5. Where in Macomb County is ICE arresting people?
-#
-# From {MACOMB_START_DATE:%B %-d, %Y} through {MACOMB_END_DATE:%B %-d, %Y}, ICE reported **{macomb_q5_records:,} arrest records involving {macomb_q5_people:,} individuals**. **{macomb_q5_macomb_records:,} records ({macomb_q5_macomb_share:.1f}%) involving {macomb_q5_macomb_people:,} identified people name Macomb County Jail** in the recorded arrest landmark. 
+
+# %% [markdown] tags=["markdown-template:macomb-question-5-summary"]
+# From {MACOMB_START_DATE:%B %-d, %Y} through {MACOMB_END_DATE:%B %-d, %Y}, ICE reported **{macomb_q5_records:,} arrest records involving {macomb_q5_people:,} individuals**. **{macomb_q5_macomb_records:,} records ({macomb_q5_macomb_share:.1f}%) involving {macomb_q5_macomb_people:,} identified people name Macomb County Jail** in the recorded arrest landmark.
 #
 # The chart shows the recorded apprehension city and lists Macomb County Jail separately. One record names [Macomb Correctional Facility]((https://www.michigan.gov/corrections/prisons/macomb-correctional-facility)), a state prison in New Haven.  Records with no usable location, or a location outside of Macomb County, are grouped as Missing/Unspecified/Other.
-#
-# <!-- macomb-figure:macomb_arrests_by_location.png -->
-#
-# The data sheet `macomb_arrests` contains the arrest date, city, underlying landmark, method, person identifier, and source fields. The landmark review table below shows how recorded landmarks map to the locations in this chart.
-#
+
 
 # %%
 # Question 5: classify the Macomb County arrest cohort by named facility.
@@ -1136,6 +1125,33 @@ _category_cols = [f"arrest_records_{g.lower().replace(' ', '_').replace('-', '_'
 if not (macomb_q5_monthly["total_arrest_records"] == macomb_q5_monthly[_category_cols].sum(axis=1)).all():
     raise RuntimeError("Question 5 facility categories do not reconcile to the monthly arrest cohort.")
 # %%
+# Record the completed Question 5 narrative.
+macomb_q5_records = int(macomb_q5_monthly["total_arrest_records"].sum())
+macomb_q5_people = macomb_q5_source["unique_identifier"].nunique()
+macomb_q5_macomb_records = int(macomb_q5_source["q5_jail_group"].eq("Macomb County Jail").sum())
+macomb_q5_macomb_people = macomb_q5_source.loc[macomb_q5_source["q5_jail_group"].eq("Macomb County Jail"), "unique_identifier"].nunique()
+macomb_q5_macomb_correctional_records = int(macomb_q5_source["q5_jail_group"].eq("Macomb Correctional Facility").sum())
+macomb_q5_neither_records = int(macomb_q5_source["q5_jail_group"].eq("Neither named facility").sum())
+_q5_neither = macomb_q5_source["q5_jail_group"].eq("Neither named facility")
+macomb_q5_different_facility_records = int((_q5_neither & _named_facility_reference).sum())
+macomb_q5_custodial_records = int(
+    (_q5_neither & ~_named_facility_reference & _method.eq("CUSTODIAL ARREST")).sum()
+)
+macomb_q5_no_reference_records = int(
+    (_q5_neither & ~_named_facility_reference & ~_method.eq("CUSTODIAL ARREST")).sum()
+)
+macomb_q5_different_facility_sentence = (
+    f"{macomb_q5_different_facility_records:,} records name a different local facility."
+    if macomb_q5_different_facility_records
+    else ""
+)
+macomb_q5_macomb_share = 100 * macomb_q5_macomb_records / macomb_q5_records if macomb_q5_records else float("nan")
+# %%
+macomb_q5_summary = render_markdown_template('macomb-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections["question_5"] = macomb_q5_summary
+display(Markdown(macomb_q5_summary))
+
+# %%
 # Question 5 visualization: arrest records by recorded location.
 macomb_q5_source["report_location"] = macomb_q5_source["arrest_city"].fillna("").astype(str).str.strip()
 _city_aliases = {"MT CLEMENS": "Mount Clemens", "MT. CLEMENS": "Mount Clemens", "CLINTON TWP": "Clinton Township", "CLINTON TWP.": "Clinton Township"}
@@ -1169,34 +1185,15 @@ ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="x", alpha=0.3)
 ax.set_axisbelow(True)
 fig.tight_layout()
-macomb_q5_figure = save_macomb_figure(fig, MACOMB_Q5_FIGURE_PATH)
+figman.render(fig, 'macomb_arrests_by_location')
+
+# %% [markdown] tags=["markdown-template:macomb-question-5-data-sheet-note"]
+# The data sheet `macomb_arrests` contains the arrest date, city, underlying landmark, method, person identifier, and source fields. The landmark review table below shows how recorded landmarks map to the locations in this chart.
 
 # %%
-# Record the completed Question 5 narrative.
-macomb_q5_records = int(macomb_q5_monthly["total_arrest_records"].sum())
-macomb_q5_people = macomb_q5_source["unique_identifier"].nunique()
-macomb_q5_macomb_records = int(macomb_q5_source["q5_jail_group"].eq("Macomb County Jail").sum())
-macomb_q5_macomb_people = macomb_q5_source.loc[macomb_q5_source["q5_jail_group"].eq("Macomb County Jail"), "unique_identifier"].nunique()
-macomb_q5_macomb_correctional_records = int(macomb_q5_source["q5_jail_group"].eq("Macomb Correctional Facility").sum())
-macomb_q5_neither_records = int(macomb_q5_source["q5_jail_group"].eq("Neither named facility").sum())
-_q5_neither = macomb_q5_source["q5_jail_group"].eq("Neither named facility")
-macomb_q5_different_facility_records = int((_q5_neither & _named_facility_reference).sum())
-macomb_q5_custodial_records = int(
-    (_q5_neither & ~_named_facility_reference & _method.eq("CUSTODIAL ARREST")).sum()
-)
-macomb_q5_no_reference_records = int(
-    (_q5_neither & ~_named_facility_reference & ~_method.eq("CUSTODIAL ARREST")).sum()
-)
-macomb_q5_different_facility_sentence = (
-    f"{macomb_q5_different_facility_records:,} records name a different local facility."
-    if macomb_q5_different_facility_records
-    else ""
-)
-macomb_q5_macomb_share = 100 * macomb_q5_macomb_records / macomb_q5_records if macomb_q5_records else float("nan")
-macomb_report_sections['question_5'] = render_markdown_template('macomb-question-5', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display_macomb_report_section(
-    macomb_report_sections["question_5"], macomb_q5_figure, MACOMB_Q5_FIGURE_PATH,
-)
+macomb_q5_data_sheet_note = render_markdown_template('macomb-question-5-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections["question_5"] += '\n\n' + macomb_q5_data_sheet_note
+display(Markdown(macomb_q5_data_sheet_note))
 
 # %%
 # Review each recorded landmark and its mapping to the Section 5 chart.
@@ -1211,16 +1208,16 @@ macomb_q5_landmark_review = macomb_q5_source.assign(
 ).sort_values(["arrest_records", "arrest_landmark"], ascending=[False, True]).reset_index(drop=True)
 display(macomb_q5_landmark_review)
 
-# %% [markdown] tags=["markdown-template:macomb-question-6", "report_internal"]
+
+
+# %% [markdown]
 # ## 6. What happens to people detained by ICE in Macomb County?
-#
+
+# %% [markdown] tags=["markdown-template:macomb-question-6-summary"]
 # ICE data contains **{macomb_q6_journey_records:,} Macomb County arrest journeys involving {macomb_q6_people:,} individuals**. {macomb_q6_detainer:,} journeys begin in the Macomb County Jail.
 #
 # The diagram follows up to three later linked ICE detention stints and then a final recorded dispositionm, shown as an exit if and where their journey ends.  **{macomb_q6_stay1:,} journeys** have at least one qualifying ICE stay after the arrest.
-#
-# <!-- macomb-figure:macomb_arrest_detention_journeys_sankey.png -->
-#
-# The data sheet `macomb_arrests` contains one row per accepted arrest journey, including the starting location, detainer relationship, intermediate locations, and final outcome. The data sheet `macomb_detention_stints` contains the linked facility stints and transfers.
+
 
 # %%
 # Question 6: build one journey per accepted Macomb County arrest.
@@ -1367,6 +1364,20 @@ for stage, nodes in stage_nodes.items():
         positions[node] = (stage, y + (slots[node] - weights[node]) / 2)
         y -= gap
 
+# %%
+# Add the completed Question 6 journey narrative.
+macomb_q6_people = macomb_q6_journeys["unique_identifier"].dropna().nunique()
+macomb_q6_stay1 = macomb_q6_chart_journeys.loc[
+    macomb_q6_chart_journeys["event_type"].eq("detention") & macomb_q6_chart_journeys["stop_order"].eq(1), "journey_id"
+].nunique()
+macomb_q6_detainer = macomb_q6_journeys["start_location"].eq("Macomb County Jail — Detainer").sum()
+macomb_q6_journey_records = len(macomb_q6_journeys)
+# %%
+macomb_q6_summary = render_markdown_template('macomb-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections["question_6"] = macomb_q6_summary
+display(Markdown(macomb_q6_summary))
+
+# %%
 fig, ax = plt.subplots(figsize=(24, height / counts_per_inch + 3))
 colors = {"apprehension": "#315A7D", "detention": "#428C99", "endpoint": "#8B8178"}
 source_used, target_used = defaultdict(float), defaultdict(float)
@@ -1391,21 +1402,15 @@ ax.set_xlim(-.05, max(stages) + .95); ax.set_ylim(-gap, height + gap * 2); ax.ax
 fig.suptitle("Macomb County arrest-to-ICE-detention journeys", fontsize=18, x=.06, ha="left")
 fig.text(.06, .015, "Width = arrest journeys. Macomb County Jail entry categories take priority; less-common locations are grouped as Other. Gray nodes are recorded outcomes.", fontsize=11)
 fig.subplots_adjust(left=.05, right=.99, top=.89, bottom=.09)
-macomb_q6_figure = save_macomb_figure(fig, MACOMB_Q6_JOURNEY_FIGURE_PATH)
+figman.render(fig, 'macomb_arrest_detention_journeys_sankey')
+
+# %% [markdown] tags=["markdown-template:macomb-question-6-data-sheet-note"]
+# The data sheet `macomb_arrests` contains one row per accepted arrest journey, including the starting location, detainer relationship, intermediate locations, and final outcome. The data sheet `macomb_detention_stints` contains the linked facility stints and transfers.
 
 # %%
-# Add the completed Question 6 journey narrative.
-macomb_q6_people = macomb_q6_journeys["unique_identifier"].dropna().nunique()
-macomb_q6_stay1 = macomb_q6_chart_journeys.loc[
-    macomb_q6_chart_journeys["event_type"].eq("detention") & macomb_q6_chart_journeys["stop_order"].eq(1), "journey_id"
-].nunique()
-macomb_q6_detainer = macomb_q6_journeys["start_location"].eq("Macomb County Jail — Detainer").sum()
-macomb_q6_journey_records = len(macomb_q6_journeys)
-macomb_q6_report = render_markdown_template('macomb-question-6', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-macomb_report_sections["question_6"] = macomb_q6_report
-display_macomb_report_section(
-    macomb_q6_report, macomb_q6_figure, MACOMB_Q6_JOURNEY_FIGURE_PATH,
-)
+macomb_q6_data_sheet_note = render_markdown_template('macomb-question-6-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+macomb_report_sections["question_6"] += '\n\n' + macomb_q6_data_sheet_note
+display(Markdown(macomb_q6_data_sheet_note))
 
 # %%
 # Four self-contained event tables support the complete Macomb County report.
