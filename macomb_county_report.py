@@ -279,8 +279,8 @@ ambiguous_arrests = cohort.ambiguous
 duplicate_arrests = cohort.duplicates
 
 print(f"Candidate arrest records: {len(candidates):,}")
-print(f"Excluded for ambiguous county: {len(ambiguous_arrests):,}")
-print(f"Excluded source-flagged duplicates among unambiguous arrests: {len(duplicate_arrests):,}")
+print(f"Included with multiple candidate counties: {len(ambiguous_arrests):,}")
+print(f"Excluded source-flagged duplicate records: {len(duplicate_arrests):,}")
 print(f"Accepted Macomb arrest records (arrests): {len(arrests):,}")
 
 
@@ -350,7 +350,6 @@ TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
 report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
-# TODO: In general let's get rid of the MACOMB-named variables
 print(f'Macomb County reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
 print(f'Latest Macomb County Jail detainer preparation date: {latest_detainer_prepare_date:%Y-%m-%d}')
 print(f'Macomb County output directory: {ANALYSIS_DIR}')
@@ -1521,8 +1520,7 @@ print(_example_tsv.splitlines()[0])
 #
 # **How did we identify Macomb County Jail detainer requests?** The analysis selects detainer records with facility code `MACCOMI`, whose  label is `MACOMB CO.MT.CLEMENS,MI.` and city is `MT. CLEMENS`. It excludes `MIMACOM`, separately labeled `MACOMB CORRECTIONAL FACILITY` in New Haven. The [Macomb County Sheriff's Office contact page](https://www.macombgov.org/node/60/location/macomb-county-sheriffs-office) and [2025 annual report](https://www.macombgov.org/sites/default/files/files/2026-05/MCSOAnnualReport2025.pdf) identify the county jail at the Mt. Clemens address.
 #
-# TODO should we really exclude cities that cross counties?
-# **How were Macomb County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. The Michigan alias reference used for this report is included as `mi_place_aliases.csv` in the Macomb report export; the full crosswalk remains available in the project repository at `data/geography/us_place_to_county_2020_mcdc.csv`. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, `duplicate_drop_row`, and source coordinates in `macomb_arrests`. The [U.S. Census Bureau lists Macomb County's FIPS code as 26099](https://www.census.gov/quickfacts/fact/table/macombcountymichigan/TAW120222).
+# **How were Macomb County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. A record whose normalized city maps to multiple counties is included in every matching county cohort. Those county totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. The Michigan alias reference used for this report is included as `mi_place_aliases.csv` in the Macomb report export; the full crosswalk remains available in the project repository at `data/geography/us_place_to_county_2020_mcdc.csv`. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, `duplicate_drop_row`, and source coordinates in `macomb_arrests`. The [U.S. Census Bureau lists Macomb County's FIPS code as 26099](https://www.census.gov/quickfacts/fact/table/macombcountymichigan/TAW120222).
 #
 # **Why are the county arrest and named-facility counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-facility count is separate and requires the recorded arrest landmark to name Macomb County Jail or Macomb Correctional Facility. The latter is a Michigan state prison. Records naming neither facility can still be part of the Macomb County city-based arrest cohort.
 #

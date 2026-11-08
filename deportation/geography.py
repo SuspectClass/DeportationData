@@ -1,8 +1,9 @@
 """Place-name county assignments with explicit ambiguity, backed by DuckDB.
 
-These are name matches, not point geocoding. County counts must be calculated
-before selecting a target county; a place's population share is not a certainty
-or a probability for an individual arrest.
+These are name matches, not point geocoding. Arrest records are returned for
+every candidate county associated with the normalized place name, so county
+totals may overlap. A place's population share is not a certainty or a
+probability for an individual arrest.
 """
 from deportation.db import get_default_con
 
@@ -65,12 +66,13 @@ MCDC.
 
 def get_county_arrests(county_fips, place_lookup, state_name, start_date=None,
                       end_date=None, con=None):
-    """Return source arrest rows matching a county, including ambiguous rows.
+    """Return rows whose normalized place name lists this county as a candidate.
 
-The supplied lookup must contain all counties per city key. ``county_status``
-separates eligible from ambiguous records; duplicate flags and all source fields
-remain available. Dates filter apprehension inclusively. Landmarks never expand
-the geographic selection. The small lookup joins in DuckDB before materializing.
+The supplied lookup must contain all counties per city key. If a place maps to
+multiple counties, the same source arrest row is returned for every candidate
+county and marked ``county_ambiguous``. Duplicate flags and source fields remain
+available. Dates filter apprehension inclusively. Landmarks never expand the
+geographic selection. The small lookup joins in DuckDB before materializing.
 """
     con = con if con is not None else get_default_con()
     return con.execute(f'''
@@ -78,8 +80,8 @@ the geographic selection. The small lookup joins in DuckDB before materializing.
                CASE WHEN p.county_count = 1 THEN 'eligible'
                     ELSE 'county_ambiguous' END AS county_status,
                CASE WHEN p.county_count > 1
-                    THEN 'Excluded: city name matches multiple counties; arrest county unresolved'
-                    ELSE NULL END AS exclusion_reason
+                    THEN 'Included in every matching county report; city name matches multiple counties'
+                    ELSE NULL END AS county_assignment_note
         FROM arrests a
         JOIN place_lookup p
           ON {city_key_sql('a.apprehension_city_common_case')} = p.city_key

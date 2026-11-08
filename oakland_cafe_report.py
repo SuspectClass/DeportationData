@@ -260,9 +260,9 @@ display(codebook_preview)
 # %% [markdown]
 # ## Shared Oakland County cohort and journeys
 #
-# The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips = '26125'`). Cities matching multiple counties are excluded and shown in full below.
+# The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips = '26125'`). Records whose normalized city matches multiple counties are included in every matching county cohort; county totals can overlap.
 #
-# - **Arrest cohort:** `oakland_arrests` is a pandas DataFrame of accepted source arrests, excluding ambiguous county assignments and source-flagged duplicate rows. No landmark fallback is applied; a shared label such as `ERO STREET ARREST` cannot expand the cohort.
+# - **Arrest cohort:** `oakland_arrests` is a pandas DataFrame of source arrests assigned to Oakland by the place-to-county lookup, including ambiguous city matches, and excluding source-flagged duplicate rows. A record with an ambiguous city may also appear in another county report. No landmark fallback is applied; a shared label such as `ERO STREET ARREST` cannot expand the cohort.
 # - **Transfer pipeline:** the exact source arrests in this DataFrame are followed through linked stays and stints. Downstream detention facilities may be outside Oakland County.
 # - **Detainers:** requests are a separate dataset, selected using Oakland facility identifiers and names in the Detainers subsection. They do not use the arrest cohort.
 #
@@ -290,8 +290,8 @@ oakland_ambiguous_arrests = oakland_cohort.ambiguous
 oakland_duplicate_arrests = oakland_cohort.duplicates
 
 print(f"Candidate arrest records: {len(oakland_candidates):,}")
-print(f"Excluded for ambiguous county: {len(oakland_ambiguous_arrests):,}")
-print(f"Excluded source-flagged duplicates among unambiguous arrests: {len(oakland_duplicate_arrests):,}")
+print(f"Included with multiple candidate counties: {len(oakland_ambiguous_arrests):,}")
+print(f"Excluded source-flagged duplicate records: {len(oakland_duplicate_arrests):,}")
 print(f"Accepted Oakland arrest records (oakland_arrests): {len(oakland_arrests):,}")
 
 
@@ -304,7 +304,7 @@ print(f"Accepted Oakland arrest records (oakland_arrests): {len(oakland_arrests)
 #
 # Links come from the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays): arrests are matched within a window around stay entry. Apprehension is displayed as stage 0, but booking can precede the recorded arrest. Stints are ordered by entry time; ties or missing times are flagged, with deterministic ordering for inspection. The chart excludes those uncertain sequences by default. Source duplicate flags are applied; repeated visits to the same facility are retained.
 #
-# **Scope:** only stays linked to the accepted, unambiguous Oakland arrest cohort above. County-ambiguous records remain excluded even if they share a landmark with an accepted arrest.
+# **Scope:** only stays linked to the accepted Oakland arrest cohort above, including records with ambiguous city-to-county matches. Those records are included in every matching county cohort even if they share a landmark with an otherwise unambiguous arrest.
 #
 # A **stay** is a continuous detention episode. It may contain one or more facility-level **stints**. A **journey** is the analysis record anchored to one arrest: it starts with the apprehension and follows that arrest into its linked stay and stints. A journey can end at apprehension when no stay is linked, and a person can have multiple journeys. Some stays may exist without a successfully matched arrest.
 #
@@ -1060,7 +1060,7 @@ print(f"Wrote {CAFE_Q5_FIGURE_PATH}")
 # %% [markdown] tags=["markdown-template:cafe-question-4", "report_internal"]
 # ## 4. How many ICE arrests are recorded in Oakland County, and how does this compare with CAFE's count?
 #
-# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the established Oakland County city-based cohort contains **{cafe_q4_records:,} arrest records involving {cafe_q4_people:,} identified people**. These are ICE arrest records whose normalized apprehension city was assigned to Oakland County by the reviewed place-to-county method. The data sheet `oakland_arrests` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.
+# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the established Oakland County city-based cohort contains **{cafe_q4_records:,} arrest records involving {cafe_q4_people:,} identified people**. These are ICE arrest records whose normalized apprehension city maps to Oakland County in the reviewed place-to-county method. A city matching multiple counties is included in each matching county cohort, so county totals can overlap and should not be summed as unique arrests; the city name alone does not identify the county of an individual arrest. The data sheet `oakland_arrests` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.
 #
 # The cohort contains **{cafe_q4_local_records:,} records involving {cafe_q4_local_people:,} identified people with explicit local-jail evidence** in the recorded landmark or apprehension method. A named jail, detention, or correctional landmark is the strongest available indicator; missing or generic landmarks do not establish a jail setting. The same `oakland_arrests` data sheet retains the recorded landmark, apprehension method, and local-jail classification.
 #
@@ -1068,7 +1068,7 @@ print(f"Wrote {CAFE_Q5_FIGURE_PATH}")
 #
 # ### 2026 sanity check
 #
-# From January 1, 2026 through {CAFE_END_DATE:%B %-d, %Y}, the cohort contains **{cafe_q4_2026_records:,} arrest records involving {cafe_q4_2026_people:,} identified people**. These figures are in the same general range as CAFE's approximate **609** Oakland County count. This is a **rough sanity check**, not an exact reconciliation: arrest records count events, while identified people count individuals. The comparison is meaningful only after checking the date range, Oakland place-to-county assignment, ambiguous-city exclusions, duplicate exclusions, and unresolved or missing geography.
+# From January 1, 2026 through {CAFE_END_DATE:%B %-d, %Y}, the cohort contains **{cafe_q4_2026_records:,} arrest records involving {cafe_q4_2026_people:,} identified people**. These figures are in the same general range as CAFE's approximate **609** Oakland County count. This is a **rough sanity check**, not an exact reconciliation: arrest records count events, while identified people count individuals. The comparison is meaningful only after checking the date range, Oakland place-to-county assignment, overlapping city matches, duplicate exclusions, and unresolved or missing geography.
 #
 # The monthly figure shows the full Oakland County arrest-record count.
 #

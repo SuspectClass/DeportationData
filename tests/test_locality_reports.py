@@ -7,7 +7,7 @@ from deportation.locality_reports import (
 )
 
 
-def test_split_locality_arrest_candidates_preserves_categories():
+def test_split_locality_arrest_candidates_includes_ambiguous_rows():
     candidates = pd.DataFrame({
         "county_status": ["eligible", "eligible", "county_ambiguous"],
         "duplicate_drop_row": [False, True, False],
@@ -17,7 +17,7 @@ def test_split_locality_arrest_candidates_preserves_categories():
     result = split_locality_arrest_candidates(candidates)
 
     assert result.candidates.equals(candidates)
-    assert result.accepted.source_id.tolist() == ["accepted"]
+    assert result.accepted.source_id.tolist() == ["accepted", "ambiguous"]
     assert result.duplicates.source_id.tolist() == ["duplicate"]
     assert result.ambiguous.source_id.tolist() == ["ambiguous"]
 

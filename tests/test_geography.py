@@ -48,7 +48,7 @@ def test_county_candidates_aliases_and_arrest_row_filtering():
     assert len(result) == 3  # No join multiplication; same-name other state excluded.
     assert set(result.loc[result.county_status.eq('eligible'), 'row_original']) == {3}
     assert set(result.loc[result.county_status.eq('county_ambiguous'), 'row_original']) == {1, 2}
-    assert result.loc[result.county_status.eq('county_ambiguous'), 'exclusion_reason'].notna().all()
+    assert result.loc[result.county_status.eq('county_ambiguous'), 'county_assignment_note'].notna().all()
     dated = get_county_arrests('26125', lookup, 'MICHIGAN', '2025-01-02', '2025-01-02', con=con)
     assert dated.row_original.tolist() == [2]
     con.close()

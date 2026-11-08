@@ -36,12 +36,12 @@ class Locality:
 
 @dataclass(frozen=True)
 class LocalityArrestCohort:
-    """Source candidates and mutually exclusive accepted/excluded cohorts.
+    """Source candidates and the included, ambiguous, and duplicate groups.
 
     All frames retain the columns returned by ``get_county_arrests``. The
-    candidate frame must include ``county_status`` and ``duplicate_drop_row``;
-    the other frames are filtered copies for accepted, ambiguous, and duplicate
-    source rows.
+    accepted frame includes nonduplicate rows, including ambiguous city matches.
+    The ambiguous frame is a review subset of accepted rows; the duplicates
+    frame contains source-flagged rows excluded from accepted.
     """
 
     candidates: pd.DataFrame
@@ -51,28 +51,27 @@ class LocalityArrestCohort:
 
 
 def split_locality_arrest_candidates(candidates: pd.DataFrame) -> LocalityArrestCohort:
-    """Split candidates using the shared ambiguity and duplicate rules.
+    """Include ambiguous city matches in each county and exclude source duplicates.
 
     Required columns: ``county_status`` with ``eligible`` or
     ``county_ambiguous`` values, and nullable boolean ``duplicate_drop_row``.
-    Eligible rows with a true duplicate flag go to ``duplicates``; remaining
-    eligible rows go to ``accepted``. Ambiguous rows go to ``ambiguous``.
+    Nonduplicate rows of either status go to ``accepted``. Ambiguous accepted
+    rows are also returned in ``ambiguous`` for audit; source-flagged duplicate
+    rows of either status go to ``duplicates``.
     """
     required = {"county_status", "duplicate_drop_row"}
     missing = required - set(candidates.columns)
     if missing:
         raise ValueError(f"Arrest candidates missing columns: {sorted(missing)}")
 
-    ambiguous = candidates.loc[candidates.county_status.eq("county_ambiguous")].copy()
-    duplicates = candidates.loc[
-        candidates.county_status.eq("eligible")
-        & candidates.duplicate_drop_row.fillna(False)
-    ].copy()
-    accepted = candidates.loc[
-        candidates.county_status.eq("eligible")
-        & ~candidates.duplicate_drop_row.fillna(False)
-    ].copy()
-    if len(candidates) != len(accepted) + len(ambiguous) + len(duplicates):
+    valid_status = candidates.county_status.isin({"eligible", "county_ambiguous"})
+    if not valid_status.all():
+        raise ValueError("Arrest candidates include an unclassified county status")
+    duplicate_mask = candidates.duplicate_drop_row.fillna(False)
+    duplicates = candidates.loc[duplicate_mask].copy()
+    accepted = candidates.loc[~duplicate_mask].copy()
+    ambiguous = accepted.loc[accepted.county_status.eq("county_ambiguous")].copy()
+    if len(candidates) != len(accepted) + len(duplicates):
         raise ValueError("Arrest candidates include an unclassified county status")
     return LocalityArrestCohort(candidates, accepted, ambiguous, duplicates)
 
@@ -80,11 +79,11 @@ def split_locality_arrest_candidates(candidates: pd.DataFrame) -> LocalityArrest
 def get_locality_arrest_cohort(
     locality: Locality, *, start_date=None, end_date=None, con=None,
 ) -> LocalityArrestCohort:
-    """Load a locality's city-based county cohort, retaining exclusions.
+    """Load a locality's city-based county cohort, retaining assignment status.
 
     The connection must have ``mcdc_place_counties`` and the configured alias
-    view. Returned candidate rows include the county status and duplicate flag
-    required by :func:`split_locality_arrest_candidates`.
+    view. A place matching multiple counties is included in every matching
+    county cohort; source-flagged duplicates remain excluded.
     """
     con = con if con is not None else get_default_con()
     place_lookup = get_place_county_lookup(

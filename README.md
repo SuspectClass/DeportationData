@@ -346,21 +346,24 @@ by Census-place aliases. It counts counties before any target-county filter.
 `get_county_arrests` joins Michigan arrest cities to that small lookup in DuckDB,
 selects candidates for `county_fips = '26125'`, and returns a pandas DataFrame
 with the original arrest fields, candidate counties, match type, county status,
-and exclusion reason. Population percentages are not used to assign arrests.
+and a note when the city matches multiple counties. Population percentages are
+not used to assign arrests.
 
 In the shared Oakland cohort section, `oakland_candidates` is split into
-`oakland_arrests` (accepted records), `oakland_ambiguous_arrests` (city keys
-matching multiple counties), and `oakland_duplicate_arrests` (source-flagged
-duplicates among unambiguous records). The notebook shows every ambiguous
-record in a table before the journey analysis. Fenton and Northville are
-currently ambiguous; this list is computed from the crosswalk, not hard-coded.
-The same date controls apply to all three DataFrames. Missing or unmatched
-cities are outside this cohort. No landmark fallback is applied.
+`oakland_arrests` (all matched, nonduplicate records),
+`oakland_ambiguous_arrests` (the subset whose city matches multiple counties),
+and `oakland_duplicate_arrests` (source-flagged duplicates). Ambiguous records
+are included in every matching county cohort, so county totals can overlap and
+must not be summed as unique arrests. The notebook shows those records in an
+audit table before the journey analysis. Fenton and Northville are current
+examples; this list is computed from the crosswalk, not hard-coded. Missing or
+unmatched cities are outside the cohort. No landmark fallback is applied.
 
 The small filtered cohort is managed in pandas. Journey construction uses its
 exact source arrests to fetch linked stays and stints from the large Parquet
-files with DuckDB, returning another DataFrame. The Sankey cannot reintroduce
-excluded arrests through generic landmarks such as `ERO STREET ARREST`.
+files with DuckDB, returning another DataFrame. The Sankey cannot add arrests
+that were not selected by the city match through generic landmarks such as
+`ERO STREET ARREST`.
 After the Sankey, the notebook displays full location tables for apprehensions and detention stints 1–3. These tables do not apply the Sankey top-location limit; they show every recorded location with journey counts, unique people, facility codes, and stage shares.
 For its apprehension stage, the notebook carries the cohort's normalized
 `city_key` into the journey rows and applies project aliases such as
