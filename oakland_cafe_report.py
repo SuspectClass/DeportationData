@@ -82,6 +82,7 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.report_templates import render_markdown_template
+from deportation.report_figures import create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
     fmt_table,
@@ -301,6 +302,7 @@ print(f"Accepted Oakland arrest records (oakland_arrests): {len(oakland_arrests)
 
 # %%
 from deportation import summarize_journey_flows
+from deportation.journeys import JourneyFacilityKey
 from deportation.locality_reports import get_locality_arrest_journeys
 
 oakland_journeys, oakland_invalid_source_rows = get_locality_arrest_journeys(
@@ -1273,10 +1275,6 @@ print(f'Question 6 canonical arrest journeys: {len(cafe_q6_journeys):,}')
 
 # %%
 # Question 6 Sankey: use the same linked-stint journey structure as the Oakland Sankey.
-from collections import defaultdict
-from textwrap import fill
-from matplotlib.path import Path as MplPath
-from matplotlib.patches import PathPatch, Rectangle
 
 # Restrict the established long-form journey table to the CAFE arrest cohort.
 # This retains every linked detention stint and the shared endpoint logic.
@@ -1312,12 +1310,17 @@ def _q6_state_label(value):
     return "MI" if value in {"MI", "MICHIGAN"} else "Out-of-State" if value else "Unknown"
 _q6_detention_rows["_state_label"] = _q6_detention_rows["state"].map(_q6_state_label)
 _q6_detention_rows["_facility_key"] = list(zip(_q6_detention_rows["stop_order"], _q6_detention_rows["location"], _q6_detention_rows["facility_code"].fillna("")))
-_q6_top_facilities = set()
+_q6_top_facilities: set[JourneyFacilityKey] = set()
 for _stage, _stage_rows in _q6_detention_rows.groupby("stop_order"):
     _counts = _stage_rows.groupby(["location", "facility_code"], dropna=False).size().sort_values(ascending=False).head(5)
-    _q6_top_facilities.update((_stage, location, code if pd.notna(code) else "") for (location, code), _ in _counts.items())
+    _q6_top_facilities.update(
+        JourneyFacilityKey(_stage, location, code if pd.notna(code) else "")
+        for (location, code), _ in _counts.items()
+    )
 for idx, row in _q6_detention_rows.iterrows():
-    key = (row.stop_order, row.location, row.facility_code if pd.notna(row.facility_code) else "")
+    key = JourneyFacilityKey(
+        row.stop_order, row.location, row.facility_code if pd.notna(row.facility_code) else ""
+    )
     state_label = row["_state_label"]
     if key in _q6_top_facilities:
         cafe_q6_chart_journeys.at[idx, "location"] = f"{row.location} ({state_label})"
@@ -1329,65 +1332,20 @@ for idx, row in _q6_detention_rows.iterrows():
 # prevents it from replacing those explicit Other (MI)/(Out-of-State) labels.
 cafe_q6_flows = summarize_journey_flows(cafe_q6_chart_journeys, max_stops=3, top_n=100)
 
-# Preserve the exact figure stages, including endpoints at each stage, for
-# independent spreadsheet reconstruction of every Sankey band.
 from deportation.cafe_tables import canonical_journey_labels
 cafe_q6_stage_labels = canonical_journey_labels(cafe_q6_chart_journeys, cafe_q6_flows)
 
 
-node_info, incoming, outgoing = {}, defaultdict(int), defaultdict(int)
-for edge in cafe_q6_flows.itertuples(index=False):
-    src, dst = (edge.source_stage, edge.source_key), (edge.target_stage, edge.target_key)
-    node_info[src] = (edge.source_label, edge.source_type)
-    node_info[dst] = (edge.target_label, edge.target_type)
-    outgoing[src] += edge.journeys
-    incoming[dst] += edge.journeys
-stages = sorted({stage for stage, _ in node_info})
-weights = {node: max(incoming[node], outgoing[node]) for node in node_info}
-stage_nodes = {
-    stage: sorted([node for node in node_info if node[0] == stage],
-                  key=lambda node: (node_info[node][1] == "endpoint", -weights[node], node[1]))
-    for stage in stages
-}
 total = cafe_q6_chart_journeys.loc[cafe_q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
-counts_per_inch = max(total, 1) / 6
-gap = counts_per_inch * .18
-labels = {node: fill(node_info[node][0], 26) + f"\n{weights[node]:,} journeys" for node in node_info}
-slots = {node: max(weights[node], len(labels[node].splitlines()) * .19 * counts_per_inch) for node in node_info}
-height = max(sum(slots[node] for node in nodes) + gap * (len(nodes) - 1) for nodes in stage_nodes.values())
-positions = {}
-for stage, nodes in stage_nodes.items():
-    y = height
-    for node in nodes:
-        y -= slots[node]
-        positions[node] = (stage, y + (slots[node] - weights[node]) / 2)
-        y -= gap
-
-fig, ax = plt.subplots(figsize=(24, height / counts_per_inch + 3))
-colors = {"apprehension": "#315A7D", "detention": "#428C99", "endpoint": "#8B8178"}
-source_used, target_used = defaultdict(float), defaultdict(float)
-node_width = .025
-for edge in cafe_q6_flows.itertuples(index=False):
-    src, dst = (edge.source_stage, edge.source_key), (edge.target_stage, edge.target_key)
-    sx, sy = positions[src]; tx, ty = positions[dst]
-    sy += source_used[src]; ty += target_used[dst]
-    source_used[src] += edge.journeys; target_used[dst] += edge.journeys
-    sx += node_width; mid = (sx + tx) / 2; w = edge.journeys
-    vertices = [(sx, sy), (mid, sy), (mid, ty), (tx, ty), (tx, ty+w), (mid, ty+w), (mid, sy+w), (sx, sy+w), (sx, sy)]
-    codes = [MplPath.MOVETO, MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4, MplPath.LINETO, MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4, MplPath.CLOSEPOLY]
-    ax.add_patch(PathPatch(MplPath(vertices, codes), facecolor=colors[node_info[dst][1]], alpha=.22, edgecolor="none"))
-for node, (x, y) in positions.items():
-    label, kind = node_info[node]
-    ax.add_patch(Rectangle((x, y), node_width, weights[node], color=colors[kind]))
-    ax.text(x + node_width + .015, y + weights[node] / 2, labels[node], fontsize=10, va="center", ha="left", color="#253443", bbox=dict(facecolor="white", alpha=.88, edgecolor="none", pad=1.5))
-for stage in stages:
-    title = "Entry location" if stage == 0 else ("Remaining records / outcome" if stage > 3 else f"Detention stint {stage} / outcome")
-    ax.text(stage, height + gap * 1.1, title, fontsize=12, fontweight="bold")
-ax.set_xlim(-.05, max(stages) + .95); ax.set_ylim(-gap, height + gap * 2); ax.axis("off")
-fig.suptitle("Oakland County arrest-to-ICE-detention journeys", fontsize=18, x=.06, ha="left")
-fig.text(.06, .015, "Width = arrest journeys. This uses the same linked-stint journey structure as the Oakland Sankey. Oakland County Jail entry categories take priority; less-common locations are grouped as Other. Gray nodes are recorded outcomes. A recorded sequence is not proof of causation.", fontsize=11)
-fig.subplots_adjust(left=.05, right=.99, top=.89, bottom=.09)
-fig.savefig(CAFE_Q6_JOURNEY_FIGURE_PATH, dpi=180, bbox_inches="tight")
+q6_fig = create_journey_sankey(
+    cafe_q6_flows, total,
+    title="Oakland County arrest-to-ICE-detention journeys",
+    footnote="Width = arrest journeys. This uses the same linked-stint journey structure as the Oakland Sankey. Oakland County Jail entry categories take priority; less-common locations are grouped as Other. Gray nodes are recorded outcomes. A recorded sequence is not proof of causation.",
+    first_stage_label="Entry location",
+)
+if q6_fig is None:
+    raise RuntimeError("No flows were available to draw the Oakland CAFE journey Sankey.")
+q6_fig.savefig(CAFE_Q6_JOURNEY_FIGURE_PATH, dpi=180, bbox_inches="tight")
 plt.show()
 print(f"Question 6 linked-stint journeys: {total:,}")
 print(f"Wrote {CAFE_Q6_JOURNEY_FIGURE_PATH}")

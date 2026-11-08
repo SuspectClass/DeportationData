@@ -5,10 +5,19 @@ history. Links are inherited from the source's approximate arrest/stay matching.
 """
 from hashlib import sha256
 import json
+from typing import NamedTuple
 
 import pandas as pd
 
 from deportation.db import get_default_con
+
+
+class JourneyFacilityKey(NamedTuple):
+    """Identify a detention facility as displayed at a journey stage."""
+
+    stage: int
+    location: str
+    facility_code: str
 
 
 def get_arrest_journeys(landmarks=None, start_date=None, end_date=None, con=None,

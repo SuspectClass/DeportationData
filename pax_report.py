@@ -83,6 +83,7 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.report_templates import render_markdown_template
+from deportation.report_figures import create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
     get_oakland_county_summary,
@@ -390,93 +391,30 @@ print(f"Other normalized arrest-city journeys: {other_arrest_city_journeys:,}")
 # %%
 # Static Sankey: proportional ribbons and stage-specific nodes, using Matplotlib.
 # Terminal nodes end at the next column; they are outcomes, not physical facilities.
-from collections import defaultdict
-from textwrap import fill
-from matplotlib.path import Path as MplPath
-from matplotlib.patches import PathPatch, Rectangle
 
 if oakland_flows.empty:
     print("No journeys match the selected locations and dates.")
 else:
-    node_info, incoming, outgoing = {}, defaultdict(int), defaultdict(int)
-    for edge in oakland_flows.itertuples(index=False):
-        src, dst = (edge.source_stage, edge.source_key), (edge.target_stage, edge.target_key)
-        node_info[src] = (edge.source_label, edge.source_type)
-        node_info[dst] = (edge.target_label, edge.target_type)
-        outgoing[src] += edge.journeys
-        incoming[dst] += edge.journeys
-    stages = sorted({stage for stage, _ in node_info})
-    weights = {node: max(incoming[node], outgoing[node]) for node in node_info}
-    stage_nodes = {
-        stage: sorted([node for node in node_info if node[0] == stage],
-                      key=lambda node: (node_info[node][1] == "endpoint", -weights[node], node[1]))
-        for stage in stages
-    }
-    # A common count scale across all columns preserves comparable ribbon widths.
     total = chart_journeys.journey_id.nunique()
-    # Reserve physical space for wrapped labels, including one-record endpoints.
-    # The count-to-inch scale remains identical for every ribbon and node.
-    counts_per_inch = total / 6
-    gap = counts_per_inch * 0.18
-    labels = {node: fill(node_info[node][0], 26) + f"\n{weights[node]:,} journeys"
-              for node in node_info}
-    slots = {node: max(weights[node], len(labels[node].splitlines()) * 0.19 * counts_per_inch)
-             for node in node_info}
-    height = max(sum(slots[node] for node in nodes) + gap * (len(nodes) - 1)
-                 for nodes in stage_nodes.values())
-    positions = {}
-    for stage, nodes in stage_nodes.items():
-        y = height
-        for node in nodes:
-            y -= slots[node]
-            positions[node] = (stage, y + (slots[node] - weights[node]) / 2)
-            y -= gap
-    fig, ax = plt.subplots(figsize=(24, height / counts_per_inch + 3))
-    colors = {"apprehension": "#315A7D", "detention": "#428C99", "endpoint": "#8B8178"}
-    source_used, target_used = defaultdict(float), defaultdict(float)
-    node_width = 0.025
-    for edge in oakland_flows.itertuples(index=False):
-        src, dst = (edge.source_stage, edge.source_key), (edge.target_stage, edge.target_key)
-        sx, sy = positions[src]; tx, ty = positions[dst]
-        sy += source_used[src]; ty += target_used[dst]
-        source_used[src] += edge.journeys; target_used[dst] += edge.journeys
-        sx += node_width
-        mid = (sx + tx) / 2
-        w = edge.journeys
-        vertices = [(sx, sy), (mid, sy), (mid, ty), (tx, ty),
-                    (tx, ty+w), (mid, ty+w), (mid, sy+w), (sx, sy+w), (sx, sy)]
-        codes = [MplPath.MOVETO, MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4,
-                 MplPath.LINETO, MplPath.CURVE4, MplPath.CURVE4, MplPath.CURVE4, MplPath.CLOSEPOLY]
-        ax.add_patch(PathPatch(MplPath(vertices, codes), facecolor=colors[node_info[dst][1]],
-                               alpha=0.22, edgecolor="none"))
-    for node, (x, y) in positions.items():
-        label, kind = node_info[node]
-        ax.add_patch(Rectangle((x, y), node_width, weights[node], color=colors[kind]))
-        ax.text(x + node_width + 0.015, y + weights[node] / 2,
-                labels[node], fontsize=10,
-                va="center", ha="left", color="#253443",
-                bbox=dict(facecolor="white", alpha=0.88, edgecolor="none", pad=1.5))
-    for stage in stages:
-        title = "Apprehension" if stage == 0 else (
-            "Remaining records / outcome" if stage > max_detention_stops
-            else f"Detention stint {stage} / outcome")
-        ax.text(stage, height + gap * 1.1, title, fontsize=12, fontweight="bold")
-    ax.set_xlim(-0.05, max(stages) + 0.95)
-    ax.set_ylim(-gap, height + gap * 2)
-    ax.axis("off")
     dates = arrest_stops.apprehension_date.dropna()
     period = f"{dates.min():%Y-%m-%d} to {dates.max():%Y-%m-%d}" if len(dates) else "Dates unavailable"
-    fig.suptitle(f"Oakland County arrest-city-to-detention journeys\n{period} · {total:,} journeys",
-                 fontsize=18, x=0.06, ha="left")
-    fig.text(0.06, 0.015,
-             "Source: local joined arrests/stays and detention-stints Parquet files. Width = journeys.\n"
-             "First columns show recorded stints; exits are labeled outcomes. Later stints are retained in the full dataset.\n"
-             "The first stage is the recorded apprehension city; downstream stages are detention facilities. Linked booking may precede the arrest timestamp.", fontsize=11)
-    fig.subplots_adjust(left=0.05, right=0.99, top=0.89, bottom=0.09)
-    os.makedirs(os.path.dirname(SANKEY_PNG_PATH), exist_ok=True)
-    fig.savefig(SANKEY_PNG_PATH, dpi=180, bbox_inches="tight")
-    print(f"Saved Sankey PNG: {SANKEY_PNG_PATH}")
-    plt.show()
+    pax_sankey_fig = create_journey_sankey(
+        oakland_flows, total,
+        title="Oakland County arrest-city-to-detention journeys",
+        footnote=(
+            "Source: local joined arrests/stays and detention-stints Parquet files. Width = journeys.\n"
+            "First columns show recorded stints; exits are labeled outcomes. Later stints are retained in the full dataset.\n"
+            "The first stage is the recorded apprehension city; downstream stages are detention facilities. Linked booking may precede the arrest timestamp."
+        ),
+        first_stage_label="Apprehension",
+        max_detention_stops=max_detention_stops,
+        date_period=period,
+    )
+    if pax_sankey_fig is not None:
+        os.makedirs(os.path.dirname(SANKEY_PNG_PATH), exist_ok=True)
+        pax_sankey_fig.savefig(SANKEY_PNG_PATH, dpi=180, bbox_inches="tight")
+        print(f"Saved Sankey PNG: {SANKEY_PNG_PATH}")
+        plt.show()
 
 
 # %% [markdown]
