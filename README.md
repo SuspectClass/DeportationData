@@ -403,7 +403,10 @@ poetry run pytest -m integration tests/test_notebook.py
 ### Ruff
 
 Run the configured Ruff Pyflakes checks (`F` rules), including unused imports
-and undefined names, from the `code/` directory:
+and undefined names, from the `code/` directory. This includes the three
+Jupytext notebook source files (`pax_report.py`, `oakland_cafe_report.py`, and
+`macomb_county_report.py`); the paired `.ipynb` working copies are not linted
+directly:
 
 ```bash
 poetry run ruff check
@@ -417,6 +420,18 @@ poetry run ruff check --fix
 
 Review the diff afterward. Some imports in notebook source files may be
 intentional because later notebook cells use them.
+
+### MyPy
+
+Run MyPy on the package and all three Jupytext notebook source files:
+
+```bash
+poetry run mypy deportation/ pax_report.py oakland_cafe_report.py macomb_county_report.py
+```
+
+The project uses a non-strict MyPy configuration. Reported MyPy errors still
+fail the command; non-strict mode allows selected dynamic or unannotated code
+patterns that strict mode would reject.
 
 It materializes both tracked Jupytext sources under the test's temporary
 directory, runs each in a fresh kernel, writes the executed notebooks and all
