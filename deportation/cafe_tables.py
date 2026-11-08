@@ -170,13 +170,6 @@ def build_matches(
     out['match_rule'] = f'Same nonblank person identifier; {facility_label}; known preparation date; all available dates; not a causal link'
     out = out.rename(columns={'duplicate_drop_row_arrest': 'arrest_duplicate_drop_row',
                               'duplicate_drop_row_detainer': 'detainer_duplicate_drop_row'})
-    columns = ['include_in_analysis', 'arrest_id', 'request_id', 'journey_id', 'unique_identifier',
-        'apprehension_date', 'apprehension_month', 'detainer_prepare_date', 'detainer_prepare_month',
-        'apprehension_city_common_case', 'event_landmark', 'apprehension_method', 'arrest_setting',
-        'detainer_lift_reason', 'detainer_prepared_criminality', 'detainer_type', 'detention_facility',
-        'detention_facility_code', 'detainer_timing_category', 'detainer_days_from_arrest', 'match_rule',
-        'arrest_duplicate_drop_row', 'detainer_duplicate_drop_row',
-        *[f'{field}_{suffix}' for suffix in ['arrest', 'detainer'] for field in SOURCE]]
     selected_columns = table.column_names if table is not None else ['include_in_analysis', 'arrest_id', 'request_id', 'journey_id', 'unique_identifier',
         'apprehension_date', 'apprehension_month', 'detainer_prepare_date', 'detainer_prepare_month',
         'apprehension_city_common_case', 'event_landmark', 'apprehension_method', 'arrest_setting',

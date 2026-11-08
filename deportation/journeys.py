@@ -47,7 +47,8 @@ def get_arrest_journeys(landmarks=None, start_date=None, end_date=None, con=None
             raise ValueError('arrest_cohort must contain person ID and arrests source-coordinate columns')
         # Local DuckDB replacement scan over the small frame; EXISTS avoids
         # multiplying source rows if the input cohort contains duplicates.
-        cohort_sources = arrest_cohort[required]
+        # DuckDB's replacement scan resolves this local by name in the SQL below.
+        cohort_sources = arrest_cohort[required]  # noqa: F841
         predicates.append('''EXISTS (
             SELECT 1 FROM cohort_sources c
             WHERE c.unique_identifier IS NOT DISTINCT FROM joined_arrests_stays.unique_identifier

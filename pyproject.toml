@@ -37,7 +37,7 @@ nbqa = ">=1.9.0,<2.0.0"
 ruff = ">=0.14.0,<1.0.0"
 
 [tool.ruff.lint]
-select = ["F401"]
+select = ["F"]
 
 [tool.mypy]
 python_version = "3.11"

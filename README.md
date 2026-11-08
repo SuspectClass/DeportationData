@@ -402,7 +402,8 @@ poetry run pytest -m integration tests/test_notebook.py
 
 ### Ruff
 
-Run the configured unused-import check from the `code/` directory:
+Run the configured Ruff Pyflakes checks (`F` rules), including unused imports
+and undefined names, from the `code/` directory:
 
 ```bash
 poetry run ruff check

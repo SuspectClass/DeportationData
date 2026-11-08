@@ -887,7 +887,7 @@ print(f"Records with explicit local-jail evidence: {int(q4_arrests.local_jail_re
 # %%
 # Link Macomb County Jail detainer requests by person identifier and classify
 # the recorded preparation date relative to each arrest date.
-q4_detainers = query(f"""
+q4_detainers = query("""
     SELECT unique_identifier, detainer_prepare_date, detainer_type,
            detainer_lift_reason, detention_facility, detention_facility_code,
            file_original AS detainer_file_original,
@@ -926,7 +926,6 @@ def _q4_detainer_link(row):
     relations = np.select([dates.lt(arrest_date), dates.eq(arrest_date), dates.gt(arrest_date)],
                            ["detainer before arrest", "detainer same date as arrest", "detainer after arrest"],
                            default="detainer date unavailable")
-    unique_relations = sorted(set(relations.tolist()))
     relation = relations[0] if len(candidates) == 1 else "ambiguous"
     reasons = sorted({str(v).strip() for v in candidates["detainer_lift_reason"].dropna() if str(v).strip()})
     booked = any(v == "Booked into Detention" for v in reasons)
