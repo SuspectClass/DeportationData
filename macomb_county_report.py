@@ -108,6 +108,26 @@ validate_required_files(REFERENCE_FILES, label="project reference and County Jai
 # Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
 OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
 
+# Report configuration. Set arrest dates here to limit the county cohort;
+# None keeps the full available arrest-date range.
+macomb_start_date = None
+macomb_end_date = None
+
+# Output locations are grouped here so they are easy to find and adjust.
+MACOMB_ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-macomb'
+MACOMB_TABLE_DOCS_DIR = MACOMB_ANALYSIS_DIR
+MACOMB_REPORT_PATH = MACOMB_ANALYSIS_DIR / 'ANALYSIS-MACOMB.md'
+MACOMB_Q1_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detainer_requests_by_month.png'
+MACOMB_Q2_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detainer_disposition_groups.png'
+MACOMB_Q3_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_honored_detainers_criminality_by_month.png'
+MACOMB_Q4_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_county_arrests_by_month.png'
+MACOMB_Q5_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrests_by_location.png'
+MACOMB_Q6_JOURNEY_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrest_detention_journeys_sankey.png'
+MACOMB_DETAINER_REQUESTS_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detainer_requests.tsv'
+MACOMB_ARRESTS_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrests.tsv'
+MACOMB_DETENTION_STINTS_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detention_stints.tsv'
+MACOMB_ARREST_DETAINER_MATCHES_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrest_detainer_matches.tsv'
+
 # Plotting & Display Configuration
 warnings.filterwarnings('ignore')
 pd.set_option('display.max_columns', None)
@@ -243,15 +263,12 @@ print(f'{len(offense_codebook):,} offense-code rows loaded from {offense_codeboo
 from deportation.locality_reports import Locality, get_locality_arrest_cohort
 
 # Shared arrest-date controls apply to the cohort, exclusions table, and journeys.
-# TODO - Let's set this at the top in a configuration cell, it is buried here
 macomb_locality = Locality(
     county_fips="26099",
     state_abbreviation="MI",
     state_name="MICHIGAN",
     alias_view="mi_place_aliases",
 )
-macomb_start_date = None
-macomb_end_date = None
 macomb_cohort = get_locality_arrest_cohort(
     macomb_locality,
     start_date=macomb_start_date, end_date=macomb_end_date, con=con,
@@ -309,52 +326,39 @@ display(macomb_journeys.loc[macomb_journeys.journey_id.isin(preview_ids), [
 
 # %%
 from collections import OrderedDict
-from pathlib import Path
 
+# The reporting window starts on this fixed date and ends at the last complete
+# month supported by the latest detainer preparation date for this facility.
 MACOMB_START_DATE = pd.Timestamp('2025-01-01')
-# TODO - This constant shouldn't be hidden here, let's figure out what to do about it
-macomb_source_max_date = pd.to_datetime(
+latest_detainer_prepare_date = pd.to_datetime(
     con.execute("""
         SELECT MAX(CAST(detainer_prepare_date AS DATE))
         FROM detainers
         WHERE detention_facility_code = 'MACCOMI'
     """).fetchone()[0]
 )
-if pd.isna(macomb_source_max_date):
-    raise RuntimeError('No Macomb County Jail detainer preparation dates are available.') # TODO - "Macomb" shouldn't be hardcoded here
-MACOMB_END_DATE = macomb_source_max_date.to_period('M').start_time - pd.Timedelta(days=1)
+if pd.isna(latest_detainer_prepare_date):
+    raise RuntimeError('No detainer preparation dates are available for the selected facility.')
+MACOMB_END_DATE = latest_detainer_prepare_date.to_period('M').start_time - pd.Timedelta(days=1)
 if MACOMB_END_DATE < MACOMB_START_DATE:
     raise RuntimeError('The Macomb County Jail detainer source has no complete month on or after January 1, 2025.')
 MACOMB_REPORTING_PERIOD = f"{MACOMB_START_DATE:%B %-d, %Y} through {MACOMB_END_DATE:%B %-d, %Y}"
 
-MACOMB_ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-macomb' # TODO - This constant should be at the top of the file where it's visible
 MACOMB_ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 figman = FigureManager(MACOMB_ANALYSIS_DIR, number_figures=False)
-MACOMB_TABLE_DOCS_DIR = MACOMB_ANALYSIS_DIR
 MACOMB_TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
-MACOMB_REPORT_PATH = MACOMB_ANALYSIS_DIR / 'ANALYSIS-MACOMB.md'  # TODO - This constant should be at the top of the file where it's visible
-MACOMB_Q1_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detainer_requests_by_month.png'
-MACOMB_Q2_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detainer_disposition_groups.png'
-MACOMB_Q3_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_honored_detainers_criminality_by_month.png'
-MACOMB_Q4_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_county_arrests_by_month.png'
-MACOMB_Q5_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrests_by_location.png'
 macomb_report_sections = OrderedDict()
 macomb_months = pd.date_range(MACOMB_START_DATE, MACOMB_END_DATE, freq='MS')
 
 # TODO: In general let's get rid of the MACOMB-named variables
 print(f'Macomb County reporting window: {MACOMB_START_DATE:%Y-%m-%d} through {MACOMB_END_DATE:%Y-%m-%d}')
-print(f'Latest Macomb County Jail detainer preparation date: {macomb_source_max_date:%Y-%m-%d}')
+print(f'Latest Macomb County Jail detainer preparation date: {latest_detainer_prepare_date:%Y-%m-%d}')
 print(f'Macomb County output directory: {MACOMB_ANALYSIS_DIR}')
-MACOMB_Q6_JOURNEY_FIGURE_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrest_detention_journeys_sankey.png'
 
 # Question 5 classifies only landmarks that explicitly name these facilities.
 MACOMB_JAIL_LANDMARK = "MACOMB COUNTY JAIL"
 MACOMB_CORRECTIONAL_LANDMARK = "MACOMB CORRECTIONAL FACILITY"
 
-MACOMB_DETAINER_REQUESTS_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detainer_requests.tsv'
-MACOMB_ARRESTS_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrests.tsv'
-MACOMB_DETENTION_STINTS_PATH = MACOMB_ANALYSIS_DIR / 'macomb_detention_stints.tsv'
-MACOMB_ARREST_DETAINER_MATCHES_PATH = MACOMB_ANALYSIS_DIR / 'macomb_arrest_detainer_matches.tsv'
 MACOMB_HANDOFF_PATHS = OrderedDict([
     ('macomb_detainer_requests', MACOMB_DETAINER_REQUESTS_PATH),
     ('macomb_arrests', MACOMB_ARRESTS_PATH),
