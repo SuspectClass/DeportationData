@@ -3644,6 +3644,24 @@ files = [
 ]
 
 [[package]]
+name = "poethepoet"
+version = "0.49.0"
+description = "A task runner that works well with poetry and uv."
+optional = false
+python-versions = ">=3.10"
+groups = ["dev"]
+files = [
+    {file = "poethepoet-0.49.0-py3-none-any.whl", hash = "sha256:97b456f3c52c9af75d4bc504e0f5cfee44545a84f446ba645a0a8f6a0131422f"},
+    {file = "poethepoet-0.49.0.tar.gz", hash = "sha256:256b72c057b5f60341bbe09498212939e558341fac4ab59d0ce478aca04f0d2a"},
+]
+
+[package.dependencies]
+pyyaml = ">=6.0.3,<7.0"
+
+[package.extras]
+poetry-plugin = ["poetry (>=1.2.0,<3.0.0) ; python_version < \"4.0\""]
+
+[[package]]
 name = "prometheus-client"
 version = "0.26.0"
 description = "Python client for the Prometheus monitoring system."
@@ -5504,4 +5522,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.15"
-content-hash = "55f7daf67900ea1db6196f9a5e376ce0bbfd4d7c65cb6d703f13ba97a2bbcee9"
+content-hash = "53c8125eb54cc2afa0dc322f3a5b1ca73759796d78d759998e8c82c7d4f87f4b"

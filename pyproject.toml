@@ -35,6 +35,51 @@ papermill = ">=2.6.0,<3.0.0"
 mypy = ">=1.19.0,<2.0.0"
 nbqa = ">=1.9.0,<2.0.0"
 ruff = ">=0.14.0,<1.0.0"
+poethepoet = "^0.49.0"
+
+[tool.poe.tasks.lint]
+cmd = "ruff check"
+help = "Run Ruff lint checks across project Python files."
+
+[tool.poe.tasks.lint-fix]
+cmd = "ruff check --fix"
+help = "Apply Ruff's safe lint fixes."
+
+[tool.poe.tasks.typecheck]
+cmd = "mypy deportation/ pax_report.py oakland_cafe_report.py macomb_county_report.py"
+help = "Run MyPy on the package and Jupytext notebook sources."
+
+[tool.poe.tasks.check-static]
+sequence = ["lint", "typecheck"]
+help = "Run the fast Ruff and MyPy checks."
+
+[tool.poe.tasks.check]
+sequence = ["check-static", "test", "baseline"]
+help = "Run static checks, unit tests, and the notebook baseline repeat."
+
+[tool.poe.tasks.test]
+cmd = "pytest"
+help = "Run the unit test suite."
+
+[tool.poe.tasks.integration]
+cmd = "pytest -m integration tests/test_notebook.py"
+help = "Execute the notebook integration test (requires local source data)."
+
+[tool.poe.tasks.baseline]
+cmd = "deportation-notebook-baseline repeat"
+help = "Repeat the reports and compare against the current notebook baseline."
+
+[tool.poe.tasks.baseline-capture]
+cmd = "deportation-notebook-baseline capture"
+help = "Capture a new immutable notebook baseline."
+
+[tool.poe.tasks.baseline-compare]
+cmd = "deportation-notebook-baseline compare"
+help = "Compare two existing notebook baseline captures."
+
+[tool.poe.tasks.baseline-html]
+cmd = "deportation-notebook-baseline html"
+help = "Generate an HTML review for two existing baseline captures."
 
 [tool.ruff.lint]
 select = ["F"]

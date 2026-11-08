@@ -390,14 +390,26 @@ file descriptions, row grains, column conventions, and duplicate rules are in
 Run the unit test suite from the `code/` directory:
 
 ```bash
-poetry run pytest
+poetry run poe test
 ```
+
+Run both static checks together with:
+
+```bash
+poetry run poe check-static
+```
+
+For the full local check, run `poetry run poe check`. It runs the static checks,
+unit tests, and then repeats the notebook baseline. The baseline step needs the
+local report inputs, creates a timestamped capture, and updates `.latest`; it
+does not promote that run to `.current`. The static-only task is useful when
+you want a quick check without executing the reports.
 
 The full notebook execution test uses [Papermill](https://papermill.readthedocs.io/)
 and is marked as an integration test because it requires the local source data:
 
 ```bash
-poetry run pytest -m integration tests/test_notebook.py
+poetry run poe integration
 ```
 
 ### Ruff
@@ -409,13 +421,13 @@ Jupytext notebook source files (`pax_report.py`, `oakland_cafe_report.py`, and
 directly:
 
 ```bash
-poetry run ruff check
+poetry run poe lint
 ```
 
 To remove unused imports Ruff can safely fix automatically:
 
 ```bash
-poetry run ruff check --fix
+poetry run poe lint-fix
 ```
 
 Review the diff afterward. Some imports in notebook source files may be
@@ -426,12 +438,15 @@ intentional because later notebook cells use them.
 Run MyPy on the package and all three Jupytext notebook source files:
 
 ```bash
-poetry run mypy deportation/ pax_report.py oakland_cafe_report.py macomb_county_report.py
+poetry run poe typecheck
 ```
 
 The project uses a non-strict MyPy configuration. Reported MyPy errors still
 fail the command; non-strict mode allows selected dynamic or unannotated code
 patterns that strict mode would reject.
+
+These Poe tasks are defined in `pyproject.toml`. Run `poetry run poe` to list
+the available tasks.
 
 It materializes both tracked Jupytext sources under the test's temporary
 directory, runs each in a fresh kernel, writes the executed notebooks and all
@@ -440,16 +455,45 @@ the project's `exports/` directory.
 
 ### Notebook baseline captures and comparison
 
-To capture the notebook and compare its outputs, use unique local directories:
+For a routine rerun against the accepted baseline, use the Poe task. With no
+arguments, it uses the current baseline and creates a timestamped candidate
+under `.notebook-baselines/`:
+
+```bash
+poetry run poe baseline --html
+```
+
+Poe forwards additional arguments to the baseline runner, so the repeat
+command's paths and flags can be overridden:
+
+```bash
+# Choose only the candidate output directory; use the current baseline.
+poetry run poe baseline -- .notebook-baselines/review-run --html
+
+# Choose both the baseline and candidate directories.
+poetry run poe baseline -- .notebook-baselines/baseline .notebook-baselines/candidate --html
+
+# Accept the latest completed run as the current baseline without rerunning.
+poetry run poe baseline -- --accept
+```
+
+`repeat` accepts no paths (current baseline plus a timestamped candidate), one
+path (candidate directory), or two paths (baseline and candidate). `--html`
+generates a local visual comparison. `--accept [RUN]` only promotes a completed
+run; it cannot be combined with paths or `--html`. See
+`poetry run poe baseline --help` for the underlying repeat options.
+
+To create independent captures and compare them explicitly, use unique local
+directories:
 
 After changing the console entry point, run `poetry install` once to register it
 in the virtual environment.
 
 ```bash
-poetry run deportation-notebook-baseline capture .notebook-baselines/run-1
-poetry run deportation-notebook-baseline capture .notebook-baselines/run-2
-poetry run deportation-notebook-baseline compare .notebook-baselines/run-1 .notebook-baselines/run-2
-poetry run deportation-notebook-baseline html .notebook-baselines/run-1 .notebook-baselines/run-2
+poetry run poe baseline-capture -- .notebook-baselines/run-1
+poetry run poe baseline-capture -- .notebook-baselines/run-2
+poetry run poe baseline-compare -- .notebook-baselines/run-1 .notebook-baselines/run-2
+poetry run poe baseline-html -- .notebook-baselines/run-1 .notebook-baselines/run-2
 ```
 
 Captures are immutable and stored under the ignored `.notebook-baselines/`
