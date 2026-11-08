@@ -36,6 +36,7 @@ mypy = ">=1.19.0,<2.0.0"
 nbqa = ">=1.9.0,<2.0.0"
 ruff = ">=0.14.0,<1.0.0"
 poethepoet = "^0.49.0"
+pre-commit = ">=3.2,<5.0"
 
 [tool.poe.tasks.lint]
 cmd = "ruff check"
@@ -80,6 +81,10 @@ help = "Compare two existing notebook baseline captures."
 [tool.poe.tasks.baseline-html]
 cmd = "deportation-notebook-baseline html"
 help = "Generate an HTML review for two existing baseline captures."
+
+[tool.poe.tasks.enable-hooks]
+cmd = "pre-commit install"
+help = "Enable this repository's Git commit and push hooks."
 
 [tool.ruff.lint]
 select = ["F"]

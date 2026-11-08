@@ -453,6 +453,31 @@ directory, runs each in a fresh kernel, writes the executed notebooks and all
 generated artifacts there, and fails on any cell error. It does not overwrite
 the project's `exports/` directory.
 
+### Git hooks
+
+After installing the project dependencies, enable the repository's Git hooks:
+
+```bash
+poetry run poe enable-hooks
+```
+
+The commit hook runs `poetry run poe check-static` (Ruff and MyPy). The push
+hook runs `poetry run poe check`, including unit tests and the notebook baseline
+repeat. The baseline repeat requires the local report inputs, creates a
+timestamped capture, and updates `.latest`; it does not promote the run to
+`.current`.
+
+To verify or run the configured hooks manually:
+
+```bash
+poetry run pre-commit validate-config
+poetry run pre-commit run --all-files
+poetry run pre-commit run --hook-stage pre-push --all-files
+```
+
+Git hooks are enabled per clone, so run `poetry run poe enable-hooks` after
+setting up a fresh checkout.
+
 ### Notebook baseline captures and comparison
 
 For a routine rerun against the accepted baseline, use the Poe task. With no
