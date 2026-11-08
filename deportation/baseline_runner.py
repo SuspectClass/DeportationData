@@ -18,9 +18,17 @@ import difflib
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import TypedDict
 
 import papermill as pm
 import jupytext
+
+
+class GitIdentity(TypedDict):
+    commit: str
+    working_tree_status: str
+    tracked_diff_sha256: str
+    working_tree_files_sha256: dict[str, str]
 
 
 class BaselineRunner(ABC):
@@ -236,7 +244,7 @@ class BaselineRunner(ABC):
         return {"equal": not differences, "difference_count": len(differences), "differences": differences}
 
 
-    def git_identity(self) -> dict[str, str]:
+    def git_identity(self) -> GitIdentity:
         def git(*args: str) -> str:
             return subprocess.check_output(
                 ["git", *args], cwd=self.code_dir, text=True, stderr=subprocess.DEVNULL

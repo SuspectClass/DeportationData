@@ -9,6 +9,13 @@ from deportation.config import DATASET_FILES, DATASET_LABELS
 from deportation.db import get_default_con
 
 
+def _require_row(row: tuple[Any, ...] | None, *, context: str) -> tuple[Any, ...]:
+    """Return a fetched row or fail when a query violates its one-row contract."""
+    if row is None:
+        raise RuntimeError(f"Expected a result row for {context}, but the query returned none.")
+    return row
+
+
 def get_dataset_inventory(con: Optional[duckdb.DuckDBPyConnection] = None) -> pd.DataFrame:
     """Generate a high-level inventory and health check of all 5 parquet datasets.
     
@@ -31,14 +38,14 @@ def get_dataset_inventory(con: Optional[duckdb.DuckDBPyConnection] = None) -> pd
         file_path = DATASET_FILES[table_name]
         size_mb = os.path.getsize(file_path) / (1024 * 1024) if os.path.exists(file_path) else 0.0
 
-        stats = con.execute(f"""
+        stats = _require_row(con.execute(f"""
             SELECT 
                 COUNT(*) as total_rows,
                 COUNT(DISTINCT unique_identifier) as unique_ids,
                 MIN({min_col})::VARCHAR as min_date,
                 MAX({max_col})::VARCHAR as max_date
             FROM {table_name}
-        """).fetchone()
+        """).fetchone(), context=f"inventory query for {table_name}")
 
         rows.append({
             'dataset': table_name,
@@ -140,7 +147,7 @@ def get_calhoun_summary(con: Optional[duckdb.DuckDBPyConnection] = None) -> Dict
     if con is None:
         con = get_default_con()
 
-    overview = con.execute("""
+    overview = _require_row(con.execute("""
         SELECT 
             COUNT(*) as total_stays,
             COUNT(DISTINCT unique_identifier) as unique_individuals,
@@ -150,7 +157,7 @@ def get_calhoun_summary(con: Optional[duckdb.DuckDBPyConnection] = None) -> Dict
             MAX(stay_book_in_date_time)::DATE::VARCHAR as latest_bookin
         FROM detention_stays
         WHERE detention_facility_longest ILIKE '%CALHOUN%'
-    """).fetchone()
+    """).fetchone(), context="Calhoun County overview")
 
     top_citizenship = con.execute("""
         SELECT 
@@ -199,7 +206,7 @@ def get_oakland_county_summary(con: Optional[duckdb.DuckDBPyConnection] = None) 
         con = get_default_con()
 
     # 1. Arrests at Oakland County Jail
-    jail_arrests = con.execute("""
+    jail_arrests = _require_row(con.execute("""
         SELECT 
             COUNT(*) as total_arrests,
             COUNT(DISTINCT unique_identifier) as unique_individuals,
@@ -209,7 +216,7 @@ def get_oakland_county_summary(con: Optional[duckdb.DuckDBPyConnection] = None) 
             MAX(apprehension_date)::VARCHAR as latest_arrest
         FROM joined_arrests_stays
         WHERE event_landmark = 'OAKLAND COUNTY JAIL, PONTIAC, MI'
-    """).fetchone()
+    """).fetchone(), context="Oakland County Jail arrest summary")
 
     # 2. Where are Oakland County Jail arrestees detained?
     destinations = con.execute("""

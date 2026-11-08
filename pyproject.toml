@@ -40,7 +40,7 @@ ruff = ">=0.14.0,<1.0.0"
 select = ["F"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.14"
 warn_return_any = true
 warn_unused_configs = true
 warn_redundant_casts = true

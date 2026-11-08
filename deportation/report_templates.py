@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from string import Formatter
-from typing import Mapping
+from typing import Mapping, cast
 
 
 def render_markdown_template(
@@ -46,4 +46,4 @@ def render_markdown_template(
     missing = required.difference(supplied)
     if missing:
         raise KeyError(f"Template {target!r} is missing values: {sorted(missing)}")
-    return template.format_map(supplied)
+    return cast(str, template.format_map(supplied))
