@@ -59,7 +59,7 @@ def create_journey_sankey(
     counts_per_inch = max(total_journeys, 1) / 6
     gap = counts_per_inch * 0.18
     labels = {
-        node: fill(node_info[node][0], 26) + f"\n{weights[node]:,} journeys"
+        node: fill(node_info[node][0], 26) + f"\n{weights[node]:,} {'journey' if weights[node] == 1 else 'journeys'}"
         for node in node_info
     }
     slots = {
