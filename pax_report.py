@@ -24,14 +24,16 @@
 #     version: 3.14.7
 # ---
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # # Oakland County and Detention Network — Pax Report
 #
 # This standalone notebook prepares the shared Oakland arrest/journey data, performs the Pax network analyses, and generates the Pax report and companion artifacts.
 #
+#
+# Scope varies by question: Oakland County Jail starts, arrest origins for four selected Michigan county jails (including arrests outside Michigan), the Willow Run source assessment, same-stay timing to North Lake, and selected-facility population comparisons. This is not a comprehensive statewide arrest count. The shared Oakland cohort below supports separate companion exports and does not restrict the network questions.
 
-# %% [markdown]
-# ## Setup
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Setup
 
 # %% tags=["parameters"]
 # Papermill may override this with a temporary output directory during tests.
@@ -53,7 +55,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from IPython.display import display
+from IPython.display import Markdown, display
 
 # Locate the code directory even when Jupyter was launched from its parent.
 NOTEBOOK_DIR = os.getcwd()
@@ -83,7 +85,7 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.report_templates import render_markdown_template
-from deportation.report_figures import create_journey_sankey
+from deportation.report_figures import FigureManager, create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
     get_oakland_county_summary,
@@ -128,11 +130,10 @@ for row in con.execute("SHOW TABLES").fetchall():
     print(f"  • {row[0]}")
 
 
-# %% [markdown]
-# ## 1. Dataset Inventory & Verification
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Dataset Inventory & Verification
 #
 # High-level summary of the five core tables: row counts, unique individuals (`unique_identifier`), date ranges, and on-disk file sizes.
-#
 
 # %%
 inventory_df = get_dataset_inventory(con=con)
@@ -147,8 +148,8 @@ display(inventory_df[[
 }))
 
 
-# %% [markdown]
-# ### Geographic reference files
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Geographic reference files
 #
 # These reference files support place-to-county classification for arrest cities. The MCDC crosswalk is the primary joinable table; the Census Gazetteer files provide a national place and county reference for validation. The local alias table records spelling, abbreviation, and township variants that need explicit handling.
 #
@@ -158,7 +159,6 @@ display(inventory_df[[
 # - `../data/geography/mi_place_aliases.csv` — project-maintained Michigan aliases and township labels; `match_type` distinguishes Census-place aliases from township or unincorporated labels.
 #
 # The crosswalk covers incorporated Census places and some CDPs, but township, facility, and landmark labels require aliases or separate treatment.
-#
 
 # %%
 # Register geographic reference data as small DuckDB views.
@@ -213,8 +213,8 @@ query("""
     LIMIT 10
 """, con=con)
 
-# %% [markdown]
-# ### Most serious conviction codebook
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Most serious conviction codebook
 #
 # The local TSV is a tab-separated crosswalk for `most_serious_conviction_code` values. It supplies the crime category, NCIC charge category, charge label, parameters, and default ICE criminal offense level. The source file is `../data/ice_criminal_offense_levels_business_rules.tsv`.
 
@@ -248,8 +248,8 @@ codebook_preview = stay_codes.merge(
 )
 display(codebook_preview)
 
-# %% [markdown]
-# ## Shared Oakland County cohort and journeys
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Shared Oakland County cohort and journeys
 #
 # The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips = '26125'`). Records whose normalized city matches multiple counties are included in every matching county cohort and shown below for audit; county totals can overlap.
 #
@@ -286,8 +286,8 @@ print(f"Excluded source-flagged duplicate records: {len(oakland_duplicate_arrest
 print(f"Accepted Oakland arrest records (oakland_arrests): {len(oakland_arrests):,}")
 
 
-# %% [markdown]
-# ### Arrests included in multiple candidate counties
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Arrests included in multiple candidate counties
 #
 # The table shows **every nonduplicate source arrest record** in the selected date range whose city matches Oakland and at least one other county. These records are included in `oakland_arrests` and its journey/Sankey analysis, and may also appear in other matching county cohorts.
 #
@@ -312,8 +312,8 @@ else:
     with pd.option_context("display.max_rows", None, "display.max_colwidth", None):
         display(ambiguous_table)
 
-# %% [markdown]
-# ### Oakland County arrest-linked journeys
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Oakland County arrest-linked journeys
 #
 # The cells below use the exact source rows in `oakland_arrests`, then fetch their linked detention stays and stints. DuckDB reads the large Parquet files; the selected journeys are returned as a pandas DataFrame. A **journey** is one source arrest and its linked detention stay; one person may have multiple journeys.
 #
@@ -326,7 +326,6 @@ else:
 # A **stay** is a continuous detention episode. It may contain one or more facility-level **stints**. A **journey** is the analysis record anchored to one arrest: it starts with the apprehension and follows that arrest into its linked stay and stints. A journey can end at apprehension when no stay is linked, and a person can have multiple journeys. Some stays may exist without a successfully matched arrest.
 #
 # Journey IDs require the person identifier and source-row coordinates. The analysis reports and excludes source arrest rows missing those fields rather than fabricating an identifier; the underlying source records remain available in the joined data.
-#
 
 # %%
 from deportation import summarize_journey_flows, summarize_journey_routes
@@ -355,10 +354,8 @@ display(oakland_journeys.loc[oakland_journeys.journey_id.isin(preview_ids), [
     "facility_code", "entered_at", "left_at",
 ]])
 
-
-
-# %% [markdown]
-# ### Journey flows
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Journey flows
 # Adjust the stage and location limits below to explore the cohort.
 
 # %%
@@ -417,8 +414,8 @@ else:
         plt.show()
 
 
-# %% [markdown]
-# ### Full Sankey-leg location tables
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Full Sankey-leg location tables
 #
 # The Sankey groups less-common locations into `Other` for readability. These tables retain every recorded location at each displayed stage, so the 386 normalized “Other” apprehension journeys can be inspected by city. Counts are journeys reaching that stage; a person can contribute more than one journey.
 
@@ -438,8 +435,8 @@ with pd.option_context("display.max_rows", None, "display.max_columns", None, "d
     display(oakland_stint_3_table)
 
 
-# %% [markdown]
-# ### Most common recorded routes
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Most common recorded routes
 # Routes use all recorded stints, without the chart’s stage limits or Other grouping.
 
 # %%
@@ -502,8 +499,8 @@ plt.tight_layout()
 plt.show()
 
 
-# %% [markdown]
-# ### Detainers
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Detainers
 #
 # This subsection focuses on detainer requests sent to Oakland County Jail (`detention_facility_code = 'OAKLAMI'`). Duplicate rows are excluded. We use `Booked into Detention` as an operational proxy for an honored detainer; the detainer data does not contain `stay_ID` or `stint_ID`, so this table does not claim a one-to-one link to a detention episode.
 
@@ -590,8 +587,8 @@ plt.tight_layout()
 plt.show()
 
 
-# %% [markdown]
-# ### Pax Questions
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Pax Questions
 #
 # The questions follow the numbering shown below. Run the shared setup once, then read each question together with its methods, tables, and charts.
 #
@@ -618,7 +615,7 @@ plt.show()
 # Use the [README](README.md) and [ICE codebook](https://deportationdata.org/docs/ice/codebook.html) as references. Preserve missing/ambiguous origins, uncertain sequences, incomplete follow-up, and source exclusions in the reported coverage. Movement records can document detention and transfers; county authorization, specific harms, and effects of removing jail capacity require additional evidence.
 
 # %% [markdown] tags=["report_internal"]
-# #### Pax handoff artifact setup
+# ## Internal: Pax handoff artifact setup
 #
 # These constants and the ordered narrative map are shared by the five question subsections. Each question replaces its own entry when its cells are rerun; the final report-generation cells assemble the entries in Pax's original order and write all outputs under `exports/analysis-1/`.
 
@@ -635,8 +632,10 @@ PAX_REPORT_QUESTION_ORDER = tuple(f'question_{n}' for n in range(1, 6))
 pax_report_sections = OrderedDict()
 print(f'Pax handoff output directory: {PAX_ANALYSIS_DIR}')
 
+figman = FigureManager(PAX_ANALYSIS_DIR, number_figures=False)
+
 # %% [markdown] tags=["report_internal"]
-# #### Shared setup
+# ## Internal: Shared setup
 #
 # These cells define the analysis dates and provisional facility mapping, then load the small detention cohort used by Questions 2 and 4. They do not apply the Oakland arrest-city filter.
 #
@@ -728,9 +727,24 @@ pax_four_jail_admissions = (
 )
 
 
-# %% [markdown]
-# #### 1. How many interactions start at Oakland County Jail?
+# %% [markdown] tags=["markdown-template:pax-intro"]
+# # Oakland County and the detention network analysis
 #
+# This report covers Questions 1 through 5 for the current validation pass. The event analyses use a common window from January 2025 through the latest common usable month. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
+#
+# Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
+#
+#
+# Question 1 concerns Oakland County Jail. Questions 2, 4, and 5 cover selected facilities in Michigan’s detention network, with arrest origins potentially outside Michigan. These are facility-based analyses, not a comprehensive statewide arrest report; they do not inherit the shared Oakland city filter.
+
+# %%
+pax_report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_report_intro))
+
+# %% [markdown]
+# ## 1. How many interactions begin at Oakland County Jail?
+
+# %% [markdown] tags=["report_internal"]
 # For this notebook, Oakland County Jail starts are defined from ICE arrest records whose exact `event_landmark` is Oakland County Jail. The current detention-stints data does not represent Oakland County Jail as an ICE detention facility, so it is not used to create a second stay-start measure.
 #
 # The calculation below queries the existing DuckDB view for the exact landmark `OAKLAND COUNTY JAIL, PONTIAC, MI`, excludes source-marked duplicates, and counts records and identified people by month. This jail-specific cohort is separate from the earlier city-based Oakland cohort; missing or conflicting cities do not remove a jail-landmark arrest.
@@ -764,14 +778,12 @@ print(
 )
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Question 1 handoff data and narrative
 #
 # The following cell writes the monthly companion data sheet and records the plain-language answer in the ordered report map. The measure is explicitly arrest-based: the current detention-stints source does not support a comparable Oakland County Jail stint-start measure.
 
-# %% [markdown] tags=["markdown-template:pax-question-1", "report_internal"]
-# ## 1. How many interactions begin at Oakland County Jail?
-#
+# %% [markdown] tags=["markdown-template:pax-question-1-summary"]
 # **Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, involving **{pax_q1_people:,} identified people**. The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
 #
 # **Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
@@ -791,14 +803,22 @@ pax_q1_data_path = PAX_ANALYSIS_DIR / 'oakland_jail_starts.tsv'
 pax_q1_data.to_csv(pax_q1_data_path, sep='\t', index=False)
 pax_q1_records = len(pax_oakland_jail_arrests)
 pax_q1_people = pax_oakland_jail_arrests['unique_identifier'].nunique()
-pax_report_sections['question_1'] = render_markdown_template('pax-question-1', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+
 display(pax_q1_data)
 print(f'Wrote {pax_q1_data_path}')
 print(f'Question 1 report entry recorded: {pax_q1_records:,} arrest records; {pax_q1_people:,} identified people.')
 
+# %%
+pax_q1_summary = render_markdown_template('pax-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q1_summary))
+
+# %%
+pax_report_sections['question_1'] = '\n\n'.join(['## 1. How many interactions begin at Oakland County Jail?', pax_q1_summary])
+
 # %% [markdown]
-# #### 2. Where were people arrested before entering the four county ICE jails?
-#
+# ## 2. Where were people arrested before entering the four county ICE jails?
+
+# %% [markdown] tags=["report_internal"]
 # This analysis starts with every recorded admission to the four provisional county-jail groups during the main period, including stays without a linked arrest and arrests outside Michigan. The primary origin table has one row per person/stay/destination-jail combination. A stay that visits two selected jails contributes one row to each jail; network totals are calculated separately and are not obtained by adding jail columns.
 #
 # The primary origin is the linked ICE arrest city and state. Separate statuses preserve no linked arrest, ambiguous linkage, missing geography, unmatched city, and multi-county city. A matched place is a name-based county assignment, not address geocoding or a residence measure. The previous detention facility is reported separately as the recorded movement immediately before the selected jail admission.
@@ -807,51 +827,132 @@ print(f'Question 1 report entry recorded: {pax_q1_records:,} arrest records; {pa
 
 # %%
 # Question 2: person/stay/destination-jail origin table.
-pax_stay_ids = pax_four_jail_admissions["stay_ID"].dropna().astype(str).unique().tolist()
+pax_stay_ids = (
+    pax_four_jail_admissions["stay_ID"].dropna().astype(str).unique().tolist()
+)
 if pax_stay_ids:
-    pax_origin_rows = con.execute("SELECT unique_identifier, stay_ID, apprehension_date, apprehension_city_original, apprehension_city_common_case, apprehension_state_filled_in, event_landmark, file_original_arrest, sheet_original_arrest, row_original_arrest FROM joined_arrests_stays WHERE stay_ID IN (SELECT unnest(?::VARCHAR[])) AND NOT COALESCE(duplicate_drop_row,FALSE) ORDER BY unique_identifier, stay_ID, apprehension_date, file_original_arrest, sheet_original_arrest, row_original_arrest", [pax_stay_ids]).df()
+    pax_origin_rows = con.execute(
+        "SELECT unique_identifier, stay_ID, apprehension_date, apprehension_city_original, apprehension_city_common_case, apprehension_state_filled_in, event_landmark, file_original_arrest, sheet_original_arrest, row_original_arrest FROM joined_arrests_stays WHERE stay_ID IN (SELECT unnest(?::VARCHAR[])) AND NOT COALESCE(duplicate_drop_row,FALSE) ORDER BY unique_identifier, stay_ID, apprehension_date, file_original_arrest, sheet_original_arrest, row_original_arrest",
+        [pax_stay_ids],
+    ).df()
 else:
-    pax_origin_rows = pd.DataFrame(columns=["unique_identifier","stay_ID","apprehension_date","apprehension_city_original","apprehension_city_common_case","apprehension_state_filled_in","event_landmark","file_original_arrest","sheet_original_arrest","row_original_arrest"])
-pax_origin_rows["link_count"] = pax_origin_rows.groupby(["unique_identifier","stay_ID"])["row_original_arrest"].transform("size")
+    pax_origin_rows = pd.DataFrame(
+        columns=[
+            "unique_identifier",
+            "stay_ID",
+            "apprehension_date",
+            "apprehension_city_original",
+            "apprehension_city_common_case",
+            "apprehension_state_filled_in",
+            "event_landmark",
+            "file_original_arrest",
+            "sheet_original_arrest",
+            "row_original_arrest",
+        ]
+    )
+pax_origin_rows["link_count"] = pax_origin_rows.groupby(
+    ["unique_identifier", "stay_ID"]
+)["row_original_arrest"].transform("size")
 pax_origin_rows["multiple_linked_arrests"] = pax_origin_rows["link_count"].gt(1)
-pax_origin_first = pax_origin_rows.drop_duplicates(["unique_identifier","stay_ID"], keep="first")
-pax_four_jail_origins = pax_four_jail_admissions.merge(pax_origin_first, on=["unique_identifier","stay_ID"], how="left", suffixes=("","_arrest"))
-pax_four_jail_origins["link_status"] = np.select([pax_four_jail_origins.link_count.isna(), pax_four_jail_origins.link_count.gt(1)], ["no_linked_arrest","ambiguous_linkage"], default="linked_arrest")
+pax_origin_first = pax_origin_rows.drop_duplicates(
+    ["unique_identifier", "stay_ID"], keep="first"
+)
+pax_four_jail_origins = pax_four_jail_admissions.merge(
+    pax_origin_first,
+    on=["unique_identifier", "stay_ID"],
+    how="left",
+    suffixes=("", "_arrest"),
+)
+pax_four_jail_origins["link_status"] = np.select(
+    [pax_four_jail_origins.link_count.isna(), pax_four_jail_origins.link_count.gt(1)],
+    ["no_linked_arrest", "ambiguous_linkage"],
+    default="linked_arrest",
+)
 from deportation.origins import (
-    STATE_ABBREVIATIONS, audit_landmark, build_origin_lookup,
-    geocode_origin, normalize_census_place_key, normalize_place_key,
+    STATE_ABBREVIATIONS,
+    audit_landmark,
+    build_origin_lookup,
+    geocode_origin,
+    normalize_census_place_key,
+    normalize_place_key,
     origin_category,
 )
 
-assert normalize_place_key("Traverse City") == normalize_census_place_key("Traverse City city, MI")
-assert normalize_place_key("Bay City") == normalize_census_place_key("Bay City city, MI")
+assert normalize_place_key("Traverse City") == normalize_census_place_key(
+    "Traverse City city, MI"
+)
+assert normalize_place_key("Bay City") == normalize_census_place_key(
+    "Bay City city, MI"
+)
 state_abbr = STATE_ABBREVIATIONS
-m = con.execute("SELECT \"State abbreviation\" AS st, \"Place name\" AS place, \"County name\" AS county, \"County FIPS code\" AS fips FROM mcdc_place_counties WHERE \"Place name\" <> '[not in a place]'").df()
-a = con.execute('SELECT raw_name, state_abbreviation, canonical_name, county_fips, match_type FROM mi_place_aliases').df()
+m = con.execute(
+    'SELECT "State abbreviation" AS st, "Place name" AS place, "County name" AS county, "County FIPS code" AS fips FROM mcdc_place_counties WHERE "Place name" <> \'[not in a place]\''
+).df()
+a = con.execute(
+    "SELECT raw_name, state_abbreviation, canonical_name, county_fips, match_type FROM mi_place_aliases"
+).df()
 lookup, county_names = build_origin_lookup(m, a)
 assert {x[0] for x in lookup[("MI", "TRAVERSE CITY")]} == {"26055", "26089"}
 assert lookup[("MI", "SAULT SAINTE MARIE")] == lookup[("MI", "SAULT STE MARIE")]
 assert {x[0] for x in lookup[("MI", "WATERFORD")]} == {"26125"}
 
-pax_four_jail_origins = pd.concat([pax_four_jail_origins,pax_four_jail_origins.apply(lambda row: pd.Series(geocode_origin(row, lookup)),axis=1)],axis=1)
-dest={"Calhoun County Jail":"26025","Monroe County Jail":"26115","St. Clair County Jail":"26147","Chippewa County Jail":"26033"}
-pax_four_jail_origins["destination_county_fips"] = pax_four_jail_origins.detention_facility_group.map(dest)
-pax_four_jail_origins["origin_category"] = pax_four_jail_origins.apply(lambda row: origin_category(row, row.destination_county_fips), axis=1)
-paths=pax_four_jail_paths.set_index(["unique_identifier","stay_ID","stint_order"])
+pax_four_jail_origins = pd.concat(
+    [
+        pax_four_jail_origins,
+        pax_four_jail_origins.apply(
+            lambda row: pd.Series(geocode_origin(row, lookup)), axis=1
+        ),
+    ],
+    axis=1,
+)
+dest = {
+    "Calhoun County Jail": "26025",
+    "Monroe County Jail": "26115",
+    "St. Clair County Jail": "26147",
+    "Chippewa County Jail": "26033",
+}
+pax_four_jail_origins["destination_county_fips"] = (
+    pax_four_jail_origins.detention_facility_group.map(dest)
+)
+pax_four_jail_origins["origin_category"] = pax_four_jail_origins.apply(
+    lambda row: origin_category(row, row.destination_county_fips), axis=1
+)
+paths = pax_four_jail_paths.set_index(["unique_identifier", "stay_ID", "stint_order"])
+
+
 def prev(r):
-    try: n=int(r.stint_order)
-    except (TypeError,ValueError): return "Unknown prior path"
-    if n<=1: return "No earlier recorded stint"
     try:
-        x=paths.loc[(r.unique_identifier,r.stay_ID,n-1)]; return str(x.detention_facility) if pd.notna(x.detention_facility) else "Unknown facility"
-    except KeyError: return "Unknown prior path"
-pax_four_jail_origins["previous_facility"] = pax_four_jail_origins.apply(prev,axis=1)
+        n = int(r.stint_order)
+    except (TypeError, ValueError):
+        return "Unknown prior path"
+    if n <= 1:
+        return "No earlier recorded stint"
+    try:
+        x = paths.loc[(r.unique_identifier, r.stay_ID, n - 1)]
+        return (
+            str(x.detention_facility)
+            if pd.notna(x.detention_facility)
+            else "Unknown facility"
+        )
+    except KeyError:
+        return "Unknown prior path"
+
+
+pax_four_jail_origins["previous_facility"] = pax_four_jail_origins.apply(prev, axis=1)
 print(f"Person/stay/destination-jail rows: {len(pax_four_jail_origins):,}")
-display(pax_four_jail_origins.link_status.value_counts(dropna=False).rename_axis("link_status").to_frame("admissions"))
-display(pax_four_jail_origins.geography_status.value_counts(dropna=False).rename_axis("geography_status").to_frame("admissions"))
+display(
+    pax_four_jail_origins.link_status.value_counts(dropna=False)
+    .rename_axis("link_status")
+    .to_frame("admissions")
+)
+display(
+    pax_four_jail_origins.geography_status.value_counts(dropna=False)
+    .rename_axis("geography_status")
+    .to_frame("admissions")
+)
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Check recorded city against reviewed jail landmarks
 #
 # The city remains the primary geographic source. This audit compares it with a small, explicit list of Michigan jail landmarks whose county is clear from the recorded name. It flags conflicts for review; it neither overrides the city nor fills missing city geography. Other landmarks, including generic ERO street arrests, are not assessed. A place spanning multiple counties is compatible when the landmark county is among its candidates, but remains geographically ambiguous.
@@ -884,62 +985,205 @@ with pd.option_context("display.max_rows", None, "display.max_colwidth", None):
     display(pax_q2_landmark_audit)
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Origin summaries and figures
 #
 # The tables use admission rows as their denominator. The county table includes uniquely matched counties; unresolved geography remains explicit in the state and destination-category summaries. The previous-facility table counts the recorded stint immediately before each selected admission, when one exists.
 
 # %%
-pax_q2_origin_counties=(pax_four_jail_origins.query("geography_status == 'matched_county'").groupby(["origin_county","detention_facility_group"],as_index=False).agg(admissions=("stay_ID","size"),people=("unique_identifier","nunique")))
-pax_q2_state_summary=pax_four_jail_origins.groupby(["origin_state","origin_category"],dropna=False,as_index=False).agg(admissions=("stay_ID","size"),people=("unique_identifier","nunique")).sort_values("admissions",ascending=False)
-pax_q2_jail_categories=pax_four_jail_origins.groupby(["detention_facility_group","origin_category"],as_index=False).agg(admissions=("stay_ID","size"),people=("unique_identifier","nunique"))
-pax_q2_previous_facilities=pax_four_jail_origins.groupby(["previous_facility","detention_facility_group"],as_index=False).agg(admissions=("stay_ID","size"),people=("unique_identifier","nunique")).sort_values("admissions",ascending=False)
-pax_q2_top_origin_counties=(pax_q2_origin_counties.sort_values(["detention_facility_group","admissions"],ascending=[True,False]).groupby("detention_facility_group",as_index=False,group_keys=False).head(3))
-display(pax_q2_top_origin_counties); display(pax_q2_state_summary); display(pax_q2_jail_categories); display(pax_q2_previous_facilities.head(30))
-# Compact visual: all admissions remain in the denominator, and unresolved
-# geography stays visible rather than disappearing from the chart.
-category_order=["out_of_state","other_michigan_county","same_county_as_destination","unresolved"]
-category_labels={"out_of_state":"Out of state","other_michigan_county":"Other Michigan county","same_county_as_destination":"Same county","unresolved":"Unresolved"}
-category_colors={"out_of_state":"#315A7D","other_michigan_county":"#428C99","same_county_as_destination":"#D89B4A","unresolved":"#C8C9C7"}
-plot=(pax_q2_jail_categories.pivot(index="detention_facility_group",columns="origin_category",values="admissions").reindex(columns=category_order,fill_value=0).fillna(0))
-totals=plot.sum(axis=1)
-shares=plot.div(totals,axis=0)
-fig,ax=plt.subplots(figsize=(11,4.8))
-left=np.zeros(len(shares)); y=np.arange(len(shares))
-for category in category_order:
-    values=shares[category].to_numpy()
-    bars=ax.barh(y, values, left=left, color=category_colors[category], label=category_labels[category], edgecolor="white", linewidth=0.6)
-    for i,(share,count) in enumerate(zip(values,plot[category].to_numpy())):
-        if count <= 0: continue
-        if share >= 0.08:
-            ax.text(left[i]+share/2, i, f"{int(count):,}", ha="center", va="center", fontsize=9, color="white" if category != "same_county_as_destination" else "#253443")
-        elif category == "same_county_as_destination":
-            ax.text(left[i]+share+0.01, i, f"{int(count):,}", ha="left", va="center", fontsize=8, color="#253443")
-    left += values
-ax.set_yticks(y)
-ax.set_yticklabels([f"{name} (n={int(totals.loc[name]):,})" for name in shares.index])
-ax.set_xlim(0,1); ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda value, _: f"{value:.0%}"))
-ax.set_xlabel("Share of person/stay/destination-jail admissions")
-ax.set_title("Recorded arrest origins by destination county jail")
-ax.legend(title="Origin category",bbox_to_anchor=(1.02,1),loc="upper left")
-ax.invert_yaxis(); plt.tight_layout()
-q2_category_path=PAX_ANALYSIS_DIR/"origin_categories_by_jail.png"; fig.savefig(q2_category_path,dpi=180,bbox_inches="tight"); plt.show()
+pax_q2_origin_counties = (
+    pax_four_jail_origins.query("geography_status == 'matched_county'")
+    .groupby(["origin_county", "detention_facility_group"], as_index=False)
+    .agg(admissions=("stay_ID", "size"), people=("unique_identifier", "nunique"))
+)
+pax_q2_state_summary = (
+    pax_four_jail_origins.groupby(
+        ["origin_state", "origin_category"], dropna=False, as_index=False
+    )
+    .agg(admissions=("stay_ID", "size"), people=("unique_identifier", "nunique"))
+    .sort_values("admissions", ascending=False)
+)
+pax_q2_jail_categories = pax_four_jail_origins.groupby(
+    ["detention_facility_group", "origin_category"], as_index=False
+).agg(admissions=("stay_ID", "size"), people=("unique_identifier", "nunique"))
+pax_q2_previous_facilities = (
+    pax_four_jail_origins.groupby(
+        ["previous_facility", "detention_facility_group"], as_index=False
+    )
+    .agg(admissions=("stay_ID", "size"), people=("unique_identifier", "nunique"))
+    .sort_values("admissions", ascending=False)
+)
+pax_q2_top_origin_counties = (
+    pax_q2_origin_counties.sort_values(
+        ["detention_facility_group", "admissions"], ascending=[True, False]
+    )
+    .groupby("detention_facility_group", as_index=False, group_keys=False)
+    .head(3)
+)
+display(pax_q2_top_origin_counties)
+display(pax_q2_state_summary)
+display(pax_q2_jail_categories)
+display(pax_q2_previous_facilities.head(30))
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Question 2 handoff data and narrative
 #
 # The derived data sheet records the person/stay/destination-jail rows used for the classifications and previous-facility table. It is included because the crosswalk, alias, linkage, and sequence transformations should not be reconstructed manually from the four primary data sheets.
 
-# %% [markdown] tags=["markdown-template:pax-question-2", "report_internal"]
-# ## 2. Where were people arrested before entering the four county ICE jails?
-#
+# %% [markdown] tags=["markdown-template:pax-question-2-summary"]
 # **Finding.** In the **{pax_window_label}** event window, the analysis identifies **{n:,} person/stay/destination-jail admissions** involving **{people:,} identified people**. A county was assigned to **{matched:,} admissions** through a state-and-place match. **{unresolved:,} admissions** remain unresolved because the arrest was not linked, geography was missing, the city was not in the crosswalk, or the city matched multiple counties. The data sheet `four_jail_arrest_origins` contains every row and status.
 #
 # **What the origins mean.** The origin is the recorded ICE arrest city and state, not residence or an address-level measure. A known non-Michigan state is classified as `out_of_state` even when the county lookup fails; `origin_county` remains unresolved in those rows. The compact chart keeps all admissions in the denominator and makes unresolved geography visible. A stay entering two selected jails appears once for each destination jail, so jail columns cannot be added for a network total.
-#
-# ![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)
-#
+
+# %%
+q2cols = [
+    "unique_identifier",
+    "stay_ID",
+    "stint_ID",
+    "detention_facility_group",
+    "detention_facility_code",
+    "stint_order",
+    "book_in_date_time",
+    "origin_city",
+    "origin_state",
+    "origin_state_abbreviation",
+    "origin_county",
+    "origin_county_fips",
+    "link_status",
+    "geography_status",
+    "origin_category",
+    "previous_facility",
+    "apprehension_date",
+    "event_landmark",
+    "multiple_linked_arrests",
+    "reviewed_landmark_county",
+    "reviewed_landmark_county_fips",
+    "city_landmark_audit_status",
+    "city_landmark_conflict",
+]
+q2_export = pax_four_jail_origins.copy()
+for col in q2cols:
+    if col not in q2_export:
+        q2_export[col] = pd.NA
+q2_export = q2_export[q2cols].sort_values(
+    ["detention_facility_group", "stay_ID", "stint_order"]
+)
+q2_data_path = PAX_ANALYSIS_DIR / "four_jail_arrest_origins.tsv"
+q2_export.to_csv(q2_data_path, sep="\t", index=False)
+n = len(q2_export)
+people = q2_export.unique_identifier.nunique()
+matched = int(q2_export.geography_status.eq("matched_county").sum())
+unresolved = int(q2_export.origin_category.eq("unresolved").sum())
+q2_conflicts = int(q2_export.city_landmark_conflict.sum())
+q2_same_county = int(q2_export.origin_category.eq("same_county_as_destination").sum())
+q2_top_lines = [
+    "| Destination jail | Three leading assigned origin counties |",
+    "| --- | --- |",
+]
+for jail, group in pax_q2_top_origin_counties.groupby(
+    "detention_facility_group", sort=False
+):
+    q2_top_lines.append(
+        f"| {jail} | "
+        + "; ".join(
+            f"{row.origin_county} ({int(row.admissions):,})"
+            for row in group.itertuples()
+        )
+        + " |"
+    )
+q2_top_table = "\n".join(q2_top_lines)
+
+display(q2_export.head(20))
+print(f"Wrote {q2_data_path}")
+
+
+# %%
+pax_q2_summary = render_markdown_template('pax-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q2_summary))
+
+# %%
+# Compact visual: all admissions remain in the denominator, and unresolved
+# geography stays visible rather than disappearing from the chart.
+category_order = [
+    "out_of_state",
+    "other_michigan_county",
+    "same_county_as_destination",
+    "unresolved",
+]
+category_labels = {
+    "out_of_state": "Out of state",
+    "other_michigan_county": "Other Michigan county",
+    "same_county_as_destination": "Same county",
+    "unresolved": "Unresolved",
+}
+category_colors = {
+    "out_of_state": "#315A7D",
+    "other_michigan_county": "#428C99",
+    "same_county_as_destination": "#D89B4A",
+    "unresolved": "#C8C9C7",
+}
+plot = (
+    pax_q2_jail_categories.pivot(
+        index="detention_facility_group", columns="origin_category", values="admissions"
+    )
+    .reindex(columns=category_order, fill_value=0)
+    .fillna(0)
+)
+totals = plot.sum(axis=1)
+shares = plot.div(totals, axis=0)
+fig, ax = plt.subplots(figsize=(11, 4.8))
+left = np.zeros(len(shares))
+y = np.arange(len(shares))
+for category in category_order:
+    values = shares[category].to_numpy()
+    bars = ax.barh(
+        y,
+        values,
+        left=left,
+        color=category_colors[category],
+        label=category_labels[category],
+        edgecolor="white",
+        linewidth=0.6,
+    )
+    for i, (share, count) in enumerate(zip(values, plot[category].to_numpy())):
+        if count <= 0:
+            continue
+        if share >= 0.08:
+            ax.text(
+                left[i] + share / 2,
+                i,
+                f"{int(count):,}",
+                ha="center",
+                va="center",
+                fontsize=9,
+                color="white"
+                if category != "same_county_as_destination"
+                else "#253443",
+            )
+        elif category == "same_county_as_destination":
+            ax.text(
+                left[i] + share + 0.01,
+                i,
+                f"{int(count):,}",
+                ha="left",
+                va="center",
+                fontsize=8,
+                color="#253443",
+            )
+    left += values
+ax.set_yticks(y)
+ax.set_yticklabels([f"{name} (n={int(totals.loc[name]):,})" for name in shares.index])
+ax.set_xlim(0, 1)
+ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda value, _: f"{value:.0%}"))
+ax.set_xlabel("Share of person/stay/destination-jail admissions")
+ax.set_title("Recorded arrest origins by destination county jail")
+ax.legend(title="Origin category", bbox_to_anchor=(1.02, 1), loc="upper left")
+ax.invert_yaxis()
+plt.tight_layout()
+figman.render(fig, "origin_categories_by_jail")
+
+# %% [markdown] tags=["markdown-template:pax-question-2-data-sheet-note"]
 # **City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The data sheet flags **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks. These flags identify disagreement between source fields; they do not change the city-based classification. Landmarks outside the reviewed list have not been assessed.
 #
 # **Leading assigned origin counties.** These are the three most frequent successfully assigned counties for each destination jail; they exclude rows without an assigned county, but can include assigned counties outside Michigan.
@@ -953,25 +1197,16 @@ q2_category_path=PAX_ANALYSIS_DIR/"origin_categories_by_jail.png"; fig.savefig(q
 # **Limitations.** The four-jail mapping is provisional. Multiple linked arrests are retained as `ambiguous_linkage`; unmatched and multi-county places are not assigned arbitrarily. These classifications describe recorded events and do not establish residence, county authorization, or causation.
 
 # %%
-q2cols=["unique_identifier","stay_ID","stint_ID","detention_facility_group","detention_facility_code","stint_order","book_in_date_time","origin_city","origin_state","origin_state_abbreviation","origin_county","origin_county_fips","link_status","geography_status","origin_category","previous_facility","apprehension_date","event_landmark","multiple_linked_arrests","reviewed_landmark_county","reviewed_landmark_county_fips","city_landmark_audit_status","city_landmark_conflict"]
-q2_export=pax_four_jail_origins.copy()
-for col in q2cols:
-    if col not in q2_export: q2_export[col]=pd.NA
-q2_export=q2_export[q2cols].sort_values(["detention_facility_group","stay_ID","stint_order"]); q2_data_path=PAX_ANALYSIS_DIR/"four_jail_arrest_origins.tsv"; q2_export.to_csv(q2_data_path,sep="\t",index=False)
-n=len(q2_export); people=q2_export.unique_identifier.nunique(); matched=int(q2_export.geography_status.eq("matched_county").sum()); unresolved=int(q2_export.origin_category.eq("unresolved").sum())
-q2_conflicts = int(q2_export.city_landmark_conflict.sum())
-q2_same_county = int(q2_export.origin_category.eq("same_county_as_destination").sum())
-q2_top_lines=["| Destination jail | Three leading assigned origin counties |", "| --- | --- |"]
-for jail, group in pax_q2_top_origin_counties.groupby("detention_facility_group", sort=False):
-    q2_top_lines.append(f"| {jail} | " + "; ".join(f"{row.origin_county} ({int(row.admissions):,})" for row in group.itertuples()) + " |")
-q2_top_table="\n".join(q2_top_lines)
-pax_report_sections['question_2'] = render_markdown_template('pax-question-2', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(q2_export.head(20)); print(f"Wrote {q2_data_path}")
+pax_q2_data_sheet_note = render_markdown_template('pax-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q2_data_sheet_note))
 
+# %%
+pax_report_sections['question_2'] = '\n\n'.join(['## 2. Where were people arrested before entering the four county ICE jails?', pax_q2_summary, '![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)', pax_q2_data_sheet_note])
 
 # %% [markdown]
-# #### 3. How many people are deported through Willow Run Airport?
-#
+# ## 3. How many people are deported through Willow Run Airport?
+
+# %% [markdown] tags=["report_internal"]
 # See the detailed search notes in [Willow Run investigation](WILLOW_RUN_INVESTIGATION.md). The source assessment below tests the available event files and records the exact airport and port labels found in the detainer data.
 #
 # A removal or flight source with a verified Willow Run identifier is required to answer this question. The available files contain no such source. The detainer table has `port_of_departure`, but detainer rows represent requests and outcomes, not deportation events.
@@ -1042,14 +1277,12 @@ print(f'Complete detainer departure window: {q3_detainer_start:%Y-%m-%d} through
 print('Willow Run value matches in local sources:', int(pax_q3_source_assessment['willow_run_value_matches'].sum()))
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Question 3 handoff data and narrative
 #
 # The source assessment data sheet records which local event files contain port or airport fields and whether a Willow Run value was found. It preserves the source gap instead of creating an unsupported zero-valued deportation count.
 
-# %% [markdown] tags=["markdown-template:pax-question-3", "report_internal"]
-# ## 3. How many people are deported through Willow Run Airport?
-#
+# %% [markdown] tags=["markdown-template:pax-question-3-summary"]
 # **Finding.** The available sources cannot produce a defensible count of people deported through Willow Run Airport. The source assessment found no removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. The data sheet `willow_run_source_assessment` records this field and source check. Detailed source-search notes are in `WILLOW_RUN_INVESTIGATION.md`.
 #
 # **What was found.** The detainer data is the only local source with `port_of_departure`. In the complete departure-date window from {q3_detainer_start:%B %Y} through {q3_detainer_latest_complete_month:%B %Y}, it contains {q3_detroit_records:,} Detroit-labeled records involving {q3_detroit_people:,} identified people after combining the Detroit labels, and {q3_oakland_records:,} records involving {q3_oakland_people:,} identified people labeled `OAKLAND COUNTY INTERNATIONAL AIRPORT - USER FEE`. The latter is Oakland County International Airport (PTK), not Willow Run (YIP/KYIP). The Detroit labels are not specific enough to recode as Willow Run.
@@ -1069,15 +1302,23 @@ q3_detroit_filtered_records = int(q3_detroit.get('duplicate_filtered_records', 0
 q3_oakland_records = int(q3_oakland.get('records', 0))
 q3_oakland_people = int(q3_oakland.get('identified_people', 0))
 q3_oakland_filtered_records = int(q3_oakland.get('duplicate_filtered_records', 0))
-pax_report_sections['question_3'] = render_markdown_template('pax-question-3', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+
 display(pax_q3_source_assessment)
 display(q3_label_summary)
 print(f'Wrote {q3_data_path}')
 
 
+# %%
+pax_q3_summary = render_markdown_template('pax-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q3_summary))
+
+# %%
+pax_report_sections['question_3'] = '\n\n'.join(['## 3. How many people are deported through Willow Run Airport?', pax_q3_summary])
+
 # %% [markdown]
-# #### 4. What is the lag from county jail to North Lake?
-#
+# ## 4. What is the lag from county jail to North Lake?
+
+# %% [markdown] tags=["report_internal"]
 # This first-pass analysis uses `pax_four_jail_entries` and the complete paths loaded in Shared setup. For each selected person/stay, it finds the first later North Lake stint in that same stay. It computes elapsed days from county-jail admission to North Lake admission and, when timestamps exist, from county-jail departure to North Lake admission. These intervals are not driving times.
 #
 # A route is `direct` when North Lake is the next recorded stint, `indirect` when stints intervene, and `not observed` when no later North Lake stint is found. The primary summary and charts select county-jail entries from the main period; the detailed table also retains earlier context. Duration summaries are conditional on an observed arrival, not estimates for everyone entering jail.
@@ -1115,7 +1356,7 @@ if not pax_county_north_lake_lag.empty:
     pax_county_north_lake_lag["in_main_period"] = pax_county_north_lake_lag["county_jail_entry_at"].dt.date >= pd.Timestamp(pax_start_date).date()
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Validate lag denominators and sequence quality
 #
 # This audit makes the denominator explicit. Follow-up is available through the latest
@@ -1125,7 +1366,6 @@ if not pax_county_north_lake_lag.empty:
 # North Lake stint. Invalid intervals and uncertain ordering are retained for audit but
 # excluded from duration summaries. A prior North Lake visit is not treated as a later
 # arrival from the selected county-jail stint.
-#
 
 # %%
 # Methodological validation for the North Lake lag table.
@@ -1213,7 +1453,7 @@ else:
     pax_lag_validation = pd.Series(dtype="int64", name="count")
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Summarize observed arrivals
 #
 # Build the per-jail and entry-month summaries from the main-period entries. The median and quartiles use only recorded arrival intervals.
@@ -1257,7 +1497,7 @@ if not pax_county_north_lake_lag.empty:
         .reset_index())
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Summary tables and record preview
 #
 # The first table summarizes the main period. The next two displays preview the monthly summary and individual interval records; their complete DataFrames remain available for inspection. The printed total of observed later North Lake entries includes the earlier-context rows.
@@ -1271,50 +1511,20 @@ display(pax_lag_monthly.head(20))
 display(pax_county_north_lake_lag.head(10))
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Lag distribution and arrivals by entry month
 #
 # The boxplot shows days from jail entry to an observed North Lake entry. The line chart groups arrivals by the **county-jail entry month**, not the month of arrival at North Lake.
 
-# %%
-if not pax_county_north_lake_lag.empty and pax_county_north_lake_lag["north_lake_stint_observed"].any():
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    lag_plot = pax_lag_analysis.loc[
-        pax_lag_analysis.north_lake_stint_observed
-        & pax_lag_analysis.valid_duration_observation
-    ]
-    sns.boxplot(data=lag_plot, x="detention_facility_group", y="valid_days_jail_entry_to_north_lake", ax=axes[0])
-    axes[0].set_title("Entry-to-entry lag")
-    axes[0].set_xlabel("")
-    axes[0].set_ylabel("Days from county-jail entry to North Lake entry")
-    if not pax_lag_monthly.empty:
-        sns.lineplot(data=pax_lag_monthly, x="entry_month", y="north_lake_arrivals", hue="detention_facility_group", marker="o", ax=axes[1])
-        axes[1].set_title("Observed arrivals by jail-entry month")
-        axes[1].set_xlabel("")
-        axes[1].set_ylabel("Observed arrivals")
-        axes[1].tick_params(axis="x", rotation=45)
-    else:
-        axes[1].set_visible(False)
-    fig.suptitle("Observed same-stay transitions to North Lake; valid arrivals only", y=1.02)
-    plt.tight_layout()
-    q4_lag_figure_path = PAX_ANALYSIS_DIR / "county_jail_north_lake_lags.png"
-    fig.savefig(q4_lag_figure_path, dpi=160, bbox_inches="tight")
-    plt.show()
-
-
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # **Interpretation and remaining questions.** These are recorded same-stay transitions, not driving times or proof of a transfer operation. The 30-day denominator includes only entries with at least 30 days of observable follow-up. Open or incomplete records are not treated as non-arrivals; closed records without a later North Lake stint are counted separately. The source does not establish that every apparently open stay has ended, and a prior North Lake visit is not counted as a later arrival from the selected jail.
-#
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Question 4 handoff data and narrative
 #
 # The derived data sheet contains one row per first qualifying county-jail visit per person and stay. It is included because the same-stay sequence, follow-up status, and lag calculations cannot be reconstructed safely from the four primary data sheets alone.
-#
 
-# %% [markdown] tags=["markdown-template:pax-question-4", "report_internal"]
-# ## 4. What is the lag from county jail to North Lake?
-#
+# %% [markdown] tags=["markdown-template:pax-question-4-summary"]
 # **Finding.** The analysis follows **{q4_admissions:,} first qualifying county-jail visits** involving **{q4_people:,} identified people** in the {q4_window} entry cohort. A later North Lake stint appears in the same stay for **{q4_arrivals:,} observations**. Of those records, **{q4_direct:,}** have North Lake as the next recorded stint and **{q4_indirect:,}** have one or more recorded facilities in between. Among valid observed arrivals, the median elapsed time from county-jail entry to North Lake entry is **{q4_report_entry_median}**.
 #
 # **Follow-up and denominator.** **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
@@ -1324,10 +1534,6 @@ if not pax_county_north_lake_lag.empty and pax_county_north_lake_lag["north_lake
 # **How to read the chart.** The boxplot shows the distribution of entry-to-entry lags for each county jail. The line is the median, the box covers the middle half of observed lags, whiskers show the usual range under the standard boxplot rule, and circles mark unusually long observations. The monthly line counts observed later North Lake arrivals by the month of county-jail entry.
 #
 # **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. To verify the displayed admission total, count rows whose `in_main_period` value is true. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
-#
-# ![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)
-#
-# **Limitations.** The source provides recorded facility stints and dates, not a complete transport log. The follow-up cutoff is the latest dated event in the selected paths; continuity through that date is not independently documented. The four-jail mapping is provisional, and visits to different jail groups can overlap across the network, so per-jail counts should not be added as a unique-person total.
 
 # %%
 # Write Question 4's derived data sheet and narrative report entry.
@@ -1373,19 +1579,56 @@ q4_exit_median = q4_main["valid_days_jail_exit_to_north_lake"].dropna().median()
 q4_report_entry_median = "not available" if pd.isna(q4_entry_median) else f"{q4_entry_median:.1f} days"
 q4_report_exit_median = "not available" if pd.isna(q4_exit_median) else f"{q4_exit_median:.1f} days"
 q4_window = f"{pd.Timestamp(pax_start_date):%B %Y} through {pd.Timestamp(pax_end_date):%B %Y}" if pax_end_date is not None else f"{pd.Timestamp(pax_start_date):%B %Y} through the latest available record"
-pax_report_sections['question_4'] = render_markdown_template('pax-question-4', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+
 display(q4_export.head(20))
 print(f"Wrote {q4_data_path}")
 print(f"Question 4 report entry recorded: {q4_admissions:,} admissions; {q4_arrivals:,} observed North Lake arrivals.")
 
 
+# %%
+pax_q4_summary = render_markdown_template('pax-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q4_summary))
+
+# %%
+if not pax_county_north_lake_lag.empty and pax_county_north_lake_lag["north_lake_stint_observed"].any():
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    lag_plot = pax_lag_analysis.loc[
+        pax_lag_analysis.north_lake_stint_observed
+        & pax_lag_analysis.valid_duration_observation
+    ]
+    sns.boxplot(data=lag_plot, x="detention_facility_group", y="valid_days_jail_entry_to_north_lake", ax=axes[0])
+    axes[0].set_title("Entry-to-entry lag")
+    axes[0].set_xlabel("")
+    axes[0].set_ylabel("Days from county-jail entry to North Lake entry")
+    if not pax_lag_monthly.empty:
+        sns.lineplot(data=pax_lag_monthly, x="entry_month", y="north_lake_arrivals", hue="detention_facility_group", marker="o", ax=axes[1])
+        axes[1].set_title("Observed arrivals by jail-entry month")
+        axes[1].set_xlabel("")
+        axes[1].set_ylabel("Observed arrivals")
+        axes[1].tick_params(axis="x", rotation=45)
+    else:
+        axes[1].set_visible(False)
+    fig.suptitle("Observed same-stay transitions to North Lake; valid arrivals only", y=1.02)
+    plt.tight_layout()
+    figman.render(fig, 'county_jail_north_lake_lags')
+
+# %% [markdown] tags=["markdown-template:pax-question-4-data-sheet-note"]
+# **Limitations.** The source provides recorded facility stints and dates, not a complete transport log. The follow-up cutoff is the latest dated event in the selected paths; continuity through that date is not independently documented. The four-jail mapping is provisional, and visits to different jail groups can overlap across the network, so per-jail counts should not be added as a unique-person total.
+
+# %%
+pax_q4_data_sheet_note = render_markdown_template('pax-question-4-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q4_data_sheet_note))
+
+# %%
+pax_report_sections['question_4'] = '\n\n'.join(['## 4. What is the lag from county jail to North Lake?', pax_q4_summary, '![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)', pax_q4_data_sheet_note])
+
 # %% [markdown]
-# #### 5. How do county jails contribute to the detention network's capacity?
-#
+# ## 5. How do county jails contribute to the detention network's capacity?
+
+# %% [markdown] tags=["report_internal"]
 # This first-pass analysis uses the County Jails utilization file's `daily_pop` measure for the four selected county-jail groups and North Lake. It reports daily population, person-days, monthly average population, monthly maximum, and coverage. The source records population measurements; it does not establish contractual capacity or what North Lake would have held without county jails.
 #
 # The common comparison window starts in January 2025 and ends at the last complete calendar month shared by all six selected facility codes (currently February 2026; March 2026 is partial). The validation cell checks duplicate facility-days and missing `daily_pop`/`midnight_pop` values and leaves missing facility-days as missing rather than zero. The local file provides field names but no fuller definition of those measures, so results are recorded-population summaries, not contractual capacity or a verified simultaneous headcount. North Lake's reported 1,800 figure remains an unverified question and is not used as a capacity threshold.
-#
 
 # %%
 # First-pass capacity and population comparison from the County Jails utilization file.
@@ -1465,7 +1708,7 @@ plt.tight_layout()
 plt.show()
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Validate population coverage and measure grain
 #
 # The utilization file contains one row per facility and date in this extract. The
@@ -1474,7 +1717,6 @@ plt.show()
 # contractual capacity or a verified simultaneous headcount. We check duplicate
 # facility-days, missing values, expected calendar-day coverage, and the common
 # complete-month window before aggregating. Missing rows are not filled with zero.
-#
 
 # %%
 # Population-source audit: coverage, duplicates, missing measures, and complete months.
@@ -1492,7 +1734,7 @@ display(capacity_coverage.loc[~capacity_coverage["complete_month"]])
 assert capacity_duplicate_facility_days == 0
 
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # ##### Question 5 handoff data and narrative
 #
 # The data sheet `county_jail_capacity_population` combines the daily population
@@ -1501,11 +1743,8 @@ assert capacity_duplicate_facility_days == 0
 # population rows describe the source's recorded occupancy measures; they do not
 # establish contractual capacity, unique people, or what North Lake would have
 # held without county-jail beds.
-#
 
-# %% [markdown] tags=["markdown-template:pax-question-5", "report_internal"]
-# ## 5. How do county jails contribute to the detention network's capacity?
-#
+# %% [markdown] tags=["markdown-template:pax-question-5-summary"]
 # **Finding.** In the common complete-month window **{q5_window}**, the five selected county-jail facility codes recorded an average combined daily population of **{q5_avg_text}** and a monthly peak of **{q5_county_peak:,}**. North Lake recorded an average daily population of **{q5_north_avg_text}** and a monthly peak of **{q5_north_peak:,}**. These are recorded population measures, not contractual capacity, verified simultaneous occupancy, or a count of unique people. The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
 #
 # The same window contains **{q5_total_entries:,}** selected county-jail entries and **{q5_total_arrivals:,}** later North Lake arrivals in the separate same-stay lag analysis. Those event counts should not be added to population totals: people can appear in multiple events, and population-days are repeated daily measurements.
@@ -1515,14 +1754,6 @@ assert capacity_duplicate_facility_days == 0
 # {q5_month_table}
 #
 # **How to read the figure.** The blue line sums the recorded daily population measure across the five selected county-jail facility codes, including Monroe's main jail and dorm. The orange line shows North Lake's recorded daily population measure. Missing facility-days remain missing rather than being treated as zero. The figure shows co-occurring recorded occupancy; it does not show that county-jail beds caused North Lake occupancy or that removing them would produce a specific counterfactual population.
-#
-# ![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)
-#
-# **The 1,800 question.** The reported North Lake figure of 1,800 remains an open question because no source, date, or definition has been established for it. This analysis does not use 1,800 as a capacity limit or claim that the observed population peak is capacity.
-#
-# **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
-#
-# **Limitations.** The local utilization file does not define `daily_pop` or `midnight_pop` beyond the field names, so the reported measures should be treated as recorded source measures. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
 
 # %%
 # Build Question 5's daily and monthly handoff tables.
@@ -1599,6 +1830,29 @@ q5_data_export.to_csv(q5_data_path, sep="\t", index=False)
 display(q5_monthly_summary)
 print(f"Wrote {q5_data_path} with {len(q5_data_export):,} rows ({len(q5_daily_export):,} daily and {len(q5_monthly_export):,} monthly).")
 
+
+q5_window = f"{q5_monthly_summary['month'].min()} through {q5_monthly_summary['month'].max()}" if not q5_monthly_summary.empty else "the common complete-month window"
+q5_county_peak = int(q5_monthly_summary["county_jail_peak_recorded_population"].max()) if not q5_monthly_summary.empty else 0
+q5_north_peak = int(q5_monthly_summary["north_lake_peak_recorded_population"].max()) if not q5_monthly_summary.empty else 0
+q5_county_avg = q5_monthly_summary["county_jail_average_recorded_population"].mean() if not q5_monthly_summary.empty else pd.NA
+q5_north_avg = q5_monthly_summary["north_lake_average_recorded_population"].mean() if not q5_monthly_summary.empty else pd.NA
+q5_total_entries = int(q5_monthly_summary["county_jail_entries"].sum()) if not q5_monthly_summary.empty else 0
+q5_total_arrivals = int(q5_monthly_summary["observed_north_lake_arrivals"].sum()) if not q5_monthly_summary.empty else 0
+q5_avg_text = "not available" if pd.isna(q5_county_avg) else f"{q5_county_avg:,.1f}"
+q5_north_avg_text = "not available" if pd.isna(q5_north_avg) else f"{q5_north_avg:,.1f}"
+q5_month_lines = ["| Month | County-jail average | North Lake average | County-jail entries | Observed later North Lake arrivals |", "| --- | ---: | ---: | ---: | ---: |"]
+for row in q5_monthly_summary.itertuples():
+    q5_month_lines.append(f"| {row.month} | {row.county_jail_average_recorded_population:,.1f} | {row.north_lake_average_recorded_population:,.1f} | {int(row.county_jail_entries):,} | {int(row.observed_north_lake_arrivals):,} |")
+q5_month_table = "\n".join(q5_month_lines)
+
+print(f"Question 5 report entry recorded: {q5_total_entries:,} county-jail entries and {q5_total_arrivals:,} later North Lake arrivals.")
+
+
+# %%
+pax_q5_summary = render_markdown_template('pax-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q5_summary))
+
+# %%
 # Keep the visual focused on the question: how the selected county-jail
 # occupancy compares with North Lake over the common complete-month window.
 _q5_plot = _q5_daily_wide.melt(
@@ -1617,26 +1871,22 @@ ax.set_xlabel("Date")
 ax.set_ylabel("People recorded in daily population measure")
 ax.legend(title="Facility group", loc="upper left")
 plt.tight_layout()
-q5_population_figure_path = PAX_ANALYSIS_DIR / "county_jail_population_comparison.png"
-fig.savefig(q5_population_figure_path, dpi=160, bbox_inches="tight")
-plt.show()
+figman.render(fig, 'county_jail_population_comparison')
 
-q5_window = f"{q5_monthly_summary['month'].min()} through {q5_monthly_summary['month'].max()}" if not q5_monthly_summary.empty else "the common complete-month window"
-q5_county_peak = int(q5_monthly_summary["county_jail_peak_recorded_population"].max()) if not q5_monthly_summary.empty else 0
-q5_north_peak = int(q5_monthly_summary["north_lake_peak_recorded_population"].max()) if not q5_monthly_summary.empty else 0
-q5_county_avg = q5_monthly_summary["county_jail_average_recorded_population"].mean() if not q5_monthly_summary.empty else pd.NA
-q5_north_avg = q5_monthly_summary["north_lake_average_recorded_population"].mean() if not q5_monthly_summary.empty else pd.NA
-q5_total_entries = int(q5_monthly_summary["county_jail_entries"].sum()) if not q5_monthly_summary.empty else 0
-q5_total_arrivals = int(q5_monthly_summary["observed_north_lake_arrivals"].sum()) if not q5_monthly_summary.empty else 0
-q5_avg_text = "not available" if pd.isna(q5_county_avg) else f"{q5_county_avg:,.1f}"
-q5_north_avg_text = "not available" if pd.isna(q5_north_avg) else f"{q5_north_avg:,.1f}"
-q5_month_lines = ["| Month | County-jail average | North Lake average | County-jail entries | Observed later North Lake arrivals |", "| --- | ---: | ---: | ---: | ---: |"]
-for row in q5_monthly_summary.itertuples():
-    q5_month_lines.append(f"| {row.month} | {row.county_jail_average_recorded_population:,.1f} | {row.north_lake_average_recorded_population:,.1f} | {int(row.county_jail_entries):,} | {int(row.observed_north_lake_arrivals):,} |")
-q5_month_table = "\n".join(q5_month_lines)
-pax_report_sections['question_5'] = render_markdown_template('pax-question-5', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-print(f"Question 5 report entry recorded: {q5_total_entries:,} county-jail entries and {q5_total_arrivals:,} later North Lake arrivals.")
 
+# %% [markdown] tags=["markdown-template:pax-question-5-data-sheet-note"]
+# **The 1,800 question.** The reported North Lake figure of 1,800 remains an open question because no source, date, or definition has been established for it. This analysis does not use 1,800 as a capacity limit or claim that the observed population peak is capacity.
+#
+# **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
+#
+# **Limitations.** The local utilization file does not define `daily_pop` or `midnight_pop` beyond the field names, so the reported measures should be treated as recorded source measures. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
+
+# %%
+pax_q5_data_sheet_note = render_markdown_template('pax-question-5-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_q5_data_sheet_note))
+
+# %%
+pax_report_sections['question_5'] = '\n\n'.join(["## 5. How do county jails contribute to the detention network's capacity?", pax_q5_summary, '![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)', pax_q5_data_sheet_note])
 
 # %% [markdown] tags=["report_internal"]
 # #### Generate Pax handoff artifacts
@@ -1731,21 +1981,16 @@ for _name, _frame in pax_table_frames.items():
         print(f'Wrote {_docx}')
 
 
-# %% [markdown] tags=["markdown-template:pax-intro", "report_internal"]
-# # Oakland County and the detention network analysis
-#
-# This report covers Questions 1 through 5 for the current validation pass. The event analyses use a common window from January 2025 through the latest common usable month. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
-#
-# Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
-#
+# %% [markdown]
+# ## Caveats and limitations
 
-# %% [markdown] tags=["markdown-template:pax-caveats", "report_internal"]
-#
-# ## Shared caveats
-#
+# %% [markdown] tags=["markdown-template:pax-caveats"]
 # These results describe recorded source events and should not be interpreted as residence, detention-stint, deportation, authorization, or causal measures unless the relevant source and definition are stated.
 # Arrest and journey cohorts use normalized apprehension-city matches. A city matching multiple counties is included in each matching county cohort, so county totals may overlap and should not be summed as unique arrests.
-#
+
+# %%
+pax_report_caveats = render_markdown_template('pax-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_report_caveats))
 
 # %%
 # Assemble the current report from the ordered narrative map.
@@ -1756,8 +2001,6 @@ missing_pax_report_keys = [
 if missing_pax_report_keys:
     raise RuntimeError(f'Missing Pax report sections: {missing_pax_report_keys}')
 
-pax_report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-pax_report_caveats = render_markdown_template('pax-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 pax_report_data_table_lines = [
     '## Data Tables', '',
     'The analysis is accompanied by five data sheets. Each has the row grain described below. Paired definitions and derivations documents explain the fields and how they were produced. Names are shown without file extensions so they can be used as spreadsheet or document names.', '',
@@ -1774,7 +2017,7 @@ pax_report_data_tables = '\n'.join(pax_report_data_table_lines).rstrip()
 pax_report_text = (
     pax_report_intro.rstrip() + '\n\n'
     + '\n\n'.join(pax_report_sections[key].strip() for key in expected_pax_report_keys)
-    + '\n\n' + pax_report_caveats.strip()
+    + '\n\n## Caveats and limitations\n\n' + pax_report_caveats.strip()
     + '\n\n' + pax_report_data_tables + '\n'
 )
 PAX_REPORT_PATH.write_text(pax_report_text, encoding='utf-8')
@@ -2048,8 +2291,6 @@ print("Preview: daily population")
 display(facility_daily_population_export.head(5))
 print("Preview: Oakland detainers")
 display(oakland_detainers_export.head(5))
-
-
 
 # %%
 from pathlib import Path
