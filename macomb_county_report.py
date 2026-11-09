@@ -681,10 +681,10 @@ display(Markdown(q2_data_sheet_note))
 
 
 # %% [markdown]
-# ## 3. What criminality classifications are recorded for honored detainers?
+# ## 3. What criminality classifications were recorded for requests that resulted in ICE custody?
 
 # %% [markdown] tags=["markdown-template:macomb-question-3-summary"]
-# Among the **{q3_booked_requests:,} retained requests** that ICE recorded as `Booked into Detention`, the source records the criminality classifications shown below.
+# Among the **{q3_booked_requests:,} requests** ICE recorded as `Booked into Detention`, {q3_convicted_requests:,} were classified as “Convicted Criminal,” {q3_pending_requests:,} as “Pending Criminal Charges,” and {q3_other_requests:,} as “Other Immigration Violator.”
 #
 # {q3_table_markdown}
 #
@@ -799,6 +799,9 @@ display(q3_monthly.head(12))
 # %%
 # Add the completed Question 3 narrative to the ordered report map.
 q3_booked_requests = q3_booked_request_total
+q3_convicted_requests = int(q3_period.loc[q3_period['criminality'].eq('1 Convicted Criminal'), 'request_count'].sum())
+q3_pending_requests = int(q3_period.loc[q3_period['criminality'].eq('2 Pending Criminal Charges'), 'request_count'].sum())
+q3_other_requests = int(q3_period.loc[q3_period['criminality'].eq('3 Other Immigration Violator'), 'request_count'].sum())
 q3_unknown_requests = int(q3_period.loc[q3_period['criminality'].eq('Missing / Unknown'), 'request_count'].sum())
 q3_table = q3_period.rename(columns={
     'criminality': 'Criminality classification',

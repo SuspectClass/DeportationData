@@ -17,7 +17,7 @@ from .report_export import write_report
 REPORT_FIGURE_ALT = {
     "macomb_detainer_requests_by_month.png": "Monthly Macomb County Jail detainer requests",
     "macomb_detainer_disposition_groups.png": "Macomb County Jail detainer disposition groups",
-    "macomb_honored_detainers_criminality_by_month.png": "Monthly criminality classifications among honored detainers",
+    "macomb_honored_detainers_criminality_by_month.png": "Monthly criminality classifications for requests that resulted in ICE custody",
     "macomb_county_arrests_by_month.png": "Macomb County ICE arrest records by month",
     "macomb_arrests_by_location.png": "ICE arrest records by recorded location in Macomb County",
     "macomb_arrest_detention_journeys_sankey.png": "Macomb County arrest-to-ICE-detention journeys",
