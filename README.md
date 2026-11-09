@@ -521,6 +521,15 @@ poetry run poe baseline-compare -- .notebook-baselines/run-1 .notebook-baselines
 poetry run poe baseline-html -- .notebook-baselines/run-1 .notebook-baselines/run-2
 ```
 
+Clean up old snapshots with `poetry run poe baseline-cleanup`, or preview with
+`poetry run poe baseline-cleanup --dry-run`. The equivalent Poetry command is
+`poetry run deportation-notebook-baseline cleanup`. Cleanup keeps the five newest
+captures by manifest capture time, plus any captures targeted by `.current`,
+`.latest`, or the legacy `current` symlink. It removes entire older capture
+directories, including their notebooks and exports. Loose files, symlinks, and
+directories without a `manifest.json` are left alone. Invalid capture manifests
+abort cleanup before deletion.
+
 Captures are immutable and stored under the ignored `.notebook-baselines/`
 directory. Each candidate capture runs both standalone notebooks in sequence
 in a clean temporary project mirror. The runner links
