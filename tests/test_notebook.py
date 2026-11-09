@@ -8,6 +8,7 @@ fails if any cell raises an exception.
 from pathlib import Path
 
 import nbformat
+import pandas as pd
 import pytest
 import jupytext
 
@@ -98,3 +99,15 @@ def test_standalone_report_notebooks_execute_without_errors(tmp_path: Path) -> N
         assert (output_root / "analysis-1" / name).exists(), f"Missing Pax output: {name}"
     for name in CAFE_OUTPUT_NAMES:
         assert (output_root / "analysis-cafe" / name).exists(), f"Missing CAFE output: {name}"
+
+    # A detainer match is not evidence that the arrest occurred at the jail.
+    cafe_arrests = pd.read_csv(output_root / "analysis-cafe" / "oakland_arrests.tsv", sep="\t")
+    included = cafe_arrests.loc[cafe_arrests["journey_status"].eq("Included")]
+    named_jail = included["event_landmark"].fillna("").str.upper().str.contains("OAKLAND COUNTY JAIL")
+    pd.testing.assert_series_equal(
+        included["start_location"].eq("Oakland County Jail"), named_jail, check_names=False,
+    )
+    assert not included["entry_location"].str.contains("Non-Jail|Detainer", regex=True).any()
+    assert included["journey_outcome"].notna().all()
+    report = (output_root / "analysis-cafe" / "ANALYSIS-CAFE.md").read_text()
+    assert f'| **Total** | **{len(included):,}** |' in report

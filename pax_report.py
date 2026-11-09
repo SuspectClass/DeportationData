@@ -730,7 +730,7 @@ pax_four_jail_admissions = (
 # %% [markdown] tags=["markdown-template:pax-intro"]
 # # Oakland County and the detention network analysis
 #
-# This report covers Questions 1 through 5 for the current validation pass. The event analyses use a common window from January 2025 through the latest common usable month. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
+# This report examines Oakland County Jail arrests and selected facilities in Michigan’s detention network. The main arrest and admission window is **{pax_window_label}**. The Willow Run source assessment and population comparison state their own usable date ranges; linked detention paths can extend beyond the admission cutoff. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
 #
 # Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
 #
@@ -784,7 +784,7 @@ print(
 # The following cell writes the monthly companion data sheet and records the plain-language answer in the ordered report map. The measure is explicitly arrest-based: the current detention-stints source does not support a comparable Oakland County Jail stint-start measure.
 
 # %% [markdown] tags=["markdown-template:pax-question-1-summary"]
-# **Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, involving **{pax_q1_people:,} identified people**. The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
+# **Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, identifying **{pax_q1_people:,} distinct people**; {pax_q1_missing_person_ids:,} records lack a person identifier. The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
 #
 # **Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
 #
@@ -803,6 +803,7 @@ pax_q1_data_path = PAX_ANALYSIS_DIR / 'oakland_jail_starts.tsv'
 pax_q1_data.to_csv(pax_q1_data_path, sep='\t', index=False)
 pax_q1_records = len(pax_oakland_jail_arrests)
 pax_q1_people = pax_oakland_jail_arrests['unique_identifier'].nunique()
+pax_q1_missing_person_ids = int(pax_oakland_jail_arrests['unique_identifier'].isna().sum())
 
 display(pax_q1_data)
 print(f'Wrote {pax_q1_data_path}')
@@ -1527,13 +1528,13 @@ display(pax_county_north_lake_lag.head(10))
 # %% [markdown] tags=["markdown-template:pax-question-4-summary"]
 # **Finding.** The analysis follows **{q4_admissions:,} first qualifying county-jail visits** involving **{q4_people:,} identified people** in the {q4_window} entry cohort. A later North Lake stint appears in the same stay for **{q4_arrivals:,} observations**. Of those records, **{q4_direct:,}** have North Lake as the next recorded stint and **{q4_indirect:,}** have one or more recorded facilities in between. Among valid observed arrivals, the median elapsed time from county-jail entry to North Lake entry is **{q4_report_entry_median}**.
 #
-# **Follow-up and denominator.** **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
+# **Follow-up and denominator.** The latest event observed in the selected detention paths is **{q4_followup_end_text}**. Follow-up varies by admission date, and this date does not establish complete follow-up for every person. **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
 #
 # **Definitions.** “Entry-to-North Lake” is the elapsed time between the selected county-jail admission and the first subsequent North Lake admission within the same stay. Direct and indirect describe the recorded stint sequence; neither measure is driving time. A North Lake visit before the selected county-jail visit is retained as a prior visit and is not counted as the later transition.
 #
 # **How to read the chart.** The boxplot shows the distribution of entry-to-entry lags for each county jail. The line is the median, the box covers the middle half of observed lags, whiskers show the usual range under the standard boxplot rule, and circles mark unusually long observations. The monthly line counts observed later North Lake arrivals by the month of county-jail entry.
 #
-# **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. To verify the displayed admission total, count rows whose `in_main_period` value is true. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
+# **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. First filter `in_main_period` to true for every cohort check. Count the remaining rows to verify admissions. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
 
 # %%
 # Write Question 4's derived data sheet and narrative report entry.
@@ -1564,6 +1565,9 @@ q4_data_path = PAX_ANALYSIS_DIR / "county_jail_north_lake_lags.tsv"
 q4_export.to_csv(q4_data_path, sep="\t", index=False)
 
 q4_main = pax_lag_analysis if not pax_county_north_lake_lag.empty else pd.DataFrame()
+q4_followup_end_text = (
+    f'{pax_observation_end:%B %-d, %Y}' if pd.notna(pax_observation_end) else 'unavailable'
+)
 q4_admissions = len(q4_main)
 q4_arrivals = int(q4_main["north_lake_stint_observed"].sum()) if not q4_main.empty else 0
 q4_people = q4_main["person_id"].nunique() if not q4_main.empty else 0
@@ -1986,7 +1990,7 @@ for _name, _frame in pax_table_frames.items():
 
 # %% [markdown] tags=["markdown-template:pax-caveats"]
 # These results describe recorded source events and should not be interpreted as residence, detention-stint, deportation, authorization, or causal measures unless the relevant source and definition are stated.
-# Arrest and journey cohorts use normalized apprehension-city matches. A city matching multiple counties is included in each matching county cohort, so county totals may overlap and should not be summed as unique arrests.
+# The shared Oakland arrest and journey cohorts use normalized apprehension-city matches; Question 1 instead uses the exact Oakland County Jail arrest landmark. The network questions select facility admissions independently of the Oakland cohort. A matched detainer is not evidence of an arrest at a jail. A city-only arrest label does not identify a specific facility. A city matching multiple counties is included in each matching county cohort, so county totals may overlap and should not be summed as unique arrests.
 
 # %%
 pax_report_caveats = render_markdown_template('pax-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
