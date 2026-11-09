@@ -1986,15 +1986,36 @@ for _name, _frame in pax_table_frames.items():
 
 
 # %% [markdown]
-# ## Caveats and limitations
+# ## Frequently asked questions
 
-# %% [markdown] tags=["markdown-template:pax-caveats"]
-# These results describe recorded source events and should not be interpreted as residence, detention-stint, deportation, authorization, or causal measures unless the relevant source and definition are stated.
-# The shared Oakland arrest and journey cohorts use normalized apprehension-city matches; Question 1 instead uses the exact Oakland County Jail arrest landmark. The network questions select facility admissions independently of the Oakland cohort. A matched detainer is not evidence of an arrest at a jail. A city-only arrest label does not identify a specific facility. A city matching multiple counties is included in each matching county cohort, so county totals may overlap and should not be summed as unique arrests.
+# %% [markdown] tags=["markdown-template:pax-faq"]
+# **What period and geography does the report cover?** The main arrest and admission window is {pax_window_label}. Question 1 concerns arrests recorded at Oakland County Jail. Questions 2 and 4 concern admissions to four selected Michigan county-jail groups and their linked detention paths; origins may be outside Michigan. Question 3 states its departure-date window, and Question 5 states the usable population window in its answer. This is a selected-facility network analysis, not a comprehensive statewide arrest report. Linked detention paths may extend beyond the admission cutoff; the latest event observed in the lag analysis is {q4_followup_end_text}, which does not establish complete follow-up for every person.
+#
+# **Why are Oakland County arrests and Oakland County Jail starts different measures?** The shared Oakland arrest cohort uses recorded apprehension cities matched to Oakland County. Question 1 instead selects the exact arrest landmark `OAKLAND COUNTY JAIL, PONTIAC, MI`, regardless of a missing or conflicting city. It contains {pax_q1_records:,} retained arrest records identifying {pax_q1_people:,} distinct people; {pax_q1_missing_person_ids:,} records lack a person identifier. The detention-stints source has no Oakland County Jail facility rows, so it does not support a comparable count of detention stays or stints beginning there. A matched detainer is not evidence of an arrest at a jail, and a city-only arrest label does not identify a facility.
+#
+# **How were arrest origins assigned to counties?** Question 2 uses the linked arrest city and state, the Missouri Census Data Center's 2020 place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. Multiple linked arrests, missing geography, unmatched cities, and multi-county city matches remain explicit statuses; no county is chosen arbitrarily. A known non-Michigan state can establish an out-of-state origin even if the county remains unresolved. This is a name-based arrest-location classification, not residence or exact address geocoding. Review `geography_status`, `link_status`, `origin_county`, and `origin_category` in `four_jail_arrest_origins`.
+#
+# The supplemental Oakland city-based cohort uses a different inclusion rule: an ambiguous city is included in every matching county cohort. Those county totals may overlap and should not be summed as unique arrests. That rule does not replace Question 2's unresolved origin statuses or restrict the network analyses to Oakland County.
+#
+# **How do arrest origin and previous detention facility differ?** Arrest origin is the recorded city and state of the linked ICE arrest. The previous facility is the immediately preceding recorded detention stint before an admission to a selected jail. These describe different events. No earlier recorded stint means the source path contains no earlier facility; it does not prove that no earlier detention occurred. Reviewed landmark conflicts are audit flags and do not override the city-based origin classification.
+#
+# **How are events, people, and duplicates counted?** Arrest totals count retained arrest records, while person totals count distinct nonblank identifiers. One person can appear in multiple events, months, jail groups, or stays. Question 2 has one row per person/stay/destination-jail admission; a stay visiting two selected jails can contribute to both destinations. Jail columns therefore cannot be added as a unique-person or network total. The source's `duplicate_drop_row` flag is excluded when selecting core arrest and stint records; repeated retained events and facility visits remain separate. Population measurements in Question 5 use a separate source and are not arrest or unique-person counts. Check each data sheet's stated row grain before summing it.
+#
+# **What are detention stays, stints, and linked paths?** A stay is a continuous detention episode that can contain multiple facility stints. The [DDP codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays) describes the arrest-to-stay linkage. The facility-path analyses retain the selected stay's recorded stints, including earlier or later context outside the admission window. Source linkage can be absent or ambiguous, booking can precede arrest, and event order or duration can be uncertain. These are recorded administrative sequences, not complete transport logs or proof that a detainer or local agency caused detention, transfer, release, or departure. The supplemental Oakland Sankey displays at most three detention stints by default; that display limit does not remove later stints from the full path tables.
+#
+# **What do direct and indirect North Lake transitions mean?** Direct means North Lake is the next recorded stint after the selected county-jail visit. Indirect means one or more recorded facilities intervene within the same stay. Entry-to-entry lag is elapsed time from county-jail admission to the first subsequent North Lake admission; it is not driving time. A North Lake visit preceding the selected jail visit is not counted as a later transition. Question 4 selects the first qualifying visit among the selected county jails within each person/stay path, rather than counting every jail admission or return visit. Check `county_jail_north_lake_lags`, including the dates, route type, `prior_north_lake_visit`, and sequence-quality fields.
+#
+# **Does no observed North Lake arrival mean a person never went there?** No. Follow-up varies by admission date. Open or right-censored records, incomplete follow-up, and closed records without a later recorded North Lake stint are reported separately. The 30-day calculation uses entries eligible for at least 30 days of observable follow-up and preserves duration-quality exclusions. First filter `in_main_period` to true when reproducing the entry-cohort results, then apply the relevant follow-up and validity flags. The latest observed event date does not establish that every apparently open stay has ended or that later events could not occur.
+#
+# **Why can't the available sources establish a Willow Run deportation count?** The source assessment found no suitable removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. Detroit departure labels are not specific enough to identify Willow Run, and Oakland County International Airport is PTK, a different airport. Detainer records are requests and recorded dispositions, not a removal-event census. The result is a documented source gap, not a measured zero. Review `willow_run_source_assessment` and `WILLOW_RUN_INVESTIGATION.md`.
+#
+# **Why are population, population-days, people, and capacity different?** Question 5 compares recorded daily population measures for selected county-jail facilities and North Lake. Monthly averages and peaks summarize those daily measurements; population-days sum repeated daily measurements. Neither is a count of distinct people or a verified contractual capacity. The local utilization source does not define `daily_pop` and `midnight_pop` beyond their field names. Missing facility-days remain missing in the source-based tables and are not evidence of zero population. The reported North Lake figure of 1,800 has no established source, date, or definition here, so it is not used as a capacity limit. These co-occurring population measures do not establish a counterfactual North Lake population without county jails.
+#
+# **How can I check the source records and calculations?** Use `oakland_jail_starts` for Question 1, `four_jail_arrest_origins` for Question 2, `willow_run_source_assessment` for Question 3, `county_jail_north_lake_lags` for Question 4, and `county_jail_capacity_population` for Question 5. Paired definitions and derivations documents state the row grain and field meanings. The first sheet contains monthly rows and an `ALL MONTHS` total; the population sheet combines daily and monthly rows distinguished by `row_grain`, so those rows must not be summed together. Source identifiers and provenance fields, where provided, support tracing derived records back to the input data. Recorded events do not establish residence, authorization, legal validity, intent, or causation.
 
 # %%
-pax_report_caveats = render_markdown_template('pax-caveats', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(pax_report_caveats))
+pax_report_faq = render_markdown_template('pax-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_report_faq))
 
 # %%
 # Assemble the current report from the ordered narrative map.
@@ -2021,7 +2042,7 @@ pax_report_data_tables = '\n'.join(pax_report_data_table_lines).rstrip()
 pax_report_text = (
     pax_report_intro.rstrip() + '\n\n'
     + '\n\n'.join(pax_report_sections[key].strip() for key in expected_pax_report_keys)
-    + '\n\n## Caveats and limitations\n\n' + pax_report_caveats.strip()
+    + '\n\n## Frequently asked questions\n\n' + pax_report_faq.strip()
     + '\n\n' + pax_report_data_tables + '\n'
 )
 PAX_REPORT_PATH.write_text(pax_report_text, encoding='utf-8')
