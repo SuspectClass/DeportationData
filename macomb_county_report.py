@@ -1210,10 +1210,17 @@ display(q5_landmark_review)
 # ## 6. What happens to people detained by ICE in Macomb County?
 
 # %% [markdown] tags=["markdown-template:macomb-question-6-summary"]
-# ICE data contains **{q6_journey_records:,} Macomb County arrest journeys involving {q6_people:,} individuals**. Of these, {q6_jail_starts:,} have an arrest location recorded as Macomb County Jail.
+# For most people in this group, the detention journey ended in removal: **ICE recorded removals in {q6_removed:,} of the {q6_journey_records:,} journeys ({q6_removed_pct:.1f}%)**. Another {q6_bonded:,} ended with release on bond. Other endings included voluntary departure, court orders, and transfers to another agency. For {q6_exit_unknown:,} journeys, the available records do not show how detention ended.
 #
-# The diagram follows up to three later linked ICE detention stints and then a final recorded dispositionm, shown as an exit if and where their journey ends.  **{q6_stay1:,} journeys** have at least one qualifying ICE stay after the arrest.
-
+# These journeys involve **{q6_people:,} individuals**. Of the {q6_journey_records:,} journeys, {q6_jail_starts:,} have an arrest location recorded as Macomb County Jail, and {q6_stay1:,} have a linked detention stay.
+#
+# {q6_outcome_table_markdown}
+#
+# The arrest period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records. Follow-up varies; people arrested near the cutoff have less time for an outcome to appear. The latest event date does not establish complete follow-up for every person.
+#
+# The diagram shows the facilities people passed through. **{q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** It displays up to three detention stints; {q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their paths are truncated in the diagram, but their final recorded outcomes are included in the totals above.
+#
+#
 
 # %%
 # Question 6: build one journey per accepted Macomb County arrest.
@@ -1334,6 +1341,32 @@ q6_stay1 = q6_chart_journeys.loc[
 ].nunique()
 q6_jail_starts = q6_journeys["start_location"].eq("Macomb County Jail").sum()
 q6_journey_records = len(q6_journeys)
+# Summarize complete journeys, including outcomes beyond the displayed stints.
+q6_outcome_counts = q6_stage_labels['journey_outcome'].value_counts()
+if int(q6_outcome_counts.sum()) != q6_journey_records:
+    raise RuntimeError('Journey outcomes do not reconcile to the journey cohort.')
+q6_removed = int(q6_outcome_counts.get('Recorded exit: Removed', 0))
+q6_removed_pct = 100 * q6_removed / q6_journey_records
+q6_bonded = int(q6_outcome_counts.get('Recorded exit: Bonded Out - IJ', 0))
+q6_exit_unknown = int(q6_outcome_counts.get('End of available records (exit unknown)', 0))
+q6_outcome_table_lines = ['| Recorded outcome | Journeys |', '| --- | ---: |']
+for outcome, count in q6_outcome_counts.items():
+    outcome_label = str(outcome).removeprefix('Recorded exit: ')
+    q6_outcome_table_lines.append(f'| {outcome_label} | {count:,} |')
+q6_outcome_table_lines.append(f'| **Total** | **{q6_journey_records:,}** |')
+q6_outcome_table_markdown = '\n'.join(q6_outcome_table_lines)
+q6_truncated_paths = int(q6_stage_labels['remaining_location'].eq('Later stints (not shown)').sum())
+q6_north_lake_first = q6_canonical_journeys.loc[
+    q6_canonical_journeys['event_type'].eq('detention')
+    & q6_canonical_journeys['stop_order'].eq(1)
+    & q6_canonical_journeys['location'].eq('NORTH LAKE CORRECTIONAL FACILITY'),
+    'journey_id',
+].nunique()
+q6_event_dates = pd.concat([
+    pd.to_datetime(q6_canonical_journeys.loc[q6_canonical_journeys['event_type'].eq('detention'), column], utc=True)
+    for column in ['entered_at', 'left_at', 'stay_book_out_date_time']
+])
+q6_latest_detention_event = q6_event_dates.max().tz_convert('America/Detroit')
 # %%
 q6_summary = render_markdown_template('macomb-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections["question_6"] = q6_summary
