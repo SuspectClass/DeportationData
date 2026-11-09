@@ -684,7 +684,7 @@ display(Markdown(q2_data_sheet_note))
 # ## 3. What criminality classifications were recorded for requests that resulted in ICE custody?
 
 # %% [markdown] tags=["markdown-template:macomb-question-3-summary"]
-# Among the **{q3_booked_requests:,} requests** ICE recorded as `Booked into Detention`, {q3_convicted_requests:,} were classified as “Convicted Criminal,” {q3_pending_requests:,} as “Pending Criminal Charges,” and {q3_other_requests:,} as “Other Immigration Violator.”
+# **{q3_no_conviction_requests:,} of the {q3_booked_requests:,} requests that resulted in ICE custody ({q3_no_conviction_pct:.1f}%) concerned people ICE classified as having no criminal conviction when the detainer was prepared.** Of those requests, {q3_pending_requests:,} involved pending criminal charges and {q3_other_requests:,} involved neither criminal charges nor convictions. Another {q3_convicted_requests:,} requests ({q3_convicted_pct:.1f}%) involved people classified as having a criminal conviction. These percentages count requests, not distinct people.
 #
 # {q3_table_markdown}
 #
@@ -802,6 +802,9 @@ q3_booked_requests = q3_booked_request_total
 q3_convicted_requests = int(q3_period.loc[q3_period['criminality'].eq('1 Convicted Criminal'), 'request_count'].sum())
 q3_pending_requests = int(q3_period.loc[q3_period['criminality'].eq('2 Pending Criminal Charges'), 'request_count'].sum())
 q3_other_requests = int(q3_period.loc[q3_period['criminality'].eq('3 Other Immigration Violator'), 'request_count'].sum())
+q3_no_conviction_requests = q3_pending_requests + q3_other_requests
+q3_no_conviction_pct = 100 * q3_no_conviction_requests / q3_booked_requests
+q3_convicted_pct = 100 * q3_convicted_requests / q3_booked_requests
 q3_unknown_requests = int(q3_period.loc[q3_period['criminality'].eq('Missing / Unknown'), 'request_count'].sum())
 q3_table = q3_period.rename(columns={
     'criminality': 'Criminality classification',
