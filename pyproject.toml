@@ -74,6 +74,10 @@ help = "Repeat the reports and compare against the current notebook baseline."
 cmd = "deportation-notebook-baseline capture"
 help = "Capture a new immutable notebook baseline."
 
+[tool.poe.tasks.baseline-cleanup]
+cmd = "deportation-notebook-baseline cleanup"
+help = "Keep the newest five snapshots and alias targets; preview with --dry-run."
+
 [tool.poe.tasks.baseline-compare]
 cmd = "deportation-notebook-baseline compare"
 help = "Compare two existing notebook baseline captures."
