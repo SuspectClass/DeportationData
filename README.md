@@ -556,3 +556,57 @@ Phase 0 capture at `.notebook-baselines/pre-refactor-1` as its starting point.
 - **ICE Criminal Offense Levels crosswalk**: [`../data/ice_criminal_offense_levels_business_rules.tsv`](../data/ice_criminal_offense_levels_business_rules.tsv)
 - **Methodology Preprint**: [Graeme Blair, David Hausman, Phil Neff](https://deportationdata.org/docs/ice/ice-data-preprint.pdf)
 - **Deportation Data Project**: [https://deportationdata.org](https://deportationdata.org)
+
+## Publication manifest and exporter dry run
+
+The local-only publication CLI inventories originals with streaming SHA-256 and
+records the full Git commit hash. It rejects staged, unstaged, and untracked files
+in the source repository by default (Git-ignored files do not count). Use
+`--allow-dirty` to proceed with an explicitly recorded dirty-source warning.
+These drafts are not yet completed or reproducible publications.
+
+```bash
+poetry run poe publish ../exports/analysis-macomb \
+  --dry-run --convert --input-folder-id INPUT_FOLDER_ID \
+  --output-folder-id OUTPUT_FOLDER_ID
+```
+
+Add `--inputs /path/to/dataset` to inventory inputs, `--repo /path/to/checkout`
+to select another source checkout, or `--previous-manifest /path/to/publication.json`
+to estimate changed outputs for the same destination. Without a previous manifest,
+all originals are proposed uploads. A prior manifest is not proof of current Drive
+contents; the plan explicitly reports that remote state remains unchecked.
+Remote-only files are preserved. DOCX-to-Docs and CSV/TSV-to-Sheets conversions
+are proposed when requested, but no uploads or conversions occur.
+
+The optional `--output-dir` selects the proposed directory for `publication.json`.
+The dry run accepts an existing non-empty directory and leaves its contents
+unchanged. It checks that the destination is outside the inventoried input/output
+sources, but creates no directories or files.
+Publishing without `--dry-run` is not implemented and fails explicitly.
+
+Commands emit JSON to stdout, errors to stderr, and exit 2 on failure.
+`--manifest-only` limits stdout to the manifest. No network calls or uploads occur.
+Use `poetry run poe publish-validate /path/to/publication.json` to validate an
+existing manifest.
+
+Validation accepts either a standalone manifest or the full dry-run plan. Use
+`-` to read from stdin; no special output flag is needed:
+
+```bash
+poetry run poe publish .notebook-baselines/.current/analysis/exports/analysis-macomb \
+  --dry-run --allow-dirty | poetry run poe publish-validate -
+```
+
+This validates manifest structure, not file contents or remote state.
+
+The v1 draft contract requires `schema_version: 1`, `state: "draft"`, a `source`
+object (`repository`, `git_commit`, `dirty`, `status`), `inputs` and `outputs`
+objects (`folder_id`, `files`), and boolean `conversion_requested`. Each file
+has `path`, `size_bytes`, `sha256`, and optionally a remote `file_id`.
+Folder IDs and repository URL may be null in drafts. Missing reproduction
+information is reported in plan blockers. Validation rejects unknown fields,
+duplicate JSON keys/paths, malformed hashes and types, and unsafe relative paths.
+Inventories reject symlinks and detect files changing during hashing. Drafts do
+not yet contain environment/execution provenance or resolved remote identities;
+the later Drive publisher will finalize those through a versioned contract.
