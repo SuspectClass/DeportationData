@@ -1210,7 +1210,7 @@ display(q5_landmark_review)
 # ## 6. What happens to people detained by ICE in Macomb County?
 
 # %% [markdown] tags=["markdown-template:macomb-question-6-summary"]
-# ICE data contains **{q6_journey_records:,} Macomb County arrest journeys involving {q6_people:,} individuals**. {q6_jail_detainer:,} journeys begin in the Macomb County Jail.
+# ICE data contains **{q6_journey_records:,} Macomb County arrest journeys involving {q6_people:,} individuals**. Of these, {q6_jail_starts:,} have an arrest location recorded as Macomb County Jail.
 #
 # The diagram follows up to three later linked ICE detention stints and then a final recorded dispositionm, shown as an exit if and where their journey ends.  **{q6_stay1:,} journeys** have at least one qualifying ICE stay after the arrest.
 
@@ -1235,15 +1235,14 @@ if q6_arrests.empty:
     raise RuntimeError("No Macomb County Question 6 arrests matched the established Macomb journey IDs.")
 _landmark = q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
 _city = q6_arrests["arrest_city"].fillna("").astype(str).str.strip()
-_detainer = pd.to_numeric(q6_arrests["detainer_candidate_count"], errors="coerce").fillna(0).gt(0)
 q6_arrests["start_location"] = np.select(
-    [_detainer, _landmark.str.contains("MACOMB COUNTY JAIL", na=False), _city.ne("")],
-    ["Macomb County Jail — Detainer", "Macomb County Jail — No Detainer", _city],
+    [_landmark.str.contains("MACOMB COUNTY JAIL", na=False), _city.ne("")],
+    ["Macomb County Jail", _city],
     default="Unknown",
 )
 # Keep the raw mutually exclusive location in the data sheet, but group the
 # long tail of city labels in the figure so the entry column remains readable.
-_special_start_locations = {"Macomb County Jail — Detainer", "Macomb County Jail — No Detainer", "Unknown"}
+_special_start_locations = {"Macomb County Jail", "Unknown"}
 _city_start_counts = q6_arrests.loc[
     ~q6_arrests["start_location"].isin(_special_start_locations), "start_location"
 ].value_counts()
@@ -1253,9 +1252,6 @@ q6_arrests["start_location_display"] = q6_arrests["start_location"].where(
     | q6_arrests["start_location"].isin(_macomb_q6_top_start_cities),
     "Other",
 )
-# Mt. Clemens is the city associated with Macomb County Jail; label city-only
-# entries explicitly so they are not mistaken for records at the jail itself.
-q6_arrests.loc[q6_arrests["start_location_display"].isin(["Mt Clemens", "Mt. Clemens", "Mount Clemens"]), "start_location_display"] += " (Non-Jail)"
 
 # The canonical linked-stint table is the only journey source for both the
 # data sheets and the figure. Preserve ungrouped facility identities here.
@@ -1279,20 +1275,19 @@ if q6_chart_journeys.empty:
     raise RuntimeError("No established Macomb journeys matched the Macomb County Question 6 arrest cohort.")
 
 # Replace the apprehension labels and explicitly group the long tail before
-# summarizing. This keeps both Macomb County Jail categories visible even when
-# one falls below the ordinary top-five cutoff.
+# summarizing. Keep Macomb County Jail visible independently of the city cutoff.
 _q6_start_by_journey = q6_arrests.set_index("journey_id")["start_location_display"].to_dict()
 _q6_apprehensions = q6_chart_journeys["event_type"].eq("apprehension")
 q6_chart_journeys.loc[_q6_apprehensions, "location"] = q6_chart_journeys.loc[_q6_apprehensions, "journey_id"].map(_q6_start_by_journey)
 q6_chart_journeys.loc[_q6_apprehensions, "facility_code"] = None
 
-_q6_special_entries = {"Macomb County Jail — Detainer", "Macomb County Jail — No Detainer", "Unknown"}
+_q6_special_entries = {"Macomb County Jail", "Unknown"}
 _q6_top_cities = set(q6_arrests.loc[~q6_arrests["start_location"].isin(_q6_special_entries), "start_location"].value_counts().head(8).index)
 for idx in q6_chart_journeys.index[_q6_apprehensions]:
     value = q6_chart_journeys.at[idx, "location"]
     if value in _q6_special_entries:
         label = value if value == "Unknown" else f"{value} (MI)"
-    elif value.removesuffix(" (Non-Jail)") in _q6_top_cities:
+    elif value in _q6_top_cities:
         label = f"{value} (MI)"
     else:
         label = "Other (MI)"
@@ -1337,7 +1332,7 @@ q6_people = q6_journeys["unique_identifier"].dropna().nunique()
 q6_stay1 = q6_chart_journeys.loc[
     q6_chart_journeys["event_type"].eq("detention") & q6_chart_journeys["stop_order"].eq(1), "journey_id"
 ].nunique()
-q6_jail_detainer = q6_journeys["start_location"].eq("Macomb County Jail — Detainer").sum()
+q6_jail_starts = q6_journeys["start_location"].eq("Macomb County Jail").sum()
 q6_journey_records = len(q6_journeys)
 # %%
 q6_summary = render_markdown_template('macomb-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
@@ -1349,7 +1344,7 @@ total = q6_chart_journeys.loc[q6_chart_journeys.stop_order.eq(0), "journey_id"].
 q6_fig = create_journey_sankey(
     q6_flows, total,
     title="Macomb County arrest-to-ICE-detention journeys",
-    footnote="Width = arrest journeys. Macomb County Jail entry categories take priority; less-common locations are grouped as Other. Gray nodes are recorded outcomes.",
+    footnote="Width = arrest journeys. Starts use the recorded arrest landmark or city; less-common cities are grouped as Other. Gray nodes are recorded outcomes.",
     first_stage_label="Entry location",
 )
 if q6_fig is None:
@@ -1497,7 +1492,7 @@ print(_example_tsv.splitlines()[0])
 #
 # **How were facility locations identified in the arrest-location chart?** The analysis labels a record Macomb County Jail when `event_landmark` contains `MACOMB COUNTY JAIL`, and Macomb Correctional Facility when it contains `MACOMB CORRECTIONAL FACILITY`. Records naming neither are grouped as `Neither named facility`; they can still belong to the city-based Macomb County arrest cohort. Macomb Correctional Facility is a state prison, not a jail. Review `event_landmark` and `arrest_setting` in `macomb_arrests`.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction; a journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain, and those sequences are excluded from the chart; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `macomb_arrests` and `macomb_detention_stints`, including source coordinates, facility codes, and timestamps.
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Macomb County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction; a journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain, and those sequences are excluded from the chart; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `macomb_arrests` and `macomb_detention_stints`, including source coordinates, facility codes, and timestamps.
 #
 # **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `macomb_detainer_requests` for facility selection and dispositions, `macomb_arrests` for county and jail classification, and `macomb_arrest_detainer_matches` for candidate arrest-detainer comparisons. The notebook records the facility and geographic references used for these choices.
 
