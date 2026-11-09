@@ -1071,9 +1071,9 @@ display(Markdown(q4_data_sheet_note))
 # ## 5. Where in Macomb County is ICE arresting people?
 
 # %% [markdown] tags=["markdown-template:macomb-question-5-summary"]
-# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE reported **{q5_records:,} arrest records identifying {q5_people:,} distinct people**; {q5_missing_person_ids:,} record lacks a person identifier. **{q5_jail_records:,} records ({q5_jail_share:.1f}%) involving {q5_jail_people:,} identified people name Macomb County Jail** in the recorded arrest landmark.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE reported **{q5_records:,} arrest records identifying {q5_people:,} distinct people**; {q5_missing_person_ids:,} record lacks a person identifier. **{q5_jail_records:,} records ({q5_jail_share:.1f}%) involving {q5_jail_people:,} identified people name Macomb County Jail** as the location of arrest.
 #
-# The chart shows the recorded apprehension city and lists Macomb County Jail separately. One record names [Macomb Correctional Facility](https://www.michigan.gov/corrections/prisons/macomb-correctional-facility), a state prison in New Haven.  The “Missing/Unspecified/Other” category contains records with a blank city label or a landmark mentioning Detroit, despite their city-based assignment to the Macomb County cohort. Less-common Macomb County cities remain separate in this chart.
+# The chart shows the recorded apprehension city, listing Macomb County Jail separately. One record names [Macomb Correctional Facility](https://www.michigan.gov/corrections/prisons/macomb-correctional-facility), a state prison in New Haven.
 
 
 # %%
@@ -1221,15 +1221,13 @@ display(q5_landmark_review)
 # ## 6. What happens to people detained by ICE in Macomb County?
 
 # %% [markdown] tags=["markdown-template:macomb-question-6-summary"]
+# **{q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_jail_starts:,} of their journeys beginning in Macomb County Jail, and {q6_stay1:,} resulting in ICE detention.
+#
 # For most people in this group, the detention journey ended in removal: **ICE recorded removals in {q6_removed:,} of the {q6_journey_records:,} journeys ({q6_removed_pct:.1f}%)**. Another {q6_bonded:,} ended with release on bond. Other endings included voluntary departure, court orders, and transfers to another agency. For {q6_exit_unknown:,} journeys, the available records do not show how detention ended.
-#
-# These journeys involve **{q6_people:,} individuals**. Of the {q6_journey_records:,} journeys, {q6_jail_starts:,} have an arrest location recorded as Macomb County Jail, and {q6_stay1:,} have a linked detention stay.
-#
-# Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included in journey construction because the person identifier was missing.
 #
 # {q6_outcome_table_markdown}
 #
-# The arrest period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records. Follow-up varies; people arrested near the cutoff have less time for an outcome to appear. The latest event date does not establish complete follow-up for every person.
+# The analysis period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records.
 #
 # The diagram shows the facilities people passed through. **{q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** It displays up to three detention stints; {q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their paths are truncated in the diagram, but their final recorded outcomes are included in the totals above.
 #
@@ -1545,9 +1543,11 @@ print(_example_tsv.splitlines()[0])
 #
 # These are ICE-recorded classifications at detainer preparation, not independent findings by this report. Counts describe recorded classifications among requests with a recorded `Booked into Detention` outcome; they do not establish why ICE took custody or whether a charge led to detention. Review `detainer_prepared_criminality` and `criminality_group` in `macomb_detainer_requests`.
 #
-# **How were facility locations identified in the arrest-location chart?** The analysis labels a record Macomb County Jail when `event_landmark` contains `MACOMB COUNTY JAIL`, and Macomb Correctional Facility when it contains `MACOMB CORRECTIONAL FACILITY`. In the data sheet, records naming neither facility have the `arrest_setting` classification `Neither named facility`. The chart distributes those records among their recorded cities and the “Missing/Unspecified/Other” category described in Section 5. Macomb Correctional Facility is a state prison, not a jail. Review `event_landmark` and `arrest_setting` in `macomb_arrests`.
+# **What does “Missing/Unspecified/Other” mean in the arrest-location chart?** It includes records with a blank city label or an arrest landmark mentioning Detroit, even though the recorded apprehension city placed them in the Macomb County cohort. Less-common county cities are shown separately rather than grouped into this category.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Macomb County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction; a journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain, and those sequences are excluded from the chart; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `macomb_arrests` and `macomb_detention_stints`, including source coordinates, facility codes, and timestamps.
+# **How were facility locations identified in the arrest-location chart?** The analysis labels a record Macomb County Jail when `event_landmark` contains `MACOMB COUNTY JAIL`, and Macomb Correctional Facility when it contains `MACOMB CORRECTIONAL FACILITY`. In the data sheet, records naming neither facility have the `arrest_setting` classification `Neither named facility`. The chart distributes those records among their recorded cities and the “Missing/Unspecified/Other” category described above. Macomb Correctional Facility is a state prison, not a jail. Review `event_landmark` and `arrest_setting` in `macomb_arrests`.
+#
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Macomb County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included because the person identifier was missing; this record remains included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain, and those sequences are excluded from the chart; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `macomb_arrests` and `macomb_detention_stints`, including source coordinates, facility codes, and timestamps.
 #
 # **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `macomb_detainer_requests` for facility selection and dispositions, `macomb_arrests` for county and jail classification, and `macomb_arrest_detainer_matches` for candidate arrest-detainer comparisons. The notebook records the facility and geographic references used for these choices.
 
@@ -1658,3 +1658,5 @@ REPORT_PATH, REPORT_DOCX_PATH = write_macomb_report(
 )
 print(f'Wrote {REPORT_PATH}')
 print(f'Wrote {REPORT_DOCX_PATH}')
+
+# %%
