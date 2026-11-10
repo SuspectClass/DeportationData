@@ -24,9 +24,33 @@ REPORT_FIGURE_ALT = {
 }
 
 
-def _set_docx_figure_descriptions(docx_path: Path) -> None:
-    """Add accessible figure descriptions without creating visible captions."""
+def write_macomb_data_guide(markdown: str, output_dir: str | Path) -> tuple[Path, Path]:
+    """Write the companion methods and schema documentation beside the report."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem = "Macomb_County_Data_and_Methods_Guide"
+    markdown_path = output_dir / f"{stem}.md"
+    docx_path = output_dir / f"{stem}.docx"
+    pandoc = shutil.which("pandoc")
+    if pandoc is None:
+        raise RuntimeError("Pandoc is required to create the Macomb data and methods guide.")
+    markdown_path.write_text(markdown.rstrip() + "\n", encoding="utf-8")
+    # Use Word's Title style while retaining a conventional Markdown heading.
+    docx_markdown = markdown.removeprefix("# Macomb County Data and Methods Guide\n")
+    subprocess.run(
+        [pandoc, "--from=markdown", "--to=docx",
+         "--metadata=title:Macomb County Data and Methods Guide",
+         "--output", str(docx_path)],
+        input=docx_markdown, text=True, check=True,
+    )
+    _finish_macomb_docx(docx_path)
+    return markdown_path, docx_path
+
+
+def _finish_macomb_docx(docx_path: Path) -> None:
+    """Add figure descriptions and keep individual table rows on one page."""
     ns = {
+        "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
         "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
         "pic": "http://schemas.openxmlformats.org/drawingml/2006/picture",
     }
@@ -42,6 +66,13 @@ def _set_docx_figure_descriptions(docx_path: Path) -> None:
                 data = source.read(item.filename)
                 if item.filename == "word/document.xml":
                     root = ET.fromstring(data)
+                    for row in root.findall(".//w:tr", ns):
+                        properties = row.find("w:trPr", ns)
+                        if properties is None:
+                            properties = ET.Element(f"{{{ns['w']}}}trPr")
+                            row.insert(0, properties)
+                        if properties.find("w:cantSplit", ns) is None:
+                            ET.SubElement(properties, f"{{{ns['w']}}}cantSplit")
                     for drawing in root.findall(".//wp:inline", ns):
                         picture = drawing.find(".//pic:cNvPr", ns)
                         description = drawing.find("wp:docPr", ns)
@@ -121,6 +152,6 @@ def write_macomb_report(notebook_path: str | Path, output_dir: str | Path) -> tu
             capture_output=True,
             text=True,
         )
-        _set_docx_figure_descriptions(docx_path)
+        _finish_macomb_docx(docx_path)
 
     return markdown_path, docx_path
