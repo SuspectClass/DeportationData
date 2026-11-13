@@ -560,3 +560,18 @@ Phase 0 capture at `.notebook-baselines/pre-refactor-1` as its starting point.
 - **ICE Criminal Offense Levels crosswalk**: [`../data/ice_criminal_offense_levels_business_rules.tsv`](../data/ice_criminal_offense_levels_business_rules.tsv)
 - **Methodology Preprint**: [Graeme Blair, David Hausman, Phil Neff](https://deportationdata.org/docs/ice/ice-data-preprint.pdf)
 - **Deportation Data Project**: [https://deportationdata.org](https://deportationdata.org)
+
+The Pax and CAFE notebook runs also generate companion Data and Methods Guides
+in Markdown and Word beside their main reports:
+`analysis-1/Pax_Data_and_Methods_Guide` and
+`analysis-cafe/Oakland_County_Data_and_Methods_Guide`.
+The guides collect supporting data references, reproduction instructions, detailed
+methods, field definitions, and derivations from separate tagged notebook cells.
+Pax's guide covers its five numbered questions; supplemental exports are outside
+that guide. The main reports retain findings and reader FAQs, and per-table
+definitions and derivations documents remain available.
+
+Question headings in Pax and CAFE are defined once in the numbered notebook
+heading cells tagged `markdown-template:<report>-question-<number>-heading`.
+The main report and companion guide both render those same cells; guide cells
+use resolved heading placeholders instead of repeating the question text.

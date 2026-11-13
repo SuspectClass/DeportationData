@@ -9,7 +9,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
 #   kernelspec:
-#     display_name: .venv (3.14.7)
+#     display_name: .venv
 #     language: python
 #     name: python3
 #   language_info:
@@ -316,6 +316,8 @@ display(journeys.loc[journeys.journey_id.isin(preview_ids), [
 
 # %%
 from collections import OrderedDict
+
+COUNTY_NAME = "Macomb County"
 
 # The reporting window starts on this fixed date and ends at the last complete
 # month supported by the latest detainer preparation date for this facility.
@@ -1705,7 +1707,7 @@ for _table_name, _table_spec in handoff_table_specs.items():
         print(f"Wrote {_table_docx_path}")
 
 # %%
-from deportation.macomb_report_export import write_macomb_data_guide
+from deportation.data_methods_export import write_data_and_methods_guide
 from deportation.report_templates import render_tagged_markdown_cells
 
 report_guide = '\n\n'.join(render_tagged_markdown_cells(
@@ -1713,7 +1715,11 @@ report_guide = '\n\n'.join(render_tagged_markdown_cells(
     globals(),
     notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
 ))
-GUIDE_PATH, GUIDE_DOCX_PATH = write_macomb_data_guide(report_guide, ANALYSIS_DIR)
+GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
+    report_guide, ANALYSIS_DIR,
+    title='Macomb County Data and Methods Guide',
+    stem='Macomb_County_Data_and_Methods_Guide',
+)
 print(f'Wrote {GUIDE_PATH}')
 print(f'Wrote {GUIDE_DOCX_PATH}')
 

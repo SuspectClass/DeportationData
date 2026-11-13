@@ -6,6 +6,7 @@ fails if any cell raises an exception.
 """
 
 from pathlib import Path
+import re
 
 import nbformat
 import pandas as pd
@@ -33,6 +34,8 @@ PAX_OUTPUT_NAMES = (
     "county_jail_north_lake_lags.tsv",
     "county_jail_capacity_population.tsv",
     "ANALYSIS-1.md",
+    "Pax_Data_and_Methods_Guide.md",
+    "Pax_Data_and_Methods_Guide.docx",
 )
 CAFE_OUTPUT_NAMES = (
     "oakland_detainer_requests.tsv",
@@ -40,6 +43,8 @@ CAFE_OUTPUT_NAMES = (
     "oakland_detention_stints.tsv",
     "oakland_arrest_detainer_matches.tsv",
     "ANALYSIS-CAFE.md",
+    "Oakland_County_Data_and_Methods_Guide.md",
+    "Oakland_County_Data_and_Methods_Guide.docx",
 )
 
 
@@ -99,6 +104,27 @@ def test_standalone_report_notebooks_execute_without_errors(tmp_path: Path) -> N
         assert (output_root / "analysis-1" / name).exists(), f"Missing Pax output: {name}"
     for name in CAFE_OUTPUT_NAMES:
         assert (output_root / "analysis-cafe" / name).exists(), f"Missing CAFE output: {name}"
+
+    # Both documents reuse the notebook's question headings. Technical rules
+    # belong to the guide, while findings and interpretation remain in the report.
+    for folder, report_name, guide_name, question_count in (
+        ("analysis-1", "ANALYSIS-1", "Pax_Data_and_Methods_Guide", 5),
+        ("analysis-cafe", "ANALYSIS-CAFE", "Oakland_County_Data_and_Methods_Guide", 6),
+    ):
+        report = (output_root / folder / f"{report_name}.md").read_text()
+        guide = (output_root / folder / f"{guide_name}.md").read_text()
+        headings = re.findall(r"^## [1-6]\. .+$", report, flags=re.MULTILINE)
+        assert len(headings) == question_count
+        for heading in headings:
+            assert guide.count(heading + "\n") == 1
+        assert "**Spreadsheet check.**" not in report
+        assert "#### Column derivations" in guide
+    cafe_report = (output_root / "analysis-cafe" / "ANALYSIS-CAFE.md").read_text()
+    cafe_guide = (output_root / "analysis-cafe" / "Oakland_County_Data_and_Methods_Guide.md").read_text()
+    assert "operational measure" not in cafe_report
+    assert "operational measure" in cafe_guide
+    assert "The report's `Other` group combines" not in cafe_report
+    assert "The report's `Other` group combines" in cafe_guide
 
     # A detainer match is not evidence that the arrest occurred at the jail.
     cafe_arrests = pd.read_csv(output_root / "analysis-cafe" / "oakland_arrests.tsv", sep="\t")

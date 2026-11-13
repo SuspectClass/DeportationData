@@ -730,18 +730,20 @@ pax_four_jail_admissions = (
 # %% [markdown] tags=["markdown-template:pax-intro"]
 # # Oakland County and the detention network analysis
 #
-# This report examines Oakland County Jail arrests and selected facilities in Michigan’s detention network. The main arrest and admission window is **{pax_window_label}**. The Willow Run source assessment and population comparison state their own usable date ranges; linked detention paths can extend beyond the admission cutoff. The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
+# This report examines Oakland County Jail arrests and selected facilities in Michigan’s detention network. The main arrest and admission window is **{pax_window_label}**. The Willow Run source assessment and population comparison state their own usable date ranges; linked detention paths can extend beyond the admission cutoff.
 #
 # Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
 #
 #
 # Question 1 concerns Oakland County Jail. Questions 2, 4, and 5 cover selected facilities in Michigan’s detention network, with arrest origins potentially outside Michigan. These are facility-based analyses, not a comprehensive statewide arrest report; they do not inherit the shared Oakland city filter.
 
+# Supporting data references, detailed methods, field definitions, and derivations are in the companion **Pax Data and Methods Guide**.
+
 # %%
 pax_report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(Markdown(pax_report_intro))
 
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:pax-question-1-heading"]
 # ## 1. How many interactions begin at Oakland County Jail?
 
 # %% [markdown] tags=["report_internal"]
@@ -784,11 +786,21 @@ print(
 # The following cell writes the monthly companion data sheet and records the plain-language answer in the ordered report map. The measure is explicitly arrest-based: the current detention-stints source does not support a comparable Oakland County Jail stint-start measure.
 
 # %% [markdown] tags=["markdown-template:pax-question-1-summary"]
-# **Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, identifying **{pax_q1_people:,} distinct people**; {pax_q1_missing_person_ids:,} records lack a person identifier. The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
+# **Finding.** The current extract contains **{pax_q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, identifying **{pax_q1_people:,} distinct people**; {pax_q1_missing_person_ids:,} records lack a person identifier.
+#
+
+#
+# **Definition and limitation.**  The detention-stints source represents ICE detention facilities and does not provide a supported Oakland County Jail stint-start measure. Therefore these counts answer how many ICE arrest records begin at the jail; they should not be interpreted as a count of detention stays or stints beginning there, or as evidence that no such interactions occurred.
+
+# %% [markdown] tags=["pax-data-guide:03-question-1", "report_internal"]
+# {pax_question_1_heading}
 #
 # **Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
+
 #
-# **Definition and limitation.** This is an arrest-based measure: it counts records whose `event_landmark` is `OAKLAND COUNTY JAIL, PONTIAC, MI`, after excluding source-marked duplicates. The detention-stints source represents ICE detention facilities and does not provide a supported Oakland County Jail stint-start measure. Therefore these counts answer how many ICE arrest records begin at the jail; they should not be interpreted as a count of detention stays or stints beginning there, or as evidence that no such interactions occurred.
+# #### Selection and interpretation rules
+#
+# This is an arrest-based measure: it counts records whose `event_landmark` is `OAKLAND COUNTY JAIL, PONTIAC, MI`, after excluding source-marked duplicates.
 
 # %%
 # Write Question 1's companion data sheet and narrative report entry.
@@ -814,9 +826,9 @@ pax_q1_summary = render_markdown_template('pax-question-1-summary', globals(), n
 display(Markdown(pax_q1_summary))
 
 # %%
-pax_report_sections['question_1'] = '\n\n'.join(['## 1. How many interactions begin at Oakland County Jail?', pax_q1_summary])
+pax_report_sections['question_1'] = '\n\n'.join([render_markdown_template('pax-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), pax_q1_summary])
 
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:pax-question-2-heading"]
 # ## 2. Where were people arrested before entering the four county ICE jails?
 
 # %% [markdown] tags=["report_internal"]
@@ -1033,9 +1045,9 @@ display(pax_q2_previous_facilities.head(30))
 # The derived data sheet records the person/stay/destination-jail rows used for the classifications and previous-facility table. It is included because the crosswalk, alias, linkage, and sequence transformations should not be reconstructed manually from the four primary data sheets.
 
 # %% [markdown] tags=["markdown-template:pax-question-2-summary"]
-# **Finding.** In the **{pax_window_label}** event window, the analysis identifies **{n:,} person/stay/destination-jail admissions** involving **{people:,} identified people**. A county was assigned to **{matched:,} admissions** through a state-and-place match. **{unresolved:,} admissions** remain unresolved because the arrest was not linked, geography was missing, the city was not in the crosswalk, or the city matched multiple counties. The data sheet `four_jail_arrest_origins` contains every row and status.
+# **Finding.** In the **{pax_window_label}** event window, the analysis identifies **{n:,} person/stay/destination-jail admissions** involving **{people:,} identified people**. A county was assigned to **{matched:,} admissions** through a state-and-place match. **{unresolved:,} admissions** remain unresolved because the arrest was not linked, geography was missing, the city was not in the crosswalk, or the city matched multiple counties.
 #
-# **What the origins mean.** The origin is the recorded ICE arrest city and state, not residence or an address-level measure. A known non-Michigan state is classified as `out_of_state` even when the county lookup fails; `origin_county` remains unresolved in those rows. The compact chart keeps all admissions in the denominator and makes unresolved geography visible. A stay entering two selected jails appears once for each destination jail, so jail columns cannot be added for a network total.
+# **What the origins mean.** The origin is the recorded ICE arrest city and state, not residence or an address-level measure.   A stay entering two selected jails appears once for each destination jail, so jail columns cannot be added for a network total.
 
 # %%
 q2cols = [
@@ -1185,26 +1197,43 @@ plt.tight_layout()
 figman.render(fig, "origin_categories_by_jail")
 
 # %% [markdown] tags=["markdown-template:pax-question-2-data-sheet-note"]
-# **City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The data sheet flags **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks. These flags identify disagreement between source fields; they do not change the city-based classification. Landmarks outside the reviewed list have not been assessed.
+# **City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The source records show **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks.
 #
 # **Leading assigned origin counties.** These are the three most frequent successfully assigned counties for each destination jail; they exclude rows without an assigned county, but can include assigned counties outside Michigan.
 #
 # {q2_top_table}
 #
-# **Previous facility.** The data sheet records the immediately preceding facility in the complete source path. “No earlier recorded stint” means no earlier facility was present in the source path; it does not prove that no earlier detention occurred.
+# **Previous facility.** Previous facility means the immediately preceding recorded detention facility. “No earlier recorded stint” means no earlier facility was present in the source path; it does not prove that no earlier detention occurred.
+#
+#
+# **Limitations.** The four-jail mapping is provisional.  These classifications describe recorded events and do not establish residence, county authorization, or causation.
+# %% [markdown] tags=["pax-data-guide:04-question-2", "report_internal"]
+# {pax_question_2_heading}
 #
 # **Spreadsheet check.** To verify admission totals, sum the `admissions` rows in the displayed summaries, excluding any total row if one is added. The `people` columns are distinct-person counts and should be checked separately rather than added across jails.
+
 #
-# **Limitations.** The four-jail mapping is provisional. Multiple linked arrests are retained as `ambiguous_linkage`; unmatched and multi-county places are not assigned arbitrarily. These classifications describe recorded events and do not establish residence, county authorization, or causation.
+# #### Selection and interpretation rules
+#
+# A known non-Michigan state is classified as `out_of_state` even when the county lookup fails; `origin_county` remains unresolved in those rows.
+#
+# The compact chart keeps all admissions in the denominator and makes unresolved geography visible.
+
+#
+# #### Selection and interpretation rules
+#
+# These flags identify disagreement between source fields; they do not change the city-based classification. Landmarks outside the reviewed list have not been assessed.
+#
+# Multiple linked arrests are retained as `ambiguous_linkage`; unmatched and multi-county places are not assigned arbitrarily.
 
 # %%
 pax_q2_data_sheet_note = render_markdown_template('pax-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(Markdown(pax_q2_data_sheet_note))
 
 # %%
-pax_report_sections['question_2'] = '\n\n'.join(['## 2. Where were people arrested before entering the four county ICE jails?', pax_q2_summary, '![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)', pax_q2_data_sheet_note])
+pax_report_sections['question_2'] = '\n\n'.join([render_markdown_template('pax-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), pax_q2_summary, '![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)', pax_q2_data_sheet_note])
 
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:pax-question-3-heading"]
 # ## 3. How many people are deported through Willow Run Airport?
 
 # %% [markdown] tags=["report_internal"]
@@ -1215,7 +1244,6 @@ pax_report_sections['question_2'] = '\n\n'.join(['## 2. Where were people arrest
 # ##### Source assessment and airport-label check
 
 # %%
-# Question 3: assess whether the available sources can identify Willow Run deportations.
 q3_source_specs = [
     ('arrests', 'ICE arrest records', 'arrest events'),
     ('detainers', 'ICE detainer records', 'detainer requests and outcomes'),
@@ -1284,13 +1312,23 @@ print('Willow Run value matches in local sources:', int(pax_q3_source_assessment
 # The source assessment data sheet records which local event files contain port or airport fields and whether a Willow Run value was found. It preserves the source gap instead of creating an unsupported zero-valued deportation count.
 
 # %% [markdown] tags=["markdown-template:pax-question-3-summary"]
-# **Finding.** The available sources cannot produce a defensible count of people deported through Willow Run Airport. The source assessment found no removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. The data sheet `willow_run_source_assessment` records this field and source check. Detailed source-search notes are in `WILLOW_RUN_INVESTIGATION.md`.
+# **Finding.** The available sources cannot produce a defensible count of people deported through Willow Run Airport. The source assessment found no removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`.
 #
 # **What was found.** The detainer data is the only local source with `port_of_departure`. In the complete departure-date window from {q3_detainer_start:%B %Y} through {q3_detainer_latest_complete_month:%B %Y}, it contains {q3_detroit_records:,} Detroit-labeled records involving {q3_detroit_people:,} identified people after combining the Detroit labels, and {q3_oakland_records:,} records involving {q3_oakland_people:,} identified people labeled `OAKLAND COUNTY INTERNATIONAL AIRPORT - USER FEE`. The latter is Oakland County International Airport (PTK), not Willow Run (YIP/KYIP). The Detroit labels are not specific enough to recode as Willow Run.
 #
-# **Interpretation and limitation.** A detainer is a request to hold a person and may record a subsequent outcome; it is not a removal event. The Detroit and Oakland County airport values therefore must not be presented as deportation counts. The available data support a documented source gap, not a measured zero. A future removals or flight source would need a verified departure-airport field or code, a departure date, a person identifier or passenger count, and duplicate and missing-identifier rules.
+# **Interpretation and limitation.** A detainer is a request to hold a person and may record a subsequent outcome; it is not a removal event. The Detroit and Oakland County airport values therefore must not be presented as deportation counts. The available data support a documented source gap, not a measured zero.
+#
+# %% [markdown] tags=["pax-data-guide:05-question-3", "report_internal"]
+# {pax_question_3_heading}
 #
 # **Spreadsheet check.** There is no deportation total to verify from the current sources. To inspect the source assessment, filter `willow_run_value_matches` and confirm that every value is zero; the Detroit and Oakland airport rows are contextual detainer labels and should not be summed as deportations.
+
+#
+# #### Selection and interpretation rules
+#
+# Detailed source-search notes are in `WILLOW_RUN_INVESTIGATION.md`.
+#
+# A future removals or flight source would need a verified departure-airport field or code, a departure date, a person identifier or passenger count, and duplicate and missing-identifier rules.
 
 # %%
 q3_data_path = PAX_ANALYSIS_DIR / 'willow_run_source_assessment.tsv'
@@ -1314,9 +1352,9 @@ pax_q3_summary = render_markdown_template('pax-question-3-summary', globals(), n
 display(Markdown(pax_q3_summary))
 
 # %%
-pax_report_sections['question_3'] = '\n\n'.join(['## 3. How many people are deported through Willow Run Airport?', pax_q3_summary])
+pax_report_sections['question_3'] = '\n\n'.join([render_markdown_template('pax-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), pax_q3_summary])
 
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:pax-question-4-heading"]
 # ## 4. What is the lag from county jail to North Lake?
 
 # %% [markdown] tags=["report_internal"]
@@ -1530,11 +1568,23 @@ display(pax_county_north_lake_lag.head(10))
 #
 # **Follow-up and denominator.** The latest event observed in the selected detention paths is **{q4_followup_end_text}**. Follow-up varies by admission date, and this date does not establish complete follow-up for every person. **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
 #
+
+#
+
+#
+
+
+# %% [markdown] tags=["pax-data-guide:06-question-4", "report_internal"]
+# {pax_question_4_heading}
+#
+# **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. First filter `in_main_period` to true for every cohort check. Count the remaining rows to verify admissions. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
+
+#
+# #### Selection and interpretation rules
+#
 # **Definitions.** “Entry-to-North Lake” is the elapsed time between the selected county-jail admission and the first subsequent North Lake admission within the same stay. Direct and indirect describe the recorded stint sequence; neither measure is driving time. A North Lake visit before the selected county-jail visit is retained as a prior visit and is not counted as the later transition.
 #
 # **How to read the chart.** The boxplot shows the distribution of entry-to-entry lags for each county jail. The line is the median, the box covers the middle half of observed lags, whiskers show the usual range under the standard boxplot rule, and circles mark unusually long observations. The monthly line counts observed later North Lake arrivals by the month of county-jail entry.
-#
-# **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. First filter `in_main_period` to true for every cohort check. Count the remaining rows to verify admissions. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
 
 # %%
 # Write Question 4's derived data sheet and narrative report entry.
@@ -1624,9 +1674,9 @@ pax_q4_data_sheet_note = render_markdown_template('pax-question-4-data-sheet-not
 display(Markdown(pax_q4_data_sheet_note))
 
 # %%
-pax_report_sections['question_4'] = '\n\n'.join(['## 4. What is the lag from county jail to North Lake?', pax_q4_summary, '![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)', pax_q4_data_sheet_note])
+pax_report_sections['question_4'] = '\n\n'.join([render_markdown_template('pax-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), pax_q4_summary, '![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)', pax_q4_data_sheet_note])
 
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:pax-question-5-heading"]
 # ## 5. How do county jails contribute to the detention network's capacity?
 
 # %% [markdown] tags=["report_internal"]
@@ -1749,7 +1799,7 @@ assert capacity_duplicate_facility_days == 0
 # held without county-jail beds.
 
 # %% [markdown] tags=["markdown-template:pax-question-5-summary"]
-# **Finding.** In the common complete-month window **{q5_window}**, the five selected county-jail facility codes recorded an average combined daily population of **{q5_avg_text}** and a monthly peak of **{q5_county_peak:,}**. North Lake recorded an average daily population of **{q5_north_avg_text}** and a monthly peak of **{q5_north_peak:,}**. These are recorded population measures, not contractual capacity, verified simultaneous occupancy, or a count of unique people. The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
+# **Finding.** In the common complete-month window **{q5_window}**, the five selected county-jail facility codes recorded an average combined daily population of **{q5_avg_text}** and a monthly peak of **{q5_county_peak:,}**. North Lake recorded an average daily population of **{q5_north_avg_text}** and a monthly peak of **{q5_north_peak:,}**. These are recorded population measures, not contractual capacity, verified simultaneous occupancy, or a count of unique people.
 #
 # The same window contains **{q5_total_entries:,}** selected county-jail entries and **{q5_total_arrivals:,}** later North Lake arrivals in the separate same-stay lag analysis. Those event counts should not be added to population totals: people can appear in multiple events, and population-days are repeated daily measurements.
 #
@@ -1757,7 +1807,9 @@ assert capacity_duplicate_facility_days == 0
 #
 # {q5_month_table}
 #
-# **How to read the figure.** The blue line sums the recorded daily population measure across the five selected county-jail facility codes, including Monroe's main jail and dorm. The orange line shows North Lake's recorded daily population measure. Missing facility-days remain missing rather than being treated as zero. The figure shows co-occurring recorded occupancy; it does not show that county-jail beds caused North Lake occupancy or that removing them would produce a specific counterfactual population.
+
+
+# Missing facility-days are not evidence of zero population. The comparison does not establish that county-jail beds caused North Lake occupancy.
 
 # %%
 # Build Question 5's daily and monthly handoff tables.
@@ -1881,16 +1933,24 @@ figman.render(fig, 'county_jail_population_comparison')
 # %% [markdown] tags=["markdown-template:pax-question-5-data-sheet-note"]
 # **The 1,800 question.** The reported North Lake figure of 1,800 remains an open question because no source, date, or definition has been established for it. This analysis does not use 1,800 as a capacity limit or claim that the observed population peak is capacity.
 #
-# **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
 #
-# **Limitations.** The local utilization file does not define `daily_pop` or `midnight_pop` beyond the field names, so the reported measures should be treated as recorded source measures. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
+# **Limitations.** The population measures have limited source documentation. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
+# %% [markdown] tags=["pax-data-guide:07-question-5", "report_internal"]
+# {pax_question_5_heading}
+#
+# **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
+
+#
+# #### Selection and interpretation rules
+#
+# **How to read the figure.** The blue line sums the recorded daily population measure across the five selected county-jail facility codes, including Monroe's main jail and dorm. The orange line shows North Lake's recorded daily population measure. Missing facility-days remain missing rather than being treated as zero. The figure shows co-occurring recorded occupancy; it does not show that county-jail beds caused North Lake occupancy or that removing them would produce a specific counterfactual population.
 
 # %%
 pax_q5_data_sheet_note = render_markdown_template('pax-question-5-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 display(Markdown(pax_q5_data_sheet_note))
 
 # %%
-pax_report_sections['question_5'] = '\n\n'.join(["## 5. How do county jails contribute to the detention network's capacity?", pax_q5_summary, '![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)', pax_q5_data_sheet_note])
+pax_report_sections['question_5'] = '\n\n'.join([render_markdown_template('pax-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), pax_q5_summary, '![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)', pax_q5_data_sheet_note])
 
 # %% [markdown] tags=["report_internal"]
 # #### Generate Pax handoff artifacts
@@ -1989,6 +2049,65 @@ for _name, _frame in pax_table_frames.items():
 # ## Frequently asked questions
 
 # %% [markdown] tags=["markdown-template:pax-faq"]
+# **Is this a statewide report?** No. Question 1 concerns Oakland County Jail; the other questions assess selected facilities and available sources. Arrest origins may be outside Michigan. The main arrest and admission window is {pax_window_label}; source-specific windows are stated with the findings.
+#
+# **Does no recorded North Lake arrival mean a person never went there?** No. Follow-up varies, and missing or incomplete records limit what can be concluded. The latest observed event is {q4_followup_end_text}; it does not establish complete follow-up for everyone.
+#
+# **Are population measures counts of people or capacity?** No. Daily populations and repeated daily measurements differ from distinct people and verified capacity. Missing observations do not establish zero population. The comparison does not establish a causal effect on North Lake occupancy.
+#
+# **Where are the detailed definitions and calculation rules?** See the companion **Pax Data and Methods Guide**, organized under the same five numbered questions as this report.
+
+# %%
+pax_report_faq = render_markdown_template('pax-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(pax_report_faq))
+
+# %%
+# Assemble the current report from the ordered narrative map.
+expected_pax_report_keys = ['question_1', 'question_2', 'question_3', 'question_4', 'question_5']
+missing_pax_report_keys = [
+    key for key in expected_pax_report_keys if key not in pax_report_sections
+]
+if missing_pax_report_keys:
+    raise RuntimeError(f'Missing Pax report sections: {missing_pax_report_keys}')
+
+pax_report_data_table_lines = [
+    '## Data Tables', '',
+    'The analysis is accompanied by five data sheets. Each has the row grain described below. Paired definitions and derivations documents explain the fields and how they were produced. Names are shown without file extensions so they can be used as spreadsheet or document names.', '',
+]
+for _table_name, _table_spec in pax_table_specs.items():
+    pax_report_data_table_lines.extend([
+        f'### {_table_name}', '', _table_spec.description, '',
+        f'Data sheet: `{_table_name}`',
+        f'Column definitions: `{_table_name}_definitions`',
+        f'Column derivations: `{_table_name}_derivations`',
+        '', '#### Column definitions', '',
+        _table_spec.docs_to_output(template='* **{{column_name}}**: {{column_description}}'),
+        '', '#### Column derivations', '',
+        _table_spec.docs_to_output(template='* **{{column_name}}**: {{column_derivation}}'), '',
+    ])
+pax_report_data_tables = '\n'.join(pax_report_data_table_lines).rstrip()
+
+pax_report_text = (
+    pax_report_intro.rstrip() + '\n\n'
+    + '\n\n'.join(pax_report_sections[key].strip() for key in expected_pax_report_keys)
+    + '\n\n## Frequently asked questions\n\n' + pax_report_faq.strip()
+    + '\n'
+)
+PAX_REPORT_PATH.write_text(pax_report_text, encoding='utf-8')
+print(f'Wrote {PAX_REPORT_PATH}')
+
+# %% [markdown] tags=["pax-data-guide:01-introduction", "report_internal"]
+# # Pax Data and Methods Guide
+#
+# This guide accompanies the Pax selected-facility network report. It documents supporting data, selection rules, field definitions, and derivations for the five numbered questions only; supplemental Oakland exports are outside this guide. The main report presents findings and reader-facing limitations.
+
+# %% [markdown] tags=["pax-data-guide:02-supporting-data", "report_internal"]
+# ## Supporting data by report question
+#
+
+# %% [markdown] tags=["pax-data-guide:20-methods", "report_internal"]
+# ## Methods and source records
+#
 # **What period and geography does the report cover?** The main arrest and admission window is {pax_window_label}. Question 1 concerns arrests recorded at Oakland County Jail. Questions 2 and 4 concern admissions to four selected Michigan county-jail groups and their linked detention paths; origins may be outside Michigan. Question 3 states its departure-date window, and Question 5 states the usable population window in its answer. This is a selected-facility network analysis, not a comprehensive statewide arrest report. Linked detention paths may extend beyond the admission cutoff; the latest event observed in the lag analysis is {q4_followup_end_text}, which does not establish complete follow-up for every person.
 #
 # **Why are Oakland County arrests and Oakland County Jail starts different measures?** The shared Oakland arrest cohort uses recorded apprehension cities matched to Oakland County. Question 1 instead selects the exact arrest landmark `OAKLAND COUNTY JAIL, PONTIAC, MI`, regardless of a missing or conflicting city. It contains {pax_q1_records:,} retained arrest records identifying {pax_q1_people:,} distinct people; {pax_q1_missing_person_ids:,} records lack a person identifier. The detention-stints source has no Oakland County Jail facility rows, so it does not support a comparable count of detention stays or stints beginning there. A matched detainer is not evidence of an arrest at a jail, and a city-only arrest label does not identify a facility.
@@ -2013,40 +2132,45 @@ for _name, _frame in pax_table_frames.items():
 #
 # **How can I check the source records and calculations?** Use `oakland_jail_starts` for Question 1, `four_jail_arrest_origins` for Question 2, `willow_run_source_assessment` for Question 3, `county_jail_north_lake_lags` for Question 4, and `county_jail_capacity_population` for Question 5. Paired definitions and derivations documents state the row grain and field meanings. The first sheet contains monthly rows and an `ALL MONTHS` total; the population sheet combines daily and monthly rows distinguished by `row_grain`, so those rows must not be summed together. Source identifiers and provenance fields, where provided, support tracing derived records back to the input data. Recorded events do not establish residence, authorization, legal validity, intent, or causation.
 
-# %%
-pax_report_faq = render_markdown_template('pax-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(pax_report_faq))
+
+
+# %% [markdown] tags=["pax-data-guide:25-source-sheet-references", "report_internal"]
+# ## Additional source-sheet references
+#
+# The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
+#
+# The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
+#
+# The data sheet `four_jail_arrest_origins` contains every row and status.
+#
+# The data sheet `willow_run_source_assessment` records this field and source check.
+#
+# The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
+
+# %% [markdown] tags=["pax-data-guide:30-data-tables", "report_internal"]
+# {pax_report_data_tables}
 
 # %%
-# Assemble the current report from the ordered narrative map.
-expected_pax_report_keys = ['question_1', 'question_2', 'question_3', 'question_4', 'question_5']
-missing_pax_report_keys = [
-    key for key in expected_pax_report_keys if key not in pax_report_sections
-]
-if missing_pax_report_keys:
-    raise RuntimeError(f'Missing Pax report sections: {missing_pax_report_keys}')
+from deportation.data_methods_export import write_data_and_methods_guide
+from deportation.report_templates import render_tagged_markdown_cells
 
-pax_report_data_table_lines = [
-    '## Data Tables', '',
-    'The analysis is accompanied by five data sheets. Each has the row grain described below. Paired definitions and derivations documents explain the fields and how they were produced. Names are shown without file extensions so they can be used as spreadsheet or document names.', '',
-]
-for _table_name, _table_spec in pax_table_specs.items():
-    pax_report_data_table_lines.extend([
-        f'### {_table_name}', '', _table_spec.description, '',
-        f'Data sheet: `{_table_name}`',
-        f'Column definitions: `{_table_name}_definitions`',
-        f'Column derivations: `{_table_name}_derivations`', '',
-    ])
-pax_report_data_tables = '\n'.join(pax_report_data_table_lines).rstrip()
+pax_guide_values = dict(globals())
+for _question_number in range(1, 6):
+    pax_guide_values[f'pax_question_{_question_number}_heading'] = render_markdown_template(
+        f'pax-question-{_question_number}-heading', globals(),
+        notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+    )
 
-pax_report_text = (
-    pax_report_intro.rstrip() + '\n\n'
-    + '\n\n'.join(pax_report_sections[key].strip() for key in expected_pax_report_keys)
-    + '\n\n## Frequently asked questions\n\n' + pax_report_faq.strip()
-    + '\n\n' + pax_report_data_tables + '\n'
+pax_report_guide = '\n\n'.join(render_tagged_markdown_cells(
+    'pax-data-guide', pax_guide_values, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+))
+pax_guide_path, pax_guide_docx_path = write_data_and_methods_guide(
+    pax_report_guide, PAX_ANALYSIS_DIR,
+    title='Pax Data and Methods Guide', stem='Pax_Data_and_Methods_Guide',
 )
-PAX_REPORT_PATH.write_text(pax_report_text, encoding='utf-8')
-print(f'Wrote {PAX_REPORT_PATH}')
+print(f'Wrote {pax_guide_path}')
+print(f'Wrote {pax_guide_docx_path}')
+
 
 
 # %%
