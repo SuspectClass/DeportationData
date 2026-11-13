@@ -252,25 +252,25 @@ print(f'{len(offense_codebook):,} offense-code rows loaded from {offense_codeboo
 from deportation.locality_reports import Locality, get_locality_arrest_cohort
 
 # Shared arrest-date controls apply to the cohort, exclusions table, and journeys.
-locality = Locality(
+county_locality = Locality(
     county_fips="26099",
     state_abbreviation="MI",
     state_name="MICHIGAN",
     alias_view="mi_place_aliases",
 )
-cohort = get_locality_arrest_cohort(
-    locality,
+county_cohort = get_locality_arrest_cohort(
+    county_locality,
     start_date=start_date, end_date=end_date, con=con,
 )
-candidates = cohort.candidates
-arrests = cohort.accepted
-ambiguous_arrests = cohort.ambiguous
-duplicate_arrests = cohort.duplicates
+county_candidates = county_cohort.candidates
+county_arrests = county_cohort.accepted
+county_ambiguous_arrests = county_cohort.ambiguous
+county_duplicate_arrests = county_cohort.duplicates
 
-print(f"Candidate arrest records: {len(candidates):,}")
-print(f"Included with multiple candidate counties: {len(ambiguous_arrests):,}")
-print(f"Excluded source-flagged duplicate records: {len(duplicate_arrests):,}")
-print(f"Accepted Macomb arrest records (arrests): {len(arrests):,}")
+print(f"Candidate arrest records: {len(county_candidates):,}")
+print(f"Included with multiple candidate counties: {len(county_ambiguous_arrests):,}")
+print(f"Excluded source-flagged duplicate records: {len(county_duplicate_arrests):,}")
+print(f"Accepted Macomb arrest records (arrests): {len(county_arrests):,}")
 
 
 # %% [markdown] tags=["report_internal"]
@@ -284,16 +284,16 @@ from deportation import summarize_journey_flows
 from deportation.journeys import JourneyFacilityKey
 from deportation.locality_reports import get_locality_arrest_journeys
 
-journeys, invalid_source_rows = get_locality_arrest_journeys(
-    arrests, locality, con=con,
+county_journeys, invalid_source_rows = get_locality_arrest_journeys(
+    county_arrests, county_locality, con=con,
 )
 print(f"Accepted source arrests excluded from journeys for missing person/source identifiers: {invalid_source_rows:,}")
 
-arrest_stops = journeys.loc[journeys.stop_order.eq(0)]
+arrest_stops = county_journeys.loc[county_journeys.stop_order.eq(0)]
 journey_quality = pd.Series({
     "Arrest-linked journeys": len(arrest_stops),
     "Distinct people": arrest_stops.person_id.nunique(),
-    "Recorded detention stints": journeys.event_type.eq("detention").sum(),
+    "Recorded detention stints": county_journeys.event_type.eq("detention").sum(),
     "Arrests without a linked detention stay": arrest_stops.has_detention_stay.eq(False).sum(),
     "Linked stays without matched stints": (arrest_stops.has_detention_stay & arrest_stops.recorded_stints.eq(0)).sum(),
     "Journeys with missing/tied stint entry times": arrest_stops.order_uncertain.sum(),
@@ -302,7 +302,7 @@ journey_quality = pd.Series({
 }, name="Count")
 display(journey_quality.to_frame())
 preview_ids = arrest_stops.journey_id.head(3)
-display(journeys.loc[journeys.journey_id.isin(preview_ids), [
+display(county_journeys.loc[county_journeys.journey_id.isin(preview_ids), [
     "person_id", "journey_id", "stay_id", "stop_order", "event_type", "location",
     "facility_code", "entered_at", "left_at",
 ]])
@@ -438,7 +438,7 @@ fmt_table(q1_monthly.drop(columns='counting_grain'), title='Monthly Macomb Count
 
 # %%
 q1_requests = int(q1_period['request_count'])
-q1_missing_identifier_count = int(q1_period['requests_missing_person_id'])
+q1_requests_missing_person_id = int(q1_period['requests_missing_person_id'])
 q1_duplicates = int(q1_source_audit['duplicate_rows_excluded'])
 
 # %%
@@ -866,8 +866,8 @@ figman.render(fig, 'macomb_honored_detainers_criminality_by_month')
 # Question 4: build the Macomb County arrest cohort and explicit local-jail evidence fields.
 # The city-based cohort is the established Macomb methodology. Local-jail evidence
 # uses the separately recorded landmark and apprehension-method fields.
-q4_arrests = arrests.loc[
-    pd.to_datetime(arrests["apprehension_date"], errors="coerce").between(
+q4_arrests = county_arrests.loc[
+    pd.to_datetime(county_arrests["apprehension_date"], errors="coerce").between(
         START_DATE, END_DATE, inclusive="both"
     )
 ].copy()
@@ -1044,16 +1044,16 @@ display(Markdown(q4_summary))
 # %%
 # Question 4 visualization: monthly Macomb County arrest-record count.
 # The named-facility breakdown is summarized separately in Question 5.
-_macomb_q4_plot = q4_monthly.copy()
-_macomb_q4_plot["month"] = pd.to_datetime(_macomb_q4_plot["month"])
+_q4_plot = q4_monthly.copy()
+_q4_plot["month"] = pd.to_datetime(_q4_plot["month"])
 fig, ax = plt.subplots(figsize=(12, 5.5))
-x = np.arange(len(_macomb_q4_plot))
-ax.bar(x, _macomb_q4_plot["arrest_records"], color="#315A7D", width=0.72)
+x = np.arange(len(_q4_plot))
+ax.bar(x, _q4_plot["arrest_records"], color="#315A7D", width=0.72)
 ax.set_title("Macomb County ICE arrest records by month")
 ax.set_xlabel("Arrest month")
 ax.set_ylabel("Arrest records")
 ax.set_xticks(x)
-ax.set_xticklabels([month.strftime("%b\n%Y") for month in _macomb_q4_plot["month"]], rotation=0)
+ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]], rotation=0)
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
@@ -1226,7 +1226,7 @@ display(q5_landmark_review)
 # ## 6. What happens to people detained by ICE in Macomb County?
 
 # %% [markdown] tags=["markdown-template:macomb-question-6-summary"]
-# **{q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_jail_starts:,} of their journeys beginning in Macomb County Jail, and {q6_stay1:,} resulting in ICE detention.
+# **{q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_jail_starts:,} of their journeys beginning in Macomb County Jail, and {q6_journeys_with_first_detention_stint:,} resulting in ICE detention.
 #
 # For most people in this group, the detention journey ended in removal: **ICE recorded removals in {q6_removed:,} of the {q6_journey_records:,} journeys ({q6_removed_pct:.1f}%)**. Another {q6_bonded:,} ended with release on bond. Other endings included voluntary departure, court orders, and transfers to another agency. For {q6_exit_unknown:,} journeys, the available records do not show how detention ended.
 #
@@ -1244,7 +1244,7 @@ display(q5_landmark_review)
 q6_arrests = q4_arrests.copy().reset_index(drop=True)
 # Reuse the exact stable journey IDs created by get_arrest_journeys.
 _q6_journey_id_by_source = (
-    journeys[["journey_id", "person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"]]
+    county_journeys[["journey_id", "person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"]]
     .drop_duplicates()
     .set_index(["person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"])["journey_id"]
     .to_dict()
@@ -1270,18 +1270,18 @@ _special_start_locations = {"Macomb County Jail", "Unknown"}
 _city_start_counts = q6_arrests.loc[
     ~q6_arrests["start_location"].isin(_special_start_locations), "start_location"
 ].value_counts()
-_macomb_q6_top_start_cities = set(_city_start_counts.head(8).index)
+_q6_top_start_cities = set(_city_start_counts.head(8).index)
 q6_arrests["start_location_display"] = q6_arrests["start_location"].where(
     q6_arrests["start_location"].isin(_special_start_locations)
-    | q6_arrests["start_location"].isin(_macomb_q6_top_start_cities),
+    | q6_arrests["start_location"].isin(_q6_top_start_cities),
     "Other",
 )
 
 # The canonical linked-stint table is the only journey source for both the
 # data sheets and the figure. Preserve ungrouped facility identities here.
-_macomb_q6_ids = set(q6_arrests['journey_id'])
-q6_canonical_journeys = journeys.loc[
-    journeys['journey_id'].isin(_macomb_q6_ids)
+_q6_ids = set(q6_arrests['journey_id'])
+q6_canonical_journeys = county_journeys.loc[
+    county_journeys['journey_id'].isin(_q6_ids)
 ].copy()
 if q6_canonical_journeys.loc[q6_canonical_journeys.stop_order.eq(0), 'journey_id'].nunique() != len(q6_arrests):
     raise RuntimeError('Canonical journey cohort does not reconcile to the accepted journey arrests.')
@@ -1293,7 +1293,7 @@ print(f'Question 6 canonical arrest journeys: {len(q6_journeys):,}')
 
 # Restrict the established long-form journey table to the Macomb County arrest cohort.
 # This retains every linked detention stint and the shared endpoint logic.
-_macomb_q6_ids = set(q6_arrests["journey_id"].dropna())
+_q6_ids = set(q6_arrests["journey_id"].dropna())
 q6_chart_journeys = q6_canonical_journeys.copy()
 if q6_chart_journeys.empty:
     raise RuntimeError("No established Macomb journeys matched the Macomb County Question 6 arrest cohort.")
@@ -1353,7 +1353,7 @@ q6_stage_labels = canonical_journey_labels(q6_chart_journeys, q6_flows)
 # %%
 # Add the completed Question 6 journey narrative.
 q6_people = q6_journeys["unique_identifier"].dropna().nunique()
-q6_stay1 = q6_chart_journeys.loc[
+q6_journeys_with_first_detention_stint = q6_chart_journeys.loc[
     q6_chart_journeys["event_type"].eq("detention") & q6_chart_journeys["stop_order"].eq(1), "journey_id"
 ].nunique()
 q6_jail_starts = q6_journeys["start_location"].eq("Macomb County Jail").sum()
@@ -1538,7 +1538,7 @@ print(_example_tsv.splitlines()[0])
 #
 # Candidate arrest-detainer overlaps use recorded person identifiers and dates; they show association and timing, not that a detainer caused an arrest or that a county action enabled it.
 #
-# **How are requests, people, and duplicates counted?** There are **{q1_missing_identifier_count:,} retained requests without a person identifier** in the reporting period. Request totals count retained request records; person totals count distinct recorded person identifiers, and one person may have multiple requests or appear in multiple months. Source rows flagged as duplicates are excluded; a disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
+# **How are requests, people, and duplicates counted?** There are **{q1_requests_missing_person_id:,} retained requests without a person identifier** in the reporting period. Request totals count retained request records; person totals count distinct recorded person identifiers, and one person may have multiple requests or appear in multiple months. Source rows flagged as duplicates are excluded; a disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
 #
 # **What does the criminality classification show?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes the three recorded source categories:
 #
@@ -1577,7 +1577,7 @@ print(_example_tsv.splitlines()[0])
 #
 # Candidate arrest-detainer overlaps use recorded person identifiers and dates; they show association and timing, not that a detainer caused an arrest or that a county action enabled it. The exact disposition remains in `detainer_lift_reason` in `macomb_detainer_requests` and `macomb_arrest_detainer_matches`.
 #
-# **How are requests, people, and duplicates counted?** There are **{q1_missing_identifier_count:,} retained requests without a person identifier** in the reporting period. Request totals count retained request records; person totals count distinct nonblank `unique_identifier` values, and one person may have multiple requests or appear in multiple months. Source rows marked by `duplicate_drop_row` are excluded; a disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
+# **How are requests, people, and duplicates counted?** There are **{q1_requests_missing_person_id:,} retained requests without a person identifier** in the reporting period. Request totals count retained request records; person totals count distinct nonblank `unique_identifier` values, and one person may have multiple requests or appear in multiple months. Source rows marked by `duplicate_drop_row` are excluded; a disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
 #
 # **What does the criminality classification show?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes the three source categories recorded in `detainer_prepared_criminality`:
 #
@@ -1598,10 +1598,10 @@ print(_example_tsv.splitlines()[0])
 
 # %%
 # All six Macomb County questions have completed report entries by this point.
-expected_macomb_report_keys = [f'question_{number}' for number in range(1, 7)]
-missing_macomb_report_keys = [key for key in expected_macomb_report_keys if key not in report_sections]
-if missing_macomb_report_keys:
-    raise RuntimeError(f'Missing Macomb County report sections: {missing_macomb_report_keys}')
+expected_report_keys = [f'question_{number}' for number in range(1, 7)]
+missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
+if missing_report_keys:
+    raise RuntimeError(f'Missing Macomb County report sections: {missing_report_keys}')
 report_faq = render_markdown_template('macomb-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_data_table_lines = [
     '## Data tables',
