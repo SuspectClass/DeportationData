@@ -99,6 +99,7 @@ validate_required_files(REFERENCE_FILES, label="project reference and County Jai
 # Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
 REPORT_NAME = 'CAFE'
 LOCALITY_NAME = "Oakland"
+COUNTY_FIPS = "26125"
 COUNTY_NAME = f"{LOCALITY_NAME} County"
 JAIL_NAME = f"{COUNTY_NAME} Jail"
 JAIL_LANDMARK = "OAKLAND COUNTY JAIL"
@@ -245,7 +246,7 @@ display(codebook_preview)
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Shared Oakland County cohort and journeys
 #
-# The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips = '26125'`). Records whose normalized city matches multiple counties are included in every matching county cohort; county totals can overlap.
+# The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips=COUNTY_FIPS`). Records whose normalized city matches multiple counties are included in every matching county cohort; county totals can overlap.
 #
 # - **Arrest cohort:** `county_arrests` is a pandas DataFrame of source arrests assigned to Oakland by the place-to-county lookup, including ambiguous city matches, and excluding source-flagged duplicate rows. A record with an ambiguous city may also appear in another county report. No landmark fallback is applied; a shared label such as `ERO STREET ARREST` cannot expand the cohort.
 # - **Transfer pipeline:** the exact source arrests in this DataFrame are followed through linked stays and stints. Downstream detention facilities may be outside Oakland County.
@@ -258,7 +259,7 @@ from deportation.locality_reports import Locality, get_locality_arrest_cohort
 
 # Shared arrest-date controls apply to the cohort, exclusions table, and journeys.
 county_locality = Locality(
-    county_fips="26125",
+    county_fips=COUNTY_FIPS,
     state_abbreviation="MI",
     state_name="MICHIGAN",
     alias_view="mi_place_aliases",
@@ -1708,7 +1709,7 @@ print(f'Wrote {REPORT_PATH}')
 #
 # **How did we identify {JAIL_NAME} detainer requests?** The analysis selects detainer records with facility code `OAKLAMI` and excludes source rows marked by `duplicate_drop_row`. The request cohort is facility-based; the county arrest cohort is selected separately using apprehension cities. Review `detention_facility_code`, `detainer_prepare_date`, and source coordinates in `{DETAINER_REQUESTS_TABLE}`.
 #
-# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `26125`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
+# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `{COUNTY_FIPS}`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
 #
 # **Why are the county arrest and named-jail counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-jail count is separate and requires the recorded arrest landmark to name the jail. A record naming neither jail can still belong to the city-based {COUNTY_NAME} cohort. A conflicting landmark does not replace the recorded city for county assignment.
 #
