@@ -95,6 +95,7 @@ validate_required_files(DATASET_FILES, label="core Deportation Data Parquet file
 validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
 
 # Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
+REPORT_NAME = 'Macomb County'
 OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
 
 # Report configuration. Set arrest dates here to limit the county cohort;
@@ -103,6 +104,12 @@ start_date = None
 end_date = None
 
 # Output locations are grouped here so they are easy to find and adjust.
+TABLE_PREFIX = 'macomb'
+DETAINER_REQUESTS_TABLE = f"{TABLE_PREFIX}_detainer_requests"
+ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
+DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
+ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
+
 ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-macomb'
 TABLE_DOCS_DIR = ANALYSIS_DIR
 REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-MACOMB.md'
@@ -112,10 +119,10 @@ Q3_FIGURE_PATH = ANALYSIS_DIR / 'macomb_honored_detainers_criminality_by_month.p
 Q4_FIGURE_PATH = ANALYSIS_DIR / 'macomb_county_arrests_by_month.png'
 Q5_FIGURE_PATH = ANALYSIS_DIR / 'macomb_arrests_by_location.png'
 Q6_JOURNEY_FIGURE_PATH = ANALYSIS_DIR / 'macomb_arrest_detention_journeys_sankey.png'
-DETAINER_REQUESTS_PATH = ANALYSIS_DIR / 'macomb_detainer_requests.tsv'
-ARRESTS_PATH = ANALYSIS_DIR / 'macomb_arrests.tsv'
-DETENTION_STINTS_PATH = ANALYSIS_DIR / 'macomb_detention_stints.tsv'
-ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / 'macomb_arrest_detainer_matches.tsv'
+DETAINER_REQUESTS_PATH = ANALYSIS_DIR / f"{DETAINER_REQUESTS_TABLE}.tsv"
+ARRESTS_PATH = ANALYSIS_DIR / f"{ARRESTS_TABLE}.tsv"
+DETENTION_STINTS_PATH = ANALYSIS_DIR / f"{DETENTION_STINTS_TABLE}.tsv"
+ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / f"{ARREST_DETAINER_MATCHES_TABLE}.tsv"
 
 # Plotting & Display Configuration
 warnings.filterwarnings('ignore')
@@ -343,19 +350,19 @@ TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
 report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
-print(f'Macomb County reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
+print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
 print(f'Latest Macomb County Jail detainer preparation date: {latest_detainer_prepare_date:%Y-%m-%d}')
-print(f'Macomb County output directory: {ANALYSIS_DIR}')
+print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 
 # Question 5 classifies only landmarks that explicitly name these facilities.
 MACOMB_JAIL_LANDMARK = "MACOMB COUNTY JAIL"
 MACOMB_CORRECTIONAL_LANDMARK = "MACOMB CORRECTIONAL FACILITY"
 
 HANDOFF_PATHS = OrderedDict([
-    ('macomb_detainer_requests', DETAINER_REQUESTS_PATH),
-    ('macomb_arrests', ARRESTS_PATH),
-    ('macomb_detention_stints', DETENTION_STINTS_PATH),
-    ('macomb_arrest_detainer_matches', ARREST_DETAINER_MATCHES_PATH),
+    (DETAINER_REQUESTS_TABLE, DETAINER_REQUESTS_PATH),
+    (ARRESTS_TABLE, ARRESTS_PATH),
+    (DETENTION_STINTS_TABLE, DETENTION_STINTS_PATH),
+    (ARREST_DETAINER_MATCHES_TABLE, ARREST_DETAINER_MATCHES_PATH),
 ])
 
 # %% [markdown] tags=["markdown-template:macomb-intro"]
@@ -459,7 +466,7 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
 
-figman.render(fig, 'macomb_detainer_requests_by_month')
+figman.render(fig, Q1_FIGURE_PATH.stem)
 
 # %% [markdown]
 # ## 2. What dispositions were recorded for the requests?
@@ -670,7 +677,7 @@ ax.set_title('Macomb County Jail detainer requests by recorded disposition', pad
 ax.legend(wedges, q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
 ax.axis('equal')
 fig.tight_layout()
-figman.render(fig, 'macomb_detainer_disposition_groups')
+figman.render(fig, Q2_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:macomb-question-2-data-sheet-note", "macomb-data-guide:03-detainers", "report_internal"]
 # For more details see the data sheet `macomb_detainer_requests`, in particular the `detainer_lift_reason` field.
@@ -853,7 +860,7 @@ ax.set_xticklabels([q3_plot.index[position].strftime('%b\n%Y') for position in q
 ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'macomb_honored_detainers_criminality_by_month')
+figman.render(fig, Q3_FIGURE_PATH.stem)
 
 # %% [markdown]
 # ## 4. How many ICE arrests are recorded in Macomb County?
@@ -872,7 +879,7 @@ q4_arrests = county_arrests.loc[
     )
 ].copy()
 if q4_arrests.empty:
-    raise RuntimeError("No accepted Macomb County arrest records are available in the Macomb County reporting window.")
+    raise RuntimeError(f"No accepted Macomb County arrest records are available in the {REPORT_NAME} reporting window.")
 
 q4_arrests["arrest_date"] = pd.to_datetime(q4_arrests["apprehension_date"], errors="coerce")
 q4_arrests["month"] = q4_arrests["arrest_date"].dt.to_period("M").dt.to_timestamp()
@@ -898,8 +905,8 @@ q4_arrests["local_jail_evidence"] = np.select(
 )
 q4_arrests["local_jail_record"] = q4_arrests["local_jail_evidence"].ne("no_explicit_local_jail_evidence")
 
-print(f"Macomb County Q4 accepted Macomb County arrest records: {len(q4_arrests):,}")
-print(f"Macomb County Q4 identified people: {q4_arrests.unique_identifier.nunique():,}")
+print(f"{REPORT_NAME} Q4 accepted Macomb County arrest records: {len(q4_arrests):,}")
+print(f"{REPORT_NAME} Q4 identified people: {q4_arrests.unique_identifier.nunique():,}")
 print(f"Records with explicit local-jail evidence: {int(q4_arrests.local_jail_record.sum()):,}")
 
 # %%
@@ -1057,7 +1064,7 @@ ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]], ro
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'macomb_county_arrests_by_month')
+figman.render(fig, Q4_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:macomb-question-4-data-sheet-note", "macomb-data-guide:04-arrests", "report_internal"]
 # ### Question 4 Arrests
@@ -1196,7 +1203,7 @@ ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="x", alpha=0.3)
 ax.set_axisbelow(True)
 fig.tight_layout()
-figman.render(fig, 'macomb_arrests_by_location')
+figman.render(fig, Q5_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:macomb-question-5-data-sheet-note", "macomb-data-guide:05-locations", "report_internal"]
 # ### Question 5 Arrest locations
@@ -1255,7 +1262,7 @@ q6_arrests["journey_id"] = [
 ]
 q6_arrests = q6_arrests.loc[q6_arrests["journey_id"].notna()].copy()
 if q6_arrests.empty:
-    raise RuntimeError("No Macomb County Question 6 arrests matched the established Macomb journey IDs.")
+    raise RuntimeError(f"No {REPORT_NAME} Question 6 arrests matched the established Macomb journey IDs.")
 _landmark = q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
 _city = q6_arrests["arrest_city"].fillna("").astype(str).str.strip()
 _city = _city.str.upper().map(_city_aliases).fillna(_city)
@@ -1296,7 +1303,7 @@ print(f'Question 6 canonical arrest journeys: {len(q6_journeys):,}')
 _q6_ids = set(q6_arrests["journey_id"].dropna())
 q6_chart_journeys = q6_canonical_journeys.copy()
 if q6_chart_journeys.empty:
-    raise RuntimeError("No established Macomb journeys matched the Macomb County Question 6 arrest cohort.")
+    raise RuntimeError(f"No established Macomb journeys matched the {REPORT_NAME} Question 6 arrest cohort.")
 
 # Replace the apprehension labels and explicitly group the long tail before
 # summarizing. Keep Macomb County Jail visible independently of the city cutoff.
@@ -1407,7 +1414,7 @@ q6_fig = create_journey_sankey(
 )
 if q6_fig is None:
     raise RuntimeError("No flows were available to draw the Macomb journey Sankey.")
-figman.render(q6_fig, 'macomb_arrest_detention_journeys_sankey')
+figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:macomb-question-6-data-sheet-note", "macomb-data-guide:06-journeys", "report_internal"]
 # ### Question 6 Detention journeys and outcomes
@@ -1435,30 +1442,30 @@ from deportation.locality_tables import build_locality_table_specs
 
 handoff_tables = {}
 handoff_table_specs = build_locality_table_specs(
-    table_prefix='macomb',
+    table_prefix=TABLE_PREFIX,
     locality_name='Macomb',
     county_name='Macomb County',
     jail_name='Macomb County Jail',
 )
 
-(handoff_tables['macomb_detainer_requests'], handoff_table_specs['macomb_detainer_requests']) = build_detainer_requests(
-    handoff_detainers, START_DATE, END_DATE, table=handoff_table_specs['macomb_detainer_requests'], return_table=True,
+(handoff_tables[DETAINER_REQUESTS_TABLE], handoff_table_specs[DETAINER_REQUESTS_TABLE]) = build_detainer_requests(
+    handoff_detainers, START_DATE, END_DATE, table=handoff_table_specs[DETAINER_REQUESTS_TABLE], return_table=True,
 )
-(handoff_tables['macomb_arrests'], handoff_table_specs['macomb_arrests']) = build_arrests(
-    q5_source, q6_arrests, q6_stage_labels, q6_canonical_journeys, table=handoff_table_specs['macomb_arrests'], return_table=True,
+(handoff_tables[ARRESTS_TABLE], handoff_table_specs[ARRESTS_TABLE]) = build_arrests(
+    q5_source, q6_arrests, q6_stage_labels, q6_canonical_journeys, table=handoff_table_specs[ARRESTS_TABLE], return_table=True,
 )
-(handoff_tables['macomb_detention_stints'], handoff_table_specs['macomb_detention_stints']) = build_stints(
-    q6_canonical_journeys, handoff_tables['macomb_arrests'], table=handoff_table_specs['macomb_detention_stints'], return_table=True,
+(handoff_tables[DETENTION_STINTS_TABLE], handoff_table_specs[DETENTION_STINTS_TABLE]) = build_stints(
+    q6_canonical_journeys, handoff_tables[ARRESTS_TABLE], table=handoff_table_specs[DETENTION_STINTS_TABLE], return_table=True,
 )
-(handoff_tables['macomb_arrest_detainer_matches'], handoff_table_specs['macomb_arrest_detainer_matches']) = build_matches(
-    handoff_tables['macomb_arrests'], handoff_detainers,
+(handoff_tables[ARREST_DETAINER_MATCHES_TABLE], handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE]) = build_matches(
+    handoff_tables[ARRESTS_TABLE], handoff_detainers,
     facility_label='Macomb County Jail',
-    table=handoff_table_specs['macomb_arrest_detainer_matches'], return_table=True,
+    table=handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE], return_table=True,
 )
 
 # Reconcile the exported event rows to every primary report aggregation.
-_handoff_requests = handoff_tables['macomb_detainer_requests']
-_handoff_arrests = handoff_tables['macomb_arrests']
+_handoff_requests = handoff_tables[DETAINER_REQUESTS_TABLE]
+_handoff_arrests = handoff_tables[ARRESTS_TABLE]
 assert len(_handoff_requests) == q1_requests
 assert len(_handoff_arrests) == len(q4_arrests)
 assert _handoff_arrests.journey_status.eq('Included').sum() == len(q6_journeys)
@@ -1500,7 +1507,7 @@ _example_table.add_column(Column(
     "Generated from the source request coordinates.",
 ))
 
-_example_frame = handoff_tables["macomb_detainer_requests"][[
+_example_frame = handoff_tables[DETAINER_REQUESTS_TABLE][[
     "include_in_analysis", "request_id"
 ]].head(2)
 _example_tsv = _example_table.to_csv(_example_frame, sep="\t", index=False)
@@ -1601,7 +1608,7 @@ print(_example_tsv.splitlines()[0])
 expected_report_keys = [f'question_{number}' for number in range(1, 7)]
 missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
 if missing_report_keys:
-    raise RuntimeError(f'Missing Macomb County report sections: {missing_report_keys}')
+    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
 report_faq = render_markdown_template('macomb-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_data_table_lines = [
     '## Data tables',
@@ -1669,7 +1676,7 @@ for _sheet_name, _sheet in handoff_tables.items():
 # are produced earlier in the notebook; table files are produced here.
 for required_path in [*HANDOFF_PATHS.values(), ALIAS_EXPORT_PATH, Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
     if not required_path.is_file():
-        raise FileNotFoundError(f'Missing Macomb County handoff artifact: {required_path}')
+        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
 
 
 # The first production table owns separate definition and derivation documents.

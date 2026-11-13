@@ -97,6 +97,7 @@ validate_required_files(DATASET_FILES, label="core Deportation Data Parquet file
 validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
 
 # Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
+REPORT_NAME = 'CAFE'
 OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
 
 # Plotting & Display Configuration
@@ -349,6 +350,12 @@ END_DATE = source_max_date.to_period('M').start_time - pd.Timedelta(days=1)
 if END_DATE < START_DATE:
     raise RuntimeError('The Oakland County Jail detainer source has no complete month on or after January 1, 2025.')
 
+TABLE_PREFIX = 'oakland'
+DETAINER_REQUESTS_TABLE = f"{TABLE_PREFIX}_detainer_requests"
+ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
+DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
+ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
+
 ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-cafe'
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 TABLE_DOCS_DIR = ANALYSIS_DIR
@@ -362,20 +369,20 @@ Q5_FIGURE_PATH = ANALYSIS_DIR / 'oakland_local_jail_arrests_by_month.png'
 report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
-print(f'CAFE reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
+print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
 print(f'Latest Oakland County Jail detainer preparation date: {source_max_date:%Y-%m-%d}')
-print(f'CAFE output directory: {ANALYSIS_DIR}')
+print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 Q6_JOURNEY_FIGURE_PATH = ANALYSIS_DIR / 'oakland_arrest_detention_journeys_sankey.png'
 
-DETAINER_REQUESTS_PATH = ANALYSIS_DIR / 'oakland_detainer_requests.tsv'
-ARRESTS_PATH = ANALYSIS_DIR / 'oakland_arrests.tsv'
-DETENTION_STINTS_PATH = ANALYSIS_DIR / 'oakland_detention_stints.tsv'
-ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / 'oakland_arrest_detainer_matches.tsv'
+DETAINER_REQUESTS_PATH = ANALYSIS_DIR / f"{DETAINER_REQUESTS_TABLE}.tsv"
+ARRESTS_PATH = ANALYSIS_DIR / f"{ARRESTS_TABLE}.tsv"
+DETENTION_STINTS_PATH = ANALYSIS_DIR / f"{DETENTION_STINTS_TABLE}.tsv"
+ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / f"{ARREST_DETAINER_MATCHES_TABLE}.tsv"
 HANDOFF_PATHS = OrderedDict([
-    ('oakland_detainer_requests', DETAINER_REQUESTS_PATH),
-    ('oakland_arrests', ARRESTS_PATH),
-    ('oakland_detention_stints', DETENTION_STINTS_PATH),
-    ('oakland_arrest_detainer_matches', ARREST_DETAINER_MATCHES_PATH),
+    (DETAINER_REQUESTS_TABLE, DETAINER_REQUESTS_PATH),
+    (ARRESTS_TABLE, ARRESTS_PATH),
+    (DETENTION_STINTS_TABLE, DETENTION_STINTS_PATH),
+    (ARREST_DETAINER_MATCHES_TABLE, ARREST_DETAINER_MATCHES_PATH),
 ])
 
 figman = FigureManager(ANALYSIS_DIR, number_figures=False)
@@ -473,7 +480,7 @@ ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'oakland_detainer_requests_by_month')
+figman.render(fig, Q1_FIGURE_PATH.stem)
 print(f'Wrote {Q1_FIGURE_PATH}')
 
 # %% [markdown] tags=["markdown-template:cafe-question-1-data-sheet-note", "cafe-data-guide:03-question-1", "report_internal"]
@@ -485,7 +492,7 @@ print(f'Wrote {Q1_FIGURE_PATH}')
 
 
 # %%
-report_sections['question_1'] = '\n\n'.join([render_markdown_template('cafe-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q1_summary, f'![Monthly {COUNTY_NAME} Jail detainer requests](oakland_detainer_requests_by_month.png)'])
+report_sections['question_1'] = '\n\n'.join([render_markdown_template('cafe-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q1_summary, f'![Monthly {COUNTY_NAME} Jail detainer requests]({Q1_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-2-heading"]
 # ## 2. What dispositions were recorded for the requests?
@@ -673,7 +680,7 @@ ax.set_title('Oakland County Jail detainer requests by recorded disposition', pa
 ax.legend(wedges, q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
 ax.axis('equal')
 fig.tight_layout()
-figman.render(fig, 'oakland_detainer_disposition_groups')
+figman.render(fig, Q2_FIGURE_PATH.stem)
 print(f'Wrote {Q2_FIGURE_PATH}')
 
 # %% [markdown] tags=["markdown-template:cafe-question-2-data-sheet-note", "cafe-data-guide:04-question-2", "report_internal"]
@@ -696,7 +703,7 @@ print(f'Wrote {Q2_FIGURE_PATH}')
 
 
 # %%
-report_sections['question_2'] = '\n\n'.join([render_markdown_template('cafe-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, '![Oakland County Jail detainer disposition groups](oakland_detainer_disposition_groups.png)'])
+report_sections['question_2'] = '\n\n'.join([render_markdown_template('cafe-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, f'![{COUNTY_NAME} Jail detainer disposition groups]({Q2_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-3-heading"]
 # ## 3. What criminality classifications were recorded for requests that resulted in ICE custody?
@@ -871,7 +878,7 @@ ax.set_xticklabels([q3_plot.index[position].strftime('%b\n%Y') for position in q
 ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'oakland_honored_detainers_criminality_by_month')
+figman.render(fig, Q3_FIGURE_PATH.stem)
 print(f'Wrote {Q3_FIGURE_PATH}')
 
 # %% [markdown] tags=["markdown-template:cafe-question-3-data-sheet-note", "cafe-data-guide:05-question-3", "report_internal"]
@@ -888,7 +895,7 @@ print(f'Wrote {Q3_FIGURE_PATH}')
 
 
 # %%
-report_sections['question_3'] = '\n\n'.join([render_markdown_template('cafe-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q3_summary, '![Monthly criminality classifications for requests that resulted in ICE custody](oakland_honored_detainers_criminality_by_month.png)'])
+report_sections['question_3'] = '\n\n'.join([render_markdown_template('cafe-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q3_summary, f'![Monthly criminality classifications for requests that resulted in ICE custody]({Q3_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-4-heading"]
 # ## 4. How many ICE arrests are recorded in Oakland County, and how does this compare with CAFE's count?
@@ -903,7 +910,7 @@ q4_arrests = county_arrests.loc[
     )
 ].copy()
 if q4_arrests.empty:
-    raise RuntimeError("No accepted Oakland County arrest records are available in the CAFE reporting window.")
+    raise RuntimeError(f"No accepted Oakland County arrest records are available in the {REPORT_NAME} reporting window.")
 
 q4_arrests["arrest_date"] = pd.to_datetime(q4_arrests["apprehension_date"], errors="coerce")
 q4_arrests["month"] = q4_arrests["arrest_date"].dt.to_period("M").dt.to_timestamp()
@@ -929,8 +936,8 @@ q4_arrests["local_jail_evidence"] = np.select(
 )
 q4_arrests["local_jail_record"] = q4_arrests["local_jail_evidence"].ne("no_explicit_local_jail_evidence")
 
-print(f"CAFE Q4 accepted Oakland County arrest records: {len(q4_arrests):,}")
-print(f"CAFE Q4 identified people: {q4_arrests.unique_identifier.nunique():,}")
+print(f"{REPORT_NAME} Q4 accepted Oakland County arrest records: {len(q4_arrests):,}")
+print(f"{REPORT_NAME} Q4 identified people: {q4_arrests.unique_identifier.nunique():,}")
 print(f"Records with explicit local-jail evidence: {int(q4_arrests.local_jail_record.sum()):,}")
 
 
@@ -1103,7 +1110,7 @@ ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]], ro
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'oakland_county_arrests_by_month')
+figman.render(fig, Q4_FIGURE_PATH.stem)
 print(f"Wrote {Q4_FIGURE_PATH}")
 
 # %% [markdown] tags=["markdown-template:cafe-question-4-data-sheet-note", "cafe-data-guide:06-question-4", "report_internal"]
@@ -1127,7 +1134,7 @@ print(f"Wrote {Q4_FIGURE_PATH}")
 # A city matching multiple counties is included in each matching county cohort, so county totals can overlap and should not be summed as unique arrests; the city name alone does not identify the county of an individual arrest.
 
 # %%
-report_sections['question_4'] = '\n\n'.join([render_markdown_template('cafe-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, q4_comparison, '![Oakland County ICE arrest records by month](oakland_county_arrests_by_month.png)'])
+report_sections['question_4'] = '\n\n'.join([render_markdown_template('cafe-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, q4_comparison, f'![{COUNTY_NAME} ICE arrest records by month]({Q4_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-5-heading"]
 # ## 5. What ICE arrests are recorded in local jails?
@@ -1236,7 +1243,7 @@ ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 ax.legend(loc="upper left", frameon=False)
 fig.tight_layout()
-figman.render(fig, 'oakland_local_jail_arrests_by_month')
+figman.render(fig, Q5_FIGURE_PATH.stem)
 print(f"Wrote {Q5_FIGURE_PATH}")
 
 # %% [markdown] tags=["markdown-template:cafe-question-5-data-sheet-note", "cafe-data-guide:07-question-5", "report_internal"]
@@ -1255,7 +1262,7 @@ print(f"Wrote {Q5_FIGURE_PATH}")
 # This question focuses on the Oakland County Jail signal within the county-wide Oakland arrest cohort. It separates records with a named Oakland County Jail landmark, the one other named jail in the cohort, other `Custodial Arrest` records, and records with no explicit local-jail reference. The last category does not mean a street arrest; it means the recorded fields do not identify a jail under these rules.
 
 # %%
-report_sections['question_5'] = '\n\n'.join([render_markdown_template('cafe-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, '![Oakland County ICE arrest records by jail evidence category](oakland_local_jail_arrests_by_month.png)'])
+report_sections['question_5'] = '\n\n'.join([render_markdown_template('cafe-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, f'![{COUNTY_NAME} ICE arrest records by jail evidence category]({Q5_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-6-heading"]
 # ## 6. What happens to people detained by ICE in {COUNTY_NAME}?
@@ -1277,7 +1284,7 @@ q6_arrests["journey_id"] = [
 ]
 q6_arrests = q6_arrests.loc[q6_arrests["journey_id"].notna()].copy()
 if q6_arrests.empty:
-    raise RuntimeError("No CAFE Question 6 arrests matched the established Oakland journey IDs.")
+    raise RuntimeError(f"No {REPORT_NAME} Question 6 arrests matched the established Oakland journey IDs.")
 _landmark = q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
 _city = q6_arrests["arrest_city"].fillna("").astype(str).str.strip()
 q6_arrests["start_location"] = np.select(
@@ -1318,7 +1325,7 @@ print(f'Question 6 canonical arrest journeys: {len(q6_journeys):,}')
 _q6_ids = set(q6_arrests["journey_id"].dropna())
 q6_chart_journeys = q6_canonical_journeys.copy()
 if q6_chart_journeys.empty:
-    raise RuntimeError("No established Oakland journeys matched the CAFE Question 6 arrest cohort.")
+    raise RuntimeError(f"No established Oakland journeys matched the {REPORT_NAME} Question 6 arrest cohort.")
 
 # Replace the apprehension labels and explicitly group the long tail before
 # summarizing. Keep Oakland County Jail visible independently of the city cutoff.
@@ -1447,8 +1454,8 @@ q6_fig = create_journey_sankey(
     first_stage_label="Entry location",
 )
 if q6_fig is None:
-    raise RuntimeError("No flows were available to draw the Oakland CAFE journey Sankey.")
-figman.render(q6_fig, 'oakland_arrest_detention_journeys_sankey')
+    raise RuntimeError(f"No flows were available to draw the Oakland {REPORT_NAME} journey Sankey.")
+figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
 print(f"Question 6 linked-stint journeys: {total:,}")
 print(f"Wrote {Q6_JOURNEY_FIGURE_PATH}")
 
@@ -1470,7 +1477,7 @@ print(f"Wrote {Q6_JOURNEY_FIGURE_PATH}")
 
 
 # %%
-report_sections['question_6'] = '\n\n'.join([render_markdown_template('cafe-question-6-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q6_summary, '![Oakland County arrest-to-ICE-detention journeys](oakland_arrest_detention_journeys_sankey.png)'])
+report_sections['question_6'] = '\n\n'.join([render_markdown_template('cafe-question-6-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q6_summary, f'![{COUNTY_NAME} arrest-to-ICE-detention journeys]({Q6_JOURNEY_FIGURE_PATH.name})'])
 
 # %%
 # Four self-contained event tables support the complete CAFE report.
@@ -1489,28 +1496,28 @@ from deportation.locality_tables import build_locality_table_specs
 
 handoff_tables = {}
 handoff_table_specs = build_locality_table_specs(
-    table_prefix='oakland',
+    table_prefix=TABLE_PREFIX,
     locality_name='Oakland',
     county_name='Oakland County',
     jail_name='Oakland County Jail',
 )
 
-(handoff_tables['oakland_detainer_requests'], handoff_table_specs['oakland_detainer_requests']) = build_detainer_requests(
-    handoff_detainers, START_DATE, END_DATE, table=handoff_table_specs['oakland_detainer_requests'], return_table=True,
+(handoff_tables[DETAINER_REQUESTS_TABLE], handoff_table_specs[DETAINER_REQUESTS_TABLE]) = build_detainer_requests(
+    handoff_detainers, START_DATE, END_DATE, table=handoff_table_specs[DETAINER_REQUESTS_TABLE], return_table=True,
 )
-(handoff_tables['oakland_arrests'], handoff_table_specs['oakland_arrests']) = build_arrests(
-    q5_source, q6_arrests, q6_stage_labels, q6_canonical_journeys, table=handoff_table_specs['oakland_arrests'], return_table=True,
+(handoff_tables[ARRESTS_TABLE], handoff_table_specs[ARRESTS_TABLE]) = build_arrests(
+    q5_source, q6_arrests, q6_stage_labels, q6_canonical_journeys, table=handoff_table_specs[ARRESTS_TABLE], return_table=True,
 )
-(handoff_tables['oakland_detention_stints'], handoff_table_specs['oakland_detention_stints']) = build_stints(
-    q6_canonical_journeys, handoff_tables['oakland_arrests'], table=handoff_table_specs['oakland_detention_stints'], return_table=True,
+(handoff_tables[DETENTION_STINTS_TABLE], handoff_table_specs[DETENTION_STINTS_TABLE]) = build_stints(
+    q6_canonical_journeys, handoff_tables[ARRESTS_TABLE], table=handoff_table_specs[DETENTION_STINTS_TABLE], return_table=True,
 )
-(handoff_tables['oakland_arrest_detainer_matches'], handoff_table_specs['oakland_arrest_detainer_matches']) = build_matches(
-    handoff_tables['oakland_arrests'], handoff_detainers, table=handoff_table_specs['oakland_arrest_detainer_matches'], return_table=True,
+(handoff_tables[ARREST_DETAINER_MATCHES_TABLE], handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE]) = build_matches(
+    handoff_tables[ARRESTS_TABLE], handoff_detainers, table=handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE], return_table=True,
 )
 
 # Reconcile the exported event rows to every primary report aggregation.
-_handoff_requests = handoff_tables['oakland_detainer_requests']
-_handoff_arrests = handoff_tables['oakland_arrests']
+_handoff_requests = handoff_tables[DETAINER_REQUESTS_TABLE]
+_handoff_arrests = handoff_tables[ARRESTS_TABLE]
 assert len(_handoff_requests) == q1_requests
 assert len(_handoff_arrests) == len(q4_arrests)
 assert _handoff_arrests.journey_status.eq('Included').sum() == len(q6_journeys)
@@ -1552,7 +1559,7 @@ _example_table.add_column(Column(
     "Generated from the source request coordinates.",
 ))
 
-_example_frame = handoff_tables["oakland_detainer_requests"][[
+_example_frame = handoff_tables[DETAINER_REQUESTS_TABLE][[
     "include_in_analysis", "request_id"
 ]].head(2)
 _example_tsv = _example_table.to_csv(_example_frame, sep="\t", index=False)
@@ -1642,10 +1649,10 @@ display(Markdown(report_faq))
 expected_report_keys = [f'question_{number}' for number in range(1, 7)]
 missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
 if missing_report_keys:
-    raise RuntimeError(f'Missing CAFE report sections: {missing_report_keys}')
+    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
 for required_path in [*HANDOFF_PATHS.values(), Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
     if not required_path.exists():
-        raise FileNotFoundError(f'Missing CAFE handoff artifact: {required_path}')
+        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
 
 report_data_table_lines = [
     '## Data Tables',
@@ -1778,7 +1785,7 @@ import subprocess
 REPORT_DOCX_PATH = ANALYSIS_DIR / 'ANALYSIS-CAFE.docx'
 pandoc_path = shutil.which('pandoc')
 if pandoc_path is None:
-    raise RuntimeError('Pandoc is required to create ANALYSIS-CAFE.docx; install it and rerun this cell.')
+    raise RuntimeError(f'Pandoc is required to create ANALYSIS-{REPORT_NAME}.docx; install it and rerun this cell.')
 conversion = subprocess.run(
     [pandoc_path, str(REPORT_PATH.name), '-o', str(REPORT_DOCX_PATH.name), '-f', 'markdown-implicit_figures'],
     capture_output=True, text=True, cwd=str(ANALYSIS_DIR)

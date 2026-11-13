@@ -99,6 +99,7 @@ validate_required_files(DATASET_FILES, label="core Deportation Data Parquet file
 validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
 
 # Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
+REPORT_NAME = 'Pax'
 OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
 
 # Plotting & Display Configuration
@@ -628,9 +629,12 @@ ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-1'
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-1.md'
 REPORT_DOCX_PATH = ANALYSIS_DIR / 'ANALYSIS-1.docx'
+Q2_FIGURE_PATH = ANALYSIS_DIR / 'origin_categories_by_jail.png'
+Q4_FIGURE_PATH = ANALYSIS_DIR / 'county_jail_north_lake_lags.png'
+Q5_FIGURE_PATH = ANALYSIS_DIR / 'county_jail_population_comparison.png'
 REPORT_QUESTION_ORDER = tuple(f'question_{n}' for n in range(1, 6))
 report_sections = OrderedDict()
-print(f'Pax handoff output directory: {ANALYSIS_DIR}')
+print(f'{REPORT_NAME} handoff output directory: {ANALYSIS_DIR}')
 
 figman = FigureManager(ANALYSIS_DIR, number_figures=False)
 
@@ -670,13 +674,13 @@ source_max_dates = [
     _query_scalar("SELECT MAX(CAST(departed_date AS DATE)) FROM detainers"),
 ]
 if any(value is None for value in source_max_dates):
-    raise RuntimeError(f"Cannot determine a common Pax end date from source maxima: {source_max_dates}")
+    raise RuntimeError(f"Cannot determine a common {REPORT_NAME} end date from source maxima: {source_max_dates}")
 earliest_source_max = min(pd.Timestamp(value) for value in source_max_dates)
 END_DATE = (
     earliest_source_max.to_period("M").start_time - pd.Timedelta(days=1)
 ).date().isoformat()
 window_label = f"{pd.Timestamp(START_DATE):%B %Y} through {pd.Timestamp(END_DATE):%B %Y}"
-print(f"Common Pax event window: {window_label}")
+print(f"Common {REPORT_NAME} event window: {window_label}")
 print(f"Source maximum dates used: {source_max_dates}")
 
 
@@ -1194,7 +1198,7 @@ ax.set_title("Recorded arrest origins by destination county jail")
 ax.legend(title="Origin category", bbox_to_anchor=(1.02, 1), loc="upper left")
 ax.invert_yaxis()
 plt.tight_layout()
-figman.render(fig, "origin_categories_by_jail")
+figman.render(fig, Q2_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:pax-question-2-data-sheet-note"]
 # **City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The source records show **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks.
@@ -1231,7 +1235,7 @@ q2_data_sheet_note = render_markdown_template('pax-question-2-data-sheet-note', 
 display(Markdown(q2_data_sheet_note))
 
 # %%
-report_sections['question_2'] = '\n\n'.join([render_markdown_template('pax-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, '![Recorded arrest origin category by destination county jail](origin_categories_by_jail.png)', q2_data_sheet_note])
+report_sections['question_2'] = '\n\n'.join([render_markdown_template('pax-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, f'![Recorded arrest origin category by destination county jail]({Q2_FIGURE_PATH.name})', q2_data_sheet_note])
 
 # %% [markdown] tags=["markdown-template:pax-question-3-heading"]
 # ## 3. How many people are deported through Willow Run Airport?
@@ -1664,7 +1668,7 @@ if not county_north_lake_lag.empty and county_north_lake_lag["north_lake_stint_o
         axes[1].set_visible(False)
     fig.suptitle("Observed same-stay transitions to North Lake; valid arrivals only", y=1.02)
     plt.tight_layout()
-    figman.render(fig, 'county_jail_north_lake_lags')
+    figman.render(fig, Q4_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:pax-question-4-data-sheet-note"]
 # **Limitations.** The source provides recorded facility stints and dates, not a complete transport log. The follow-up cutoff is the latest dated event in the selected paths; continuity through that date is not independently documented. The four-jail mapping is provisional, and visits to different jail groups can overlap across the network, so per-jail counts should not be added as a unique-person total.
@@ -1674,7 +1678,7 @@ q4_data_sheet_note = render_markdown_template('pax-question-4-data-sheet-note', 
 display(Markdown(q4_data_sheet_note))
 
 # %%
-report_sections['question_4'] = '\n\n'.join([render_markdown_template('pax-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, '![Observed same-stay county-jail to North Lake lags](county_jail_north_lake_lags.png)', q4_data_sheet_note])
+report_sections['question_4'] = '\n\n'.join([render_markdown_template('pax-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, f'![Observed same-stay county-jail to North Lake lags]({Q4_FIGURE_PATH.name})', q4_data_sheet_note])
 
 # %% [markdown] tags=["markdown-template:pax-question-5-heading"]
 # ## 5. How do county jails contribute to the detention network's capacity?
@@ -1927,7 +1931,7 @@ ax.set_xlabel("Date")
 ax.set_ylabel("People recorded in daily population measure")
 ax.legend(title="Facility group", loc="upper left")
 plt.tight_layout()
-figman.render(fig, 'county_jail_population_comparison')
+figman.render(fig, Q5_FIGURE_PATH.stem)
 
 
 # %% [markdown] tags=["markdown-template:pax-question-5-data-sheet-note"]
@@ -1950,7 +1954,7 @@ q5_data_sheet_note = render_markdown_template('pax-question-5-data-sheet-note', 
 display(Markdown(q5_data_sheet_note))
 
 # %%
-report_sections['question_5'] = '\n\n'.join([render_markdown_template('pax-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, '![Recorded daily population: selected county jails and North Lake](county_jail_population_comparison.png)', q5_data_sheet_note])
+report_sections['question_5'] = '\n\n'.join([render_markdown_template('pax-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, f'![Recorded daily population: selected county jails and North Lake]({Q5_FIGURE_PATH.name})', q5_data_sheet_note])
 
 # %% [markdown] tags=["report_internal"]
 # #### Generate Pax handoff artifacts
@@ -2026,7 +2030,7 @@ for _name, _frame in table_frames.items():
 # companion definitions and derivations documents.
 _pandoc = shutil.which('pandoc')
 if _pandoc is None:
-    raise RuntimeError('Pandoc is required to generate Pax table documentation.')
+    raise RuntimeError(f'Pandoc is required to generate {REPORT_NAME} table documentation.')
 for _name, _frame in table_frames.items():
     _table = table_specs[_name]
     _table.to_csv(_frame, ANALYSIS_DIR / f'{_name}.tsv', sep='\t', index=False)
@@ -2068,7 +2072,7 @@ missing_report_keys = [
     key for key in expected_report_keys if key not in report_sections
 ]
 if missing_report_keys:
-    raise RuntimeError(f'Missing Pax report sections: {missing_report_keys}')
+    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
 
 report_data_table_lines = [
     '## Data Tables', '',
