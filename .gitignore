@@ -41,3 +41,4 @@ Thumbs.db
 *.log
 tmp/
 .notebook-baselines/
+novi_report.ipynb
