@@ -117,8 +117,10 @@ def fetch_airport_days(
             except QuotaExhausted as reason:
                 log(f"Stopping at {day} {kind}: {reason}. Re-run later to resume.")
                 return fetched, skipped
-            path.write_text(json.dumps({"airport": airport, "date": day.isoformat(), "kind": kind,
-                                        "begin": begin, "end": end, "flights": rows}))
+            temporary = path.with_suffix(".tmp")  # write then rename so an interrupted run never leaves a partial file
+            temporary.write_text(json.dumps({"airport": airport, "date": day.isoformat(), "kind": kind,
+                                             "begin": begin, "end": end, "flights": rows}))
+            temporary.replace(path)
             fetched += 1
             log(f"{day} {kind}: {len(rows)} flights (credits left: {client.credits_remaining})")
             time.sleep(pause_seconds)
