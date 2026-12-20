@@ -1,0 +1,454 @@
+# ---
+# jupyter:
+#   jupytext:
+#     formats: ipynb,py:percent
+#     notebook_metadata_filter: all
+#     text_representation:
+#       extension: .py
+#       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.6
+#   kernelspec:
+#     display_name: .venv
+#     language: python
+#     name: python3
+# ---
+
+# %% [markdown] tags=["report_internal"]
+# # Michigan Detainer Refusals — Which Agencies Decline ICE Detainers?
+#
+# This notebook compares how often Michigan agencies decline ICE detainer requests, using the Oakland County Sheriff's Office (OCSO) as the reference. The focus is the exact ICE-recorded disposition **Detainer Declined by LEA**; every other lift reason is also reported so broader definitions can be checked. Results are inputs to separate research on consequences.
+#
+# Requests are counted from January 1, 2025 through the latest complete month in the detainer source.
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Setup
+
+# %% tags=["parameters"]
+# Papermill may override these. Leave as None for normal interactive runs (outputs go to ../exports).
+OUTPUT_ROOT = None
+TEMPLATE_NOTEBOOK_PATH = None
+
+# %%
+import os
+import sys
+import warnings
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from IPython.display import Markdown, display
+
+NOTEBOOK_DIR = os.getcwd()
+if not os.path.isdir(os.path.join(NOTEBOOK_DIR, "deportation")):
+    candidates = [os.path.join(NOTEBOOK_DIR, "code"), os.path.dirname(NOTEBOOK_DIR)]
+    NOTEBOOK_DIR = next((p for p in candidates if os.path.isdir(os.path.join(p, "deportation"))), NOTEBOOK_DIR)
+if NOTEBOOK_DIR not in sys.path:
+    sys.path.insert(0, NOTEBOOK_DIR)
+
+REPORT_TEMPLATE_NOTEBOOK_PATH = (
+    Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH
+    else Path(NOTEBOOK_DIR) / "michigan_detainer_refusals_report.ipynb"
+)
+
+from deportation.config import BASE_DIR, DATASET_FILES, validate_required_files
+from deportation.db import get_default_con, query
+from deportation.report_templates import render_markdown_template
+from deportation.report_figures import FigureManager
+from deportation.analysis import fmt_table
+from deportation.refusals import (
+    AGENCY_REFERENCE_PATH, NO_OUTCOME, OUTCOME_GROUP_ORDER,
+    load_michigan_requests, load_post_request_outcomes, register_agency_view,
+    summarize_agencies, wilson_interval,
+)
+
+validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
+validate_required_files({"michigan_detainer_agencies": AGENCY_REFERENCE_PATH}, label="Michigan agency reference file")
+
+warnings.filterwarnings("ignore")
+pd.set_option("display.max_columns", None)
+pd.set_option("display.width", 1000)
+plt.rcParams["figure.figsize"] = (11, 6)
+plt.rcParams["font.size"] = 11
+
+REPORT_NAME = "Michigan detainer refusals"
+REFERENCE_AGENCY = "Oakland County"          # OCSO: facility code OAKLAMI
+REFERENCE_LABEL = "Oakland County Sheriff's Office (OCSO)"
+START_DATE = pd.Timestamp("2025-01-01")
+MIN_REQUESTS = 20            # agencies below this are grouped as "Other (<20 requests)" in charts
+OUTCOME_HORIZONS_DAYS = (30, 90, 180)
+OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
+ANALYSIS_DIR = OUTPUT_BASE_DIR / "analysis-michigan-refusals"
+ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
+figman = FigureManager(ANALYSIS_DIR, number_figures=False)
+
+con = get_default_con()
+register_agency_view(con)
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Reporting window and request set
+#
+# The window ends on the last day of the latest complete month in the detainer source (the final month is partial). Duplicate-flagged rows are dropped, as in the Oakland and Macomb reports. Requests carry the reviewed agency assignment from `data/geography/mi_detainer_agencies.csv`.
+
+# %%
+source_max_date = pd.Timestamp(query("""
+    SELECT MAX(CAST(detainer_prepare_date AS DATE)) AS d FROM detainers WHERE facility_state = 'MICHIGAN'
+""", con=con)["d"].iloc[0])
+END_DATE = (source_max_date.replace(day=1) - pd.Timedelta(days=1))
+if END_DATE < START_DATE:
+    raise RuntimeError("No complete month of Michigan detainer data on or after the start date.")
+ICE_DATA_END = pd.Timestamp(query("SELECT MAX(CAST(apprehension_date AS DATE)) AS d FROM arrests", con=con)["d"].iloc[0])
+months = pd.date_range(START_DATE, END_DATE, freq="MS")
+
+all_requests = load_michigan_requests(con, START_DATE, END_DATE)
+unreviewed = all_requests.loc[all_requests["facility_not_in_reference"], "detention_facility_code"].unique()
+if len(unreviewed):
+    raise RuntimeError(f"Facility codes missing from the agency reference file: {sorted(unreviewed)}")
+
+# Local agencies are compared; federal facilities, state prisons, and unresolved codes are reported separately.
+requests = all_requests[all_requests["include_in_comparison"]].copy()
+excluded_summary = (
+    all_requests[~all_requests["include_in_comparison"]]
+    .groupby("agency_type").agg(requests=("request_id", "size"), declined=("is_declined", "sum")).reset_index()
+)
+agency_summary = summarize_agencies(requests, REFERENCE_AGENCY)
+ref_row = agency_summary.loc[agency_summary["agency_name"] == REFERENCE_AGENCY].iloc[0]
+requests["agency_chart_label"] = np.where(
+    requests["agency_name"].map(requests["agency_name"].value_counts()) >= MIN_REQUESTS,
+    requests["agency_name"], f"Other (<{MIN_REQUESTS} requests)",
+)
+
+REQUESTS_TABLE = "michigan_detainer_requests"
+AGENCY_SUMMARY_TABLE = "michigan_agency_refusal_summary"
+AGENCY_OUTCOMES_TABLE = "michigan_agency_outcome_groups"
+AGENCY_MONTH_TABLE = "michigan_agency_refusals_by_month"
+POST_REQUEST_TABLE = "michigan_post_request_outcomes"
+CRIMINALITY_TABLE = "michigan_declined_vs_booked_criminality"
+SENSITIVITY_TABLE = "michigan_refusal_rate_sensitivity"
+OUTPUT_TABLES = {}
+
+print(f"Window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d} (latest request {source_max_date:%Y-%m-%d}; ICE arrests through {ICE_DATA_END:%Y-%m-%d})")
+print(f"{len(all_requests):,} Michigan requests; {len(requests):,} to local agencies in {requests['agency_name'].nunique()} agencies")
+fmt_table(excluded_summary, title="Requests excluded from agency comparison (not local agencies)")
+
+# %% [markdown] tags=["markdown-template:refusals-intro"]
+# # Michigan agencies that decline ICE detainers
+#
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{n_requests:,} detainer requests** to {n_agencies} Michigan local agencies. {REFERENCE_LABEL} received {ref_requests:,} and declined {ref_declined:,} ({ref_share:.1f}%). Across all other local agencies, {other_declined:,} of {other_requests:,} requests were declined ({other_share:.1f}%).
+
+# %%
+other = agency_summary[agency_summary["agency_name"] != REFERENCE_AGENCY]
+intro_values = dict(
+    START_DATE=START_DATE, END_DATE=END_DATE, REFERENCE_LABEL=REFERENCE_LABEL,
+    n_requests=len(requests), n_agencies=len(agency_summary),
+    ref_requests=int(ref_row["requests"]), ref_declined=int(ref_row["declined"]), ref_share=ref_row["declined_share_all"],
+    other_requests=int(other["requests"].sum()), other_declined=int(other["declined"].sum()),
+    other_share=100 * other["declined"].sum() / other["requests"].sum(),
+)
+display(Markdown(render_markdown_template("refusals-intro", intro_values, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %% [markdown] tags=["markdown-template:refusals-question-1-heading"]
+# ## 1. How are detainer requests resolved at each agency?
+
+# %%
+q1_counts = (
+    requests.groupby(["agency_chart_label", "outcome_group"]).size().unstack(fill_value=0)
+    .reindex(columns=OUTCOME_GROUP_ORDER, fill_value=0)
+)
+q1_counts["total"] = q1_counts.sum(axis=1)
+q1_counts = q1_counts.sort_values("total", ascending=False)
+q1_shares = q1_counts[OUTCOME_GROUP_ORDER].div(q1_counts["total"], axis=0) * 100
+
+q1_all_counts = (
+    requests.groupby(["agency_name", "agency_type", "county_name", "outcome_group"]).size().unstack(fill_value=0)
+    .reindex(columns=OUTCOME_GROUP_ORDER, fill_value=0).reset_index()
+)
+q1_all_counts.insert(3, "requests", q1_all_counts[OUTCOME_GROUP_ORDER].sum(axis=1))
+q1_all_counts = q1_all_counts.sort_values("requests", ascending=False)
+OUTPUT_TABLES[AGENCY_OUTCOMES_TABLE] = q1_all_counts
+fmt_table(q1_counts.reset_index(), title="Outcome groups by agency (requests)")
+
+# %% [markdown] tags=["markdown-template:refusals-question-1-summary"]
+# The most common recorded result at most agencies is **booked into ICE custody**. At {ref_label}, {ref_booked:,} of {ref_requests:,} requests ({ref_booked_share:.0f}%) were booked into custody. The share with no recorded outcome varies by agency ({min_no:.0f}% to {max_no:.0f}% among agencies with at least {min_requests} requests), so rates are shown with and without those requests.
+
+# %%
+big = q1_counts.drop(index=[i for i in q1_counts.index if str(i).startswith("Other")], errors="ignore")
+no_share = q1_shares.loc[big.index, NO_OUTCOME]
+ref_booked = int(q1_all_counts.loc[q1_all_counts["agency_name"] == REFERENCE_AGENCY, "Booked into ICE custody"].iloc[0])
+display(Markdown(render_markdown_template("refusals-question-1-summary", dict(
+    ref_label=REFERENCE_LABEL, ref_booked=ref_booked, ref_requests=int(ref_row["requests"]),
+    ref_booked_share=100 * ref_booked / ref_row["requests"], min_no=no_share.min(), max_no=no_share.max(),
+    min_requests=MIN_REQUESTS), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+palette = {
+    "Booked into ICE custody": "#4c4c4c", "Declined by agency": "#d1495b", "Insufficient notice to ICE": "#edae49",
+    "Released or no longer in custody": "#66a182", "Withdrawn by ICE": "#00798c", "Superseded or duplicate": "#b8b8b8",
+    "Other lift reason": "#8d6a9f", NO_OUTCOME: "#e6e6e6",
+}
+plot_shares = q1_shares.head(25).iloc[::-1]
+fig, ax = plt.subplots(figsize=(11, max(5, 0.32 * len(plot_shares) + 1.5)))
+left = np.zeros(len(plot_shares))
+for group in OUTCOME_GROUP_ORDER:
+    ax.barh(plot_shares.index, plot_shares[group], left=left, color=palette[group], label=group, edgecolor="white", linewidth=0.5)
+    left += plot_shares[group].to_numpy()
+ax.set_xlim(0, 100)
+ax.set_xlabel("Share of requests (%)")
+ax.set_title(f"How Michigan agencies resolved ICE detainer requests, {START_DATE:%b %Y}–{END_DATE:%b %Y}")
+ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=4, frameon=False, fontsize=9)
+for label in ax.get_yticklabels():
+    if label.get_text() == REFERENCE_AGENCY:
+        label.set_fontweight("bold")
+figman.render(fig, "michigan_detainer_outcomes_by_agency")
+
+# %% [markdown] tags=["markdown-template:refusals-question-2-heading"]
+# ## 2. Which agencies decline detainers more often than OCSO?
+
+# %%
+q2 = agency_summary.copy()
+q2["meets_min_requests"] = q2["requests"] >= MIN_REQUESTS
+q2["significantly_higher_than_reference"] = (
+    (q2["declined_share_all"] > ref_row["declined_share_all"]) & (q2["fisher_p_vs_reference"] < 0.05)
+)
+OUTPUT_TABLES[AGENCY_SUMMARY_TABLE] = q2
+fmt_table(
+    q2[["agency_name", "requests", "declined", "declined_share_all", "ci_low_all", "ci_high_all",
+        "declined_share_resolved", "declined_share_decided", "fisher_p_vs_reference", "significantly_higher_than_reference"]].head(15).round(3),
+    title="Agencies ranked by share of requests declined (95% Wilson interval; Fisher exact test vs OCSO)",
+)
+
+# %% [markdown] tags=["markdown-template:refusals-question-2-summary"]
+# **{n_sig} agencies decline a significantly larger share of requests than {REFERENCE_LABEL}** (Fisher exact p < 0.05): {sig_list}. OCSO declined {ref_declined:,} of {ref_requests:,} requests ({ref_share:.1f}%, 95% interval {ref_lo:.1f}%–{ref_hi:.1f}%). Agencies with only a few requests have wide intervals; rates for agencies below {min_requests} requests should be read as anecdotes.
+
+# %%
+sig = q2[q2["significantly_higher_than_reference"]]
+sig_list = "; ".join(
+    f"{r.agency_name} ({int(r.declined)} of {int(r.requests)}, {r.declined_share_all:.0f}%)" for r in sig.itertuples()
+) or "none"
+display(Markdown(render_markdown_template("refusals-question-2-summary", dict(
+    n_sig=len(sig), REFERENCE_LABEL=REFERENCE_LABEL, sig_list=sig_list, ref_declined=int(ref_row["declined"]),
+    ref_requests=int(ref_row["requests"]), ref_share=ref_row["declined_share_all"], ref_lo=ref_row["ci_low_all"],
+    ref_hi=ref_row["ci_high_all"], min_requests=MIN_REQUESTS), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+plot = q2[q2["declined"] > 0].sort_values("declined_share_all").tail(20)
+if REFERENCE_AGENCY not in set(plot["agency_name"]):
+    plot = pd.concat([q2[q2["agency_name"] == REFERENCE_AGENCY], plot])
+fig, ax = plt.subplots(figsize=(11, max(4, 0.4 * len(plot) + 1.5)))
+y = np.arange(len(plot))
+colors = np.where(plot["agency_name"] == REFERENCE_AGENCY, "#d1495b", np.where(plot["meets_min_requests"], "#00798c", "#9bbec6"))
+ax.hlines(y, plot["ci_low_all"], plot["ci_high_all"], color=colors, linewidth=2)
+ax.scatter(plot["declined_share_all"], y, color=colors, zorder=3, s=45)
+ax.set_yticks(y)
+ax.set_yticklabels([f"{n} ({int(d)}/{int(r)})" for n, d, r in zip(plot["agency_name"], plot["declined"], plot["requests"])])
+ax.axvline(ref_row["declined_share_all"], color="#d1495b", linestyle=":", linewidth=1)
+ax.set_xlabel("Requests declined (% of all requests, 95% interval)")
+ax.set_title(f"Michigan agencies that declined ICE detainers, {START_DATE:%b %Y}–{END_DATE:%b %Y}")
+ax.text(0.99, 0.02, f"Light blue = fewer than {MIN_REQUESTS} requests. Red = OCSO.", transform=ax.transAxes, ha="right", fontsize=9)
+figman.render(fig, "michigan_decline_rates_by_agency")
+
+# %% [markdown] tags=["markdown-template:refusals-question-3-heading"]
+# ## 3. Is the pattern consistent over time?
+
+# %%
+focus = q2.loc[q2["declined"] >= 5, "agency_name"].tolist()
+if REFERENCE_AGENCY not in focus:
+    focus.append(REFERENCE_AGENCY)
+requests["month_group"] = np.where(requests["agency_name"].isin(focus), requests["agency_name"], "All other agencies")
+q3 = (
+    requests.groupby(["agency_name", "detainer_prepare_month"])
+    .agg(requests=("request_id", "size"), declined=("is_declined", "sum")).reset_index()
+    .rename(columns={"detainer_prepare_month": "month"})
+)
+q3_grid = pd.MultiIndex.from_product([sorted(requests["agency_name"].unique()), months], names=["agency_name", "month"]).to_frame(index=False)
+q3 = q3_grid.merge(q3, on=["agency_name", "month"], how="left").fillna({"requests": 0, "declined": 0})
+q3[["requests", "declined"]] = q3[["requests", "declined"]].astype(int)
+q3["declined_share_all"] = (100 * q3["declined"] / q3["requests"].where(q3["requests"] > 0)).round(1)
+OUTPUT_TABLES[AGENCY_MONTH_TABLE] = q3
+
+q3_focus = (
+    requests.groupby(["month_group", "detainer_prepare_month"]).agg(requests=("request_id", "size"), declined=("is_declined", "sum"))
+    .reset_index()
+)
+fmt_table(q3_focus.pivot(index="detainer_prepare_month", columns="month_group", values="declined").reindex(months, fill_value=0).reset_index(),
+          title="Declined requests by month (focus agencies)")
+
+# %% [markdown] tags=["markdown-template:refusals-question-3-summary"]
+# Monthly counts are small, so the chart shows declined requests (not rates) for agencies with at least five declines, plus OCSO. The full agency-by-month table, including requests and rates, is in `{table}`.
+
+# %%
+display(Markdown(render_markdown_template("refusals-question-3-summary", dict(table=AGENCY_MONTH_TABLE), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+fig, ax = plt.subplots()
+pivot = q3_focus.pivot(index="detainer_prepare_month", columns="month_group", values="declined").reindex(months, fill_value=0).fillna(0)
+for column in [c for c in pivot.columns if c != "All other agencies"]:
+    ax.plot(pivot.index, pivot[column], marker="o", linewidth=2.5 if column == REFERENCE_AGENCY else 1.5,
+            color="#d1495b" if column == REFERENCE_AGENCY else None, label=column)
+if "All other agencies" in pivot:
+    ax.plot(pivot.index, pivot["All other agencies"], color="#999999", linestyle="--", label="All other agencies")
+ax.set_ylabel("Declined detainer requests")
+ax.set_xlabel("Detainer preparation month")
+ax.set_title("Declined detainer requests by month, Michigan agencies")
+ax.legend(frameon=False, fontsize=9)
+figman.render(fig, "michigan_declined_requests_by_month")
+
+# %% [markdown] tags=["markdown-template:refusals-question-4-heading"]
+# ## 4. What does ICE data record for people after a declined request?
+
+# %%
+post = load_post_request_outcomes(con, requests)
+q4 = requests.merge(post, on="request_id", how="left")
+q4["identified"] = q4["unique_identifier"].notna()
+q4["days_to_first_arrest"] = (q4["first_arrest_date"] - q4["detainer_prepare_date"]).dt.days
+q4["days_to_first_stay"] = (q4["first_stay_book_in_date"] - q4["detainer_prepare_date"]).dt.days
+for h in OUTCOME_HORIZONS_DAYS:
+    q4[f"arrest_within_{h}d"] = q4["days_to_first_arrest"].le(h) & q4["days_to_first_arrest"].notna()
+    q4[f"stay_within_{h}d"] = q4["days_to_first_stay"].le(h) & q4["days_to_first_stay"].notna()
+max_h = max(OUTCOME_HORIZONS_DAYS)
+# Only requests old enough to observe the longest horizon can be compared fairly.
+q4["observable_full_horizon"] = q4["detainer_prepare_date"] <= ICE_DATA_END - pd.Timedelta(days=max_h)
+q4["later_arrest_recorded"] = q4["arrests_on_or_after"].fillna(0) > 0
+q4["later_stay_recorded"] = q4["stays_on_or_after"].fillna(0) > 0
+q4["arrest_before_request"] = q4["arrests_before"].fillna(0) > 0
+
+cohort = q4[q4["identified"] & q4["observable_full_horizon"] & q4["outcome_group"].isin(
+    ["Declined by agency", "Booked into ICE custody", NO_OUTCOME])]
+q4_summary = cohort.groupby("outcome_group").agg(
+    requests=("request_id", "size"),
+    **{f"arrest_within_{h}d": (f"arrest_within_{h}d", "mean") for h in OUTCOME_HORIZONS_DAYS},
+    **{f"stay_within_{h}d": (f"stay_within_{h}d", "mean") for h in OUTCOME_HORIZONS_DAYS},
+    median_days_to_arrest=("days_to_first_arrest", "median"),
+    arrest_before_request=("arrest_before_request", "mean"),
+).reset_index()
+for column in q4_summary.columns:
+    if column.startswith(("arrest_within", "stay_within", "arrest_before")):
+        q4_summary[column] = (100 * q4_summary[column]).round(1)
+
+declined_detail = q4[q4["is_declined"]][[
+    "request_id", "agency_name", "detainer_prepare_date", "identified", "observable_full_horizon", "later_arrest_recorded",
+    "days_to_first_arrest", "first_arrest_method", "first_arrest_state", "later_stay_recorded", "days_to_first_stay",
+    "first_stay_release_reason", "first_stay_final_order", "arrest_before_request",
+]].sort_values(["agency_name", "detainer_prepare_date"])
+fmt_table(q4_summary, title=f"After the request: share with a later ICE arrest or detention stay (requests at least {max_h} days before {ICE_DATA_END:%Y-%m-%d}; % of requests)")
+
+# %% [markdown] tags=["markdown-template:refusals-question-4-summary"]
+# Among {n_dec} identified, fully observable declined requests statewide, **{arr90:.0f}% have a later ICE arrest recorded within 90 days** and {arr180:.0f}% within {max_h} days. For requests booked into ICE custody the corresponding figure is {b_arr180:.0f}% (the booked figure is high by construction because booking usually appears as an arrest). These are descriptive links on a shared person identifier, not evidence that declining caused or prevented any outcome. The request-level table `{table}` lists every request with its later arrests and stays.
+
+# %%
+def _pct(group, column):
+    row = q4_summary.loc[q4_summary["outcome_group"] == group]
+    return float(row[column].iloc[0]) if len(row) else float("nan")
+
+display(Markdown(render_markdown_template("refusals-question-4-summary", dict(
+    n_dec=int(q4_summary.loc[q4_summary["outcome_group"] == "Declined by agency", "requests"].sum()),
+    arr90=_pct("Declined by agency", "arrest_within_90d"), arr180=_pct("Declined by agency", f"arrest_within_{max_h}d"),
+    b_arr180=_pct("Booked into ICE custody", f"arrest_within_{max_h}d"), max_h=max_h, table=POST_REQUEST_TABLE),
+    notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+OUTPUT_TABLES[POST_REQUEST_TABLE] = q4[[
+    "request_id", "unique_identifier", "agency_name", "detainer_prepare_date", "detainer_lift_reason", "outcome_group",
+    "identified", "observable_full_horizon", "arrests_before", "arrests_on_or_after", "first_arrest_date", "days_to_first_arrest",
+    "first_arrest_method", "first_arrest_state", "stays_on_or_after", "first_stay_book_in_date", "days_to_first_stay",
+    "first_stay_release_reason", "first_stay_final_order", "first_stay_departed_date",
+]]
+
+# %%
+plot = q4_summary.set_index("outcome_group")[[f"arrest_within_{h}d" for h in OUTCOME_HORIZONS_DAYS]]
+plot.columns = [f"within {h} days" for h in OUTCOME_HORIZONS_DAYS]
+fig, ax = plt.subplots(figsize=(9, 5))
+plot.plot.bar(ax=ax, rot=0, color=["#9bbec6", "#4a8c9b", "#00526a"])
+ax.set_ylabel("Requests with a later ICE arrest (%)")
+ax.set_xlabel("")
+ax.set_title("Later ICE arrest of the same person, by how the detainer request was resolved")
+ax.legend(frameon=False)
+figman.render(fig, "michigan_post_request_arrests")
+
+# %% [markdown] tags=["markdown-template:refusals-question-5-heading"]
+# ## 5. Do the people differ between declined and honored requests?
+
+# %%
+crim_base = requests[requests["outcome_group"].isin(["Declined by agency", "Booked into ICE custody"])].copy()
+crim_base["detainer_prepared_criminality"] = crim_base["detainer_prepared_criminality"].fillna("Missing")
+crim_base["comparison_group"] = np.where(
+    crim_base["outcome_group"] == "Declined by agency", "Declined (all Michigan local agencies)",
+    np.where(crim_base["agency_name"] == REFERENCE_AGENCY, "Booked at OCSO", "Booked at other agencies"))
+q5 = (
+    crim_base.groupby(["comparison_group", "detainer_prepared_criminality"]).size().rename("requests").reset_index()
+)
+q5["share_of_group"] = (100 * q5["requests"] / q5.groupby("comparison_group")["requests"].transform("sum")).round(1)
+OUTPUT_TABLES[CRIMINALITY_TABLE] = q5
+fmt_table(q5.pivot(index="detainer_prepared_criminality", columns="comparison_group", values="share_of_group").reset_index(),
+          title="Criminality recorded on the detainer at preparation (% of requests in each group)")
+
+# %% [markdown] tags=["markdown-template:refusals-question-5-summary"]
+# Criminality is the classification ICE recorded when it prepared the request. Of {ocso_n:,} OCSO requests booked into custody, {ocso_no_conv:.0f}% involved a person with no conviction recorded at preparation (pending charges or immigration violation only). Among {dec_n:,} declined requests, the figure is {dec_no_conv:.0f}%.
+
+# %%
+def _share_not_convicted(group):
+    sub = crim_base[crim_base["comparison_group"] == group]
+    return len(sub), 100 * (sub["detainer_prepared_criminality"] != "1 Convicted Criminal").mean() if len(sub) else float("nan")
+
+ocso_n, ocso_nc = _share_not_convicted("Booked at OCSO")
+dec_n, dec_nc = _share_not_convicted("Declined (all Michigan local agencies)")
+display(Markdown(render_markdown_template("refusals-question-5-summary", dict(
+    ocso_n=ocso_n, ocso_no_conv=ocso_nc, dec_n=dec_n, dec_no_conv=dec_nc), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %% [markdown] tags=["markdown-template:refusals-question-6-heading"]
+# ## 6. How sensitive are the rankings to the definition of "refusal"?
+
+# %%
+definitions = {
+    "narrow_declined_over_all": ("Declined / all requests", lambda d: d["is_declined"], lambda d: d.index == d.index),
+    "declined_over_resolved": ("Declined / requests with a recorded outcome", lambda d: d["is_declined"], lambda d: d["outcome_group"] != NO_OUTCOME),
+    "declined_over_decided": ("Declined / (declined + booked)", lambda d: d["is_declined"], lambda d: d["outcome_group"].isin(["Declined by agency", "Booked into ICE custody"])),
+    "broad_declined_or_insufficient_notice": ("Declined or insufficient notice / all requests", lambda d: d["outcome_group"].isin(["Declined by agency", "Insufficient notice to ICE"]), lambda d: d.index == d.index),
+    "not_booked_among_resolved": ("Not booked / requests with recorded outcome excluding superseded", lambda d: d["outcome_group"].isin(
+        ["Declined by agency", "Insufficient notice to ICE", "Released or no longer in custody", "Withdrawn by ICE", "Other lift reason"]),
+        lambda d: ~d["outcome_group"].isin([NO_OUTCOME, "Superseded or duplicate"])),
+    "hold_requests_only_declined_over_all": ("Declined / all requests, hold requests only (excludes notification-only)", lambda d: d["is_declined"],
+        lambda d: d["detainer_type"] == "Detainer request"),
+}
+rows = []
+for key, (label, numerator, universe) in definitions.items():
+    for agency, sub in requests.groupby("agency_name"):
+        sub_u = sub[universe(sub)]
+        n, k = len(sub_u), int(numerator(sub_u).sum())
+        lo, hi = wilson_interval(k, n)
+        rows.append(dict(definition=key, definition_label=label, agency_name=agency, numerator=k, denominator=n,
+                         share=round(100 * k / n, 1) if n else np.nan, ci_low=round(100 * lo, 1), ci_high=round(100 * hi, 1)))
+q6 = pd.DataFrame(rows)
+q6["rank_among_agencies_min_requests"] = np.nan
+eligible = q6["agency_name"].isin(q2.loc[q2["meets_min_requests"], "agency_name"])
+q6.loc[eligible, "rank_among_agencies_min_requests"] = q6[eligible].groupby("definition")["share"].rank(ascending=False, method="min")
+OUTPUT_TABLES[SENSITIVITY_TABLE] = q6
+fmt_table(
+    q6[q6["agency_name"].isin(focus)].pivot(index="agency_name", columns="definition", values="share").reset_index(),
+    title="Refusal share (%) under each definition, focus agencies",
+)
+
+# %% [markdown] tags=["markdown-template:refusals-question-6-summary"]
+# Is Washtenaw County the highest-ranked agency (among agencies with at least the minimum request count) under every definition? **{top_consistent}.** The broader "not booked" definition mixes in ICE-side withdrawals and releases, so it should be read as an upper bound rather than as agency refusals. OCSO's share under the broadest definition is {ocso_broad:.1f}%.
+
+# %%
+tops = q6[q6["rank_among_agencies_min_requests"] == 1].groupby("definition")["agency_name"].first()
+top_consistent = "Yes" if tops.nunique() == 1 and tops.iloc[0] == "Washtenaw County" else "No — top agency by definition: " + "; ".join(f"{d}: {a}" for d, a in tops.items())
+ocso_broad = float(q6[(q6["agency_name"] == REFERENCE_AGENCY) & (q6["definition"] == "not_booked_among_resolved")]["share"].iloc[0])
+display(Markdown(render_markdown_template("refusals-question-6-summary", dict(
+    top_consistent=top_consistent, ocso_broad=ocso_broad), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Exports
+#
+# Data sheets are written as tab-separated files next to the figures. `michigan_detainer_requests` has one row per retained request and is the base for every other sheet.
+
+# %%
+request_columns = [
+    "request_id", "unique_identifier", "detainer_prepare_date", "detainer_prepare_month", "detainer_lift_reason", "outcome_group",
+    "is_declined", "detainer_type", "detainer_prepared_criminality", "detainer_prep_threat_level", "detention_facility_code",
+    "detention_facility", "agency_name", "agency_type", "county_fips", "county_name", "include_in_comparison",
+    "file_original", "sheet_original", "row_original",
+]
+OUTPUT_TABLES[REQUESTS_TABLE] = all_requests[request_columns].sort_values(["detainer_prepare_date", "request_id"])
+for name, frame in OUTPUT_TABLES.items():
+    path = ANALYSIS_DIR / f"{name}.tsv"
+    frame.to_csv(path, sep="\t", index=False)
+    print(f"{path.name}: {len(frame):,} rows")
