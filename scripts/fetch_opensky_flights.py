@@ -2,7 +2,10 @@
 
 Usage::
 
-    OPENSKY_CREDENTIALS=/path/to/credentials.json python scripts/fetch_opensky_flights.py
+    OPENSKY_CREDENTIALS=/path/to/credentials.json python scripts/fetch_opensky_flights.py [--arrivals-only] [--controls N]
+
+``--arrivals-only`` halves the credit cost. ``--controls N`` also fetches N days on which the extract lists no
+flight, as a false-positive check.
 
 Resumable: days already in the cache are skipped, and the script stops cleanly when the daily credit
 allowance runs low. Run it again after the allowance resets. Output goes to ``data/yip/opensky/``.
@@ -48,14 +51,28 @@ def prioritized_flight_days() -> list[dt.date]:
     return first_of_month + batch + rest[::7] + [d for i, d in enumerate(rest) if i % 7]
 
 
+def control_days(flight: list[dt.date], count: int) -> list[dt.date]:
+    """Evenly spaced dates between the first and last flight day on which the extract lists no flight."""
+    flight_set = set(flight)
+    quiet = [flight[0] + dt.timedelta(days=i) for i in range((flight[-1] - flight[0]).days + 1)]
+    quiet = [d for d in quiet if d not in flight_set]
+    step = max(1, len(quiet) // max(count, 1))
+    return quiet[::step][:count]
+
+
 def main() -> int:
     credentials = os.environ.get("OPENSKY_CREDENTIALS")
     if not credentials:
         print("Set OPENSKY_CREDENTIALS to the path of your credentials.json", file=sys.stderr)
         return 2
+    arrivals_only = "--arrivals-only" in sys.argv
+    controls = int(sys.argv[sys.argv.index("--controls") + 1]) if "--controls" in sys.argv else 0
     days = prioritized_flight_days()
-    print(f"{len(days)} flight days in the extract; cache: {CACHE_DIR}")
-    fetched, skipped = fetch_airport_days(OpenSkyClient(credentials), AIRPORT, days, CACHE_DIR)
+    if controls:  # no-flight comparison days go first so a short run still gets them
+        days = control_days(sorted(days), controls) + days
+    kinds = ("arrival",) if arrivals_only else ("arrival", "departure")
+    print(f"{len(days)} days ({controls} controls); kinds={kinds}; cache: {CACHE_DIR}")
+    fetched, skipped = fetch_airport_days(OpenSkyClient(credentials), AIRPORT, days, CACHE_DIR, kinds=kinds)
     print(f"Fetched {fetched} files, skipped {skipped} already cached.")
     return 0
 
