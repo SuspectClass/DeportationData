@@ -1,0 +1,864 @@
+# ---
+# jupyter:
+#   jupytext:
+#     formats: ipynb,py:percent
+#     notebook_metadata_filter: all
+#     text_representation:
+#       extension: .py
+#       format_name: percent
+#       format_version: '1.3'
+#       jupytext_version: 1.19.6
+#   kernelspec:
+#     display_name: .venv
+#     language: python
+#     name: python3
+# ---
+
+# %% [markdown] tags=["report_internal"]
+# # Willow Run Airport in the Deportation Pipeline
+#
+# This notebook asks how Willow Run Airport (Ypsilanti, Michigan; `YIP`) fits into the path that takes people from Michigan detention to deportation. It combines two sources: ICE detention-stint records (who left Michigan facilities, when, and for where) and the Human Rights First ICE Flight Monitor extract of outbound flight segments from Willow Run (`data/yip`). It reports aggregates only; no person-level rows are exported.
+#
+# Source limits to keep in mind throughout: the flight data give **dates and routes, not passengers**; the detention data give **facility book-in/book-out times, not transport mode**. The link between them is a date match.
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Setup
+
+# %% tags=["parameters"]
+# Papermill may override these. Leave as None for normal interactive runs (outputs go to ../exports).
+OUTPUT_ROOT = None
+TEMPLATE_NOTEBOOK_PATH = None
+
+# %%
+import os
+import sys
+import warnings
+from pathlib import Path
+
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from IPython.display import Markdown, display
+
+NOTEBOOK_DIR = os.getcwd()
+if not os.path.isdir(os.path.join(NOTEBOOK_DIR, "deportation")):
+    candidates = [os.path.join(NOTEBOOK_DIR, "code"), os.path.dirname(NOTEBOOK_DIR)]
+    NOTEBOOK_DIR = next((p for p in candidates if os.path.isdir(os.path.join(p, "deportation"))), NOTEBOOK_DIR)
+if NOTEBOOK_DIR not in sys.path:
+    sys.path.insert(0, NOTEBOOK_DIR)
+
+REPORT_TEMPLATE_NOTEBOOK_PATH = (
+    Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH
+    else Path(NOTEBOOK_DIR) / "willow_run_pipeline_report.ipynb"
+)
+
+from deportation.config import BASE_DIR, DATASET_FILES, validate_required_files
+from deportation.db import get_default_con, query
+from deportation.report_templates import render_markdown_template
+from deportation.maps import albers, arc, draw_states, label_point, load_state_outlines, project_point
+from deportation.report_figures import FigureManager, create_layered_sankey
+from deportation.analysis import fmt_table
+
+YIP_DIR = Path(BASE_DIR) / "data" / "yip"
+YIP_DAILY_PATH = YIP_DIR / "yip_outbound_domestic_transfer_flights_by_day_2026.csv"
+YIP_SEGMENTS_PATH = YIP_DIR / "yip_outbound_route_segments_by_day_2026.csv"
+YIP_MONTHLY_PATH = YIP_DIR / "yip_outbound_monthly_summary_2026.csv"
+FACILITIES_PATH = Path(BASE_DIR) / "County Jails" / "Detention Utilization " / "facilities.csv"
+STATE_OUTLINES_PATH = Path(BASE_DIR) / "data" / "geography" / "us_state_outlines_2023_20m.json"
+
+validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
+validate_required_files({
+    "yip_daily": YIP_DAILY_PATH, "yip_segments": YIP_SEGMENTS_PATH, "yip_monthly": YIP_MONTHLY_PATH,
+    "facilities": FACILITIES_PATH, "state_outlines": STATE_OUTLINES_PATH,
+}, label="Willow Run report inputs")
+
+warnings.filterwarnings("ignore")
+pd.set_option("display.max_columns", None)
+pd.set_option("display.width", 1000)
+plt.rcParams["figure.figsize"] = (11, 6)
+plt.rcParams["font.size"] = 11
+
+TEAL, RED, GRAY, DARK = "#00798c", "#d1495b", "#b8b8b8", "#2b2b2b"
+ORIGIN_COLORS = {"NRLKCMI": "#00798c", "CALHOMI": "#edae49", "MONROMI": "#d1495b", "STCLAMI": "#30638e", "other": "#9a9a9a"}
+WINDOW_START = pd.Timestamp("2026-01-01")        # the flight extract begins here
+NEAR_STATES = ("OH", "IN", "IL", "WI")           # neighboring states reachable by road; excluded from "far" transfers
+MAX_GAP_HOURS = 12                               # book-out to next book-in; short gaps imply air or long scheduled transport
+BATCH_MIN = 20                                   # people leaving Michigan in a day to call it a "batch day"
+YIP_LAT_LON = (42.2379, -83.5304)                # Willow Run Airport (FAA, KYIP)
+OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
+ANALYSIS_DIR = OUTPUT_BASE_DIR / "analysis-willow-run"
+ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
+figman = FigureManager(ANALYSIS_DIR, number_figures=False)
+
+con = get_default_con()
+OUTPUT_TABLES = {}
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Flights and transfers
+#
+# **Flights.** The Human Rights First extract lists one row per outbound flight segment from `YIP` (for example `Milwaukee → Ypsilanti → Alexandria`). A segment is a leg of a flight chain the Monitor classified as an ICE domestic transfer; it is not a passenger count.
+#
+# **Transfers.** A *transfer* is a Michigan facility book-out followed, within the same detention stay, by a book-in at a facility in another state within 12 hours. The main analysis excludes neighboring Ohio, Indiana, Illinois and Wisconsin, which can be reached by road. Dates use Eastern time. The window ends the day before the latest detention book-in so the final day is complete.
+
+# %%
+STAY_DATA_END = pd.Timestamp(query("SELECT MAX(CAST(stay_book_in_date_time AS DATE)) AS d FROM detention_stays", con=con)["d"].iloc[0])
+WINDOW_END = STAY_DATA_END - pd.Timedelta(days=1)
+
+flights_daily = pd.read_csv(YIP_DAILY_PATH, parse_dates=["date"]).rename(columns={"outbound_domestic_transfer_flights": "flights"})
+segments = pd.read_csv(YIP_SEGMENTS_PATH, parse_dates=["date"])
+monthly_flights = pd.read_csv(YIP_MONTHLY_PATH)
+monthly_flights["month"] = pd.to_datetime(monthly_flights["month"])
+flight_dates_all = set(flights_daily.loc[flights_daily["flights"] > 0, "date"])
+flight_dates_window = {d for d in flight_dates_all if WINDOW_START <= d <= WINDOW_END}
+
+moves_all = query(f"""
+    WITH s AS (
+        SELECT stay_ID, unique_identifier AS uid, detention_facility_code AS fac, state AS st,
+               book_in_date_time AS bi, book_out_date_time AS bo,
+               ROW_NUMBER() OVER (PARTITION BY stay_ID ORDER BY book_in_date_time, book_out_date_time) AS o
+        FROM detention_stints
+        WHERE NOT COALESCE(duplicate_drop_row, FALSE) AND unique_identifier IS NOT NULL
+    ), last_departure AS (
+        SELECT stay_ID, MAX(departed_date) AS departed_date, ARG_MAX(departure_country, departed_date) AS departure_country
+        FROM detention_stints GROUP BY stay_ID
+    )
+    SELECT a.stay_ID, a.uid, a.fac AS from_fac, b.fac AS to_fac, b.st AS to_state,
+           CAST((a.bo AT TIME ZONE 'America/New_York') AS DATE) AS move_date,
+           EPOCH(b.bi - a.bo) / 3600.0 AS gap_hours,
+           d.departed_date, d.departure_country
+    FROM s a
+    JOIN s b ON a.stay_ID = b.stay_ID AND b.o = a.o + 1
+    LEFT JOIN last_departure d ON d.stay_ID = a.stay_ID
+    WHERE a.st = 'MI' AND b.st IS NOT NULL AND b.st <> 'MI' AND b.bi >= a.bo
+      AND EPOCH(b.bi - a.bo) / 3600.0 <= 24
+      AND a.bo >= TIMESTAMPTZ '{WINDOW_START:%Y-%m-%d}'
+      AND a.bo < TIMESTAMPTZ '{(WINDOW_END + pd.Timedelta(days=1)):%Y-%m-%d}'
+""", con=con)
+moves_all["move_date"] = pd.to_datetime(moves_all["move_date"])
+moves_all["departed_date"] = pd.to_datetime(moves_all["departed_date"])
+moves_all["origin_group"] = moves_all["from_fac"].where(moves_all["from_fac"].isin(ORIGIN_COLORS), "other")
+
+moves = moves_all[(moves_all["gap_hours"] <= MAX_GAP_HOURS) & ~moves_all["to_state"].isin(NEAR_STATES)].copy()
+moves["on_flight_day"] = moves["move_date"].isin(flight_dates_window)
+flight_moves = moves[moves["on_flight_day"]].copy()
+flight_moves["days_to_departure"] = (flight_moves["departed_date"] - flight_moves["move_date"]).dt.days
+
+calendar = pd.DataFrame({"date": pd.date_range(WINDOW_START, WINDOW_END)})
+daily_moves = moves.groupby("move_date").size().rename("moves").reset_index().rename(columns={"move_date": "date"})
+calendar = (calendar.merge(daily_moves, on="date", how="left").fillna({"moves": 0})
+            .assign(flight_day=lambda d: d["date"].isin(flight_dates_window), batch_day=lambda d: d["moves"] >= BATCH_MIN))
+
+facilities = pd.read_csv(FACILITIES_PATH).set_index("detention_facility_code")
+FACILITY_LABELS = {
+    "NRLKCMI": "North Lake (Baldwin, MI)", "CALHOMI": "Calhoun County (Battle Creek, MI)", "MONROMI": "Monroe County (MI)",
+    "STCLAMI": "St. Clair County (Port Huron, MI)", "CHIPPMI": "Chippewa County (MI)",
+    "JENADLA": "LaSalle ICE Processing Center (Jena, LA)", "JENATLA": "Alexandria Staging Facility (LA)",
+    "LAWINCI": "Winn Correctional (Winnfield, LA)", "ADAMSMS": "Adams County (Natchez, MS)", "PIC": "Port Isabel (Los Fresnos, TX)",
+    "JKPCCLA": "Jackson Parish (Jonesboro, LA)", "PINEPLA": "Pine Prairie (LA)", "RWCCMLA": "Richwood (Monroe, LA)",
+    "RVRCCLA": "River Correctional (Ferriday, LA)", "URSLATX": "Ursula (McAllen, TX)",
+}
+
+def facility_label(code: str) -> str:
+    if code in FACILITY_LABELS:
+        return FACILITY_LABELS[code]
+    if code in facilities.index:
+        row = facilities.loc[code]
+        return f"{row['detention_facility_name']} ({row['city']}, {row['state']})"
+    return code
+
+print(f"Window: {WINDOW_START:%Y-%m-%d} through {WINDOW_END:%Y-%m-%d} (latest detention book-in {STAY_DATA_END:%Y-%m-%d}); flight extract through {flights_daily['date'].max():%Y-%m-%d}")
+print(f"Transfers out of Michigan (any state, up to 24h): {len(moves_all):,}; far-state transfers within {MAX_GAP_HOURS}h: {len(moves):,}; on flight days: {len(flight_moves):,} ({flight_moves['uid'].nunique():,} people)")
+
+# %% [markdown] tags=["markdown-template:wr-intro"]
+# # Willow Run Airport in the Deportation Pipeline
+#
+# Between {start:%B %-d} and {end:%B %-d, %Y}, ICE detention records show **{n_moves:,} transfers** of people from Michigan detention facilities to facilities in distant states on days when the Human Rights First ICE Flight Monitor lists an outbound ICE flight from Willow Run Airport in Ypsilanti ({n_people:,} people). {pct_departed:.0%} of those transfers are followed by a recorded departure from the United States, a median of **{med_days:.0f} days** after the person left Michigan.
+#
+# This report follows that path in four steps: the flights, the people who appear to be moved, where they go, and how quickly the journey ends. A final section explains how closely the two data sources agree, and what they cannot show.
+
+# %%
+display(Markdown(render_markdown_template("wr-intro", dict(
+    start=WINDOW_START, end=WINDOW_END, n_moves=len(flight_moves), n_people=flight_moves["uid"].nunique(),
+    pct_departed=flight_moves["departed_date"].notna().mean(), med_days=flight_moves["days_to_departure"].median(),
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %% [markdown]
+# ## 1. How often do ICE flights leave Willow Run?
+
+# %%
+seg_total = int(segments["flights"].sum())
+seg_dates = segments["date"].nunique()
+alex_segments = int(segments.loc[segments["next_city"].eq("Alexandria, LA"), "flights"].sum())
+harlingen_segments = int(segments.loc[segments["next_city"].eq("Harlingen, TX"), "flights"].sum())
+flight_day_calendar = flights_daily.loc[flights_daily["flights"] > 0].copy()
+weekday_counts = flight_day_calendar["date"].dt.day_name().value_counts()
+top_weekdays = list(weekday_counts.index[:3])
+top_weekday_share = weekday_counts.iloc[:3].sum() / weekday_counts.sum()
+peak_month_row = monthly_flights.loc[monthly_flights["outbound_transfer_flights"].idxmax()]
+first_month_row, last_month_row = monthly_flights.iloc[0], monthly_flights.iloc[-1]
+last_segment_date = segments["date"].max()
+
+OUTPUT_TABLES["willow_run_flights_by_month"] = monthly_flights.assign(month=monthly_flights["month"].dt.strftime("%Y-%m"))
+OUTPUT_TABLES["willow_run_flights_by_weekday"] = (
+    weekday_counts.rename_axis("weekday").rename("flight_days").reset_index())
+
+def _join_names(names):
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" and {names[-1]}"
+
+# %% [markdown] tags=["markdown-template:wr-flights-summary"]
+# The Flight Monitor extract lists **{n_segments} outbound flight segments** from Willow Run on {n_dates} dates between {first:%B %-d} and {last:%B %-d, %Y}. **{alex} of them ({alex_pct:.0%}) continue next to Alexandria, Louisiana**, the busiest domestic-transfer location in the Monitor's June 2026 report, and {harlingen} to Harlingen, Texas. Monthly segments rose from {jan_n} in January to {peak_n} in {peak_month} and stood at {last_n} in {last_month}. For context, the Monitor's February 2026 report counts 88 flights departing Ypsilanti in all of 2025.
+#
+# The flights keep a schedule. {top_days} account for {top_share:.0%} of flight days.
+#
+# These are segments, not people. The extract notes that two outbound segments to Milwaukee and one to Denver appear to be empty repositioning legs.
+
+# %%
+display(Markdown(render_markdown_template("wr-flights-summary", dict(
+    n_segments=seg_total, n_dates=seg_dates, first=segments["date"].min(), last=last_segment_date,
+    alex=alex_segments, alex_pct=alex_segments / seg_total, harlingen=harlingen_segments,
+    jan_n=int(first_month_row["outbound_transfer_flights"]), peak_n=int(peak_month_row["outbound_transfer_flights"]),
+    peak_month=f"{peak_month_row['month']:%B}", last_n=int(last_month_row["outbound_transfer_flights"]), last_month=f"{last_month_row['month']:%B}",
+    top_days=_join_names(f"{d}s" for d in top_weekdays), top_share=top_weekday_share,
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 5), gridspec_kw={"width_ratios": [2.2, 1]})
+x = np.arange(len(monthly_flights))
+bottom = np.zeros(len(monthly_flights))
+for col, label, color in [("to_alexandria_la", "Next stop Alexandria, LA", RED), ("to_harlingen_tx", "Harlingen, TX", "#edae49"),
+                          ("to_other_destinations", "Other", GRAY)]:
+    ax.bar(x, monthly_flights[col], bottom=bottom, color=color, label=label, width=0.72)
+    bottom += monthly_flights[col].to_numpy()
+for xi, total in zip(x, monthly_flights["outbound_transfer_flights"]):
+    ax.text(xi, total + 0.3, int(total), ha="center", fontsize=10, fontweight="bold")
+ax.set_xticks(x, [f"{m:%b}" for m in monthly_flights["month"]])
+ax.set_ylabel("Outbound flight segments from Willow Run")
+ax.set_title("ICE flight segments leaving Willow Run, 2026", loc="left", fontweight="bold")
+ax.legend(frameon=False, loc="upper left")
+ax.set_ylim(0, monthly_flights["outbound_transfer_flights"].max() * 1.18)
+ax.spines[["top", "right"]].set_visible(False)
+
+order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+wk = weekday_counts.reindex(order).fillna(0)
+ax2.bar([d[:3] for d in order], wk.values, color=[TEAL if d in top_weekdays else GRAY for d in order])
+for xi, v in enumerate(wk.values):
+    ax2.text(xi, v + 1, int(v), ha="center", fontsize=10)
+ax2.set_title("Days with a flight, by weekday", loc="left", fontweight="bold")
+ax2.set_ylim(0, wk.max() * 1.15)
+ax2.spines[["top", "right"]].set_visible(False)
+fig.text(0.01, -0.03, "Source: Human Rights First ICE Flight Monitor extract (data/yip). Segments in flight chains the Monitor classified as domestic transfers; not counts of people.",
+         fontsize=9, color="#555")
+figman.render(fig, "willow_run_flights_by_month")
+
+# %% [markdown]
+# ## 2. Who appears to be moved on those days?
+
+# %%
+flight_day_calendar_w = calendar[calendar["flight_day"]]
+avg_flight = flight_day_calendar_w["moves"].mean()
+avg_other = calendar.loc[~calendar["flight_day"], "moves"].mean()
+origin_totals = flight_moves["from_fac"].value_counts()
+peak_row = calendar.loc[calendar["moves"].idxmax()]
+n_big = int(calendar["batch_day"].sum())
+n_big_with_flight = int((calendar["batch_day"] & calendar["flight_day"]).sum())
+
+origin_table = (flight_moves.groupby("from_fac").size().rename("transfers").reset_index()
+                .assign(facility=lambda d: d["from_fac"].map(facility_label), share=lambda d: d["transfers"] / d["transfers"].sum())
+                .sort_values("transfers", ascending=False))
+OUTPUT_TABLES["willow_run_transfers_by_origin"] = origin_table.round(4)
+OUTPUT_TABLES["willow_run_daily_transfers"] = (
+    moves.groupby(["move_date", "origin_group"]).size().rename("transfers").reset_index()
+    .assign(flight_day=lambda d: d["move_date"].isin(flight_dates_window)).rename(columns={"move_date": "date"}))
+
+# %% [markdown] tags=["markdown-template:wr-people-summary"]
+# On the {n_flight_days} days in this window with a listed Willow Run flight, **{avg_flight:.0f} people a day on average left Michigan facilities for distant states**; on the other {n_other_days} days the average was {avg_other:.1f}. The largest day was {peak_date:%B %-d, %Y}, when {peak_n} people left. {top_origin_pct:.0%} of the transfers came from North Lake Correctional Facility in Baldwin, the rest mainly from the Calhoun, Monroe and St. Clair county jails.
+#
+# **{n_big_with_flight} of the {n_big} days on which {batch_min} or more people left Michigan had a listed flight.** The timeline below puts the two together.
+
+# %%
+display(Markdown(render_markdown_template("wr-people-summary", dict(
+    n_flight_days=int(calendar["flight_day"].sum()), n_other_days=int((~calendar["flight_day"]).sum()),
+    avg_flight=avg_flight, avg_other=avg_other, peak_date=peak_row["date"], peak_n=int(peak_row["moves"]),
+    top_origin_pct=origin_totals.get("NRLKCMI", 0) / origin_totals.sum(),
+    n_big_with_flight=n_big_with_flight, n_big=n_big, batch_min=BATCH_MIN,
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+fmt_table(origin_table[["facility", "transfers", "share"]].assign(share=lambda d: (d["share"] * 100).round(1).astype(str) + "%"),
+          title="Transfers out of Michigan on flight days, by origin facility")
+
+# %%
+fig, (ax, axf) = plt.subplots(2, 1, figsize=(13, 6.8), sharex=True, gridspec_kw={"height_ratios": [5, 1]})
+bottoms = np.zeros(len(calendar))
+for group in ["NRLKCMI", "CALHOMI", "MONROMI", "STCLAMI", "other"]:
+    counts = (moves[moves["origin_group"] == group].groupby("move_date").size().reindex(calendar["date"]).fillna(0).to_numpy())
+    label = {"other": "Other Michigan facilities"}.get(group, facility_label(group))
+    ax.bar(calendar["date"], counts, bottom=bottoms, color=ORIGIN_COLORS[group], width=1.0, label=label)
+    bottoms += counts
+ax.set_ylabel("People leaving Michigan for\ndistant states, per day")
+ax.set_title("People leaving Michigan detention for other states, and Willow Run flight days, 2026", loc="left", fontweight="bold")
+ax.set_ylim(0, calendar["moves"].max() * 1.2)
+ax.legend(frameon=False, loc="upper right", ncol=1, fontsize=9.5)
+ax.spines[["top", "right"]].set_visible(False)
+ax.annotate(f"{int(peak_row['moves'])} people\n{peak_row['date']:%b %-d}", xy=(peak_row["date"], peak_row["moves"]),
+            xytext=(peak_row["date"] + pd.Timedelta(days=9), peak_row["moves"] - 3), fontsize=10, fontweight="bold",
+            arrowprops=dict(arrowstyle="-", color=DARK))
+no_flight_big = calendar[calendar["batch_day"] & ~calendar["flight_day"]]
+if len(no_flight_big):
+    ax.scatter(no_flight_big["date"], no_flight_big["moves"] + 2.5, marker="v", color=DARK, s=36, zorder=5)
+    ax.annotate(f"{len(no_flight_big)} days with {BATCH_MIN}+ people\nand no listed flight",
+                xy=(no_flight_big["date"].mean(), no_flight_big["moves"].max() + 5), xytext=(no_flight_big["date"].mean() - pd.Timedelta(days=24), 58),
+                ha="center", fontsize=9, color=DARK, arrowprops=dict(arrowstyle="-", color=DARK, linewidth=0.8))
+
+for d in sorted(flight_dates_window):
+    axf.vlines(d, 0, 1, color=RED, linewidth=1.6)
+axf.set_yticks([])
+axf.set_ylim(0, 1)
+axf.set_ylabel("Flight\ndays", rotation=0, ha="right", va="center")
+axf.spines[["top", "right", "left"]].set_visible(False)
+axf.xaxis.set_major_locator(mdates.MonthLocator())
+axf.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+axf.set_xlim(WINDOW_START - pd.Timedelta(days=1), WINDOW_END + pd.Timedelta(days=1))
+fig.text(0.01, 0.0, f"Sources: ICE detention stints (transfers within {MAX_GAP_HOURS} hours to a facility outside Michigan and its neighbors OH, IN, IL, WI); "
+         "Human Rights First ICE Flight Monitor extract (flight days). The match is by date only.", fontsize=9, color="#555")
+fig.tight_layout(rect=(0, 0.03, 1, 1))
+figman.render(fig, "willow_run_michigan_transfers_and_flights")
+
+# %% [markdown]
+# ## 3. Where do the flights lead?
+
+# %%
+dest_table = (flight_moves.groupby(["to_state", "to_fac"]).size().rename("transfers").reset_index()
+              .assign(facility=lambda d: d["to_fac"].map(facility_label), share=lambda d: d["transfers"] / d["transfers"].sum())
+              .sort_values("transfers", ascending=False))
+state_share = flight_moves["to_state"].value_counts(normalize=True)
+OUTPUT_TABLES["willow_run_transfers_by_destination"] = dest_table.round(4)
+
+# %% [markdown] tags=["markdown-template:wr-destination-summary"]
+# **{la_pct:.0%} of the transfers on flight days went to Louisiana facilities, {ms_pct:.0%} to Mississippi and {tx_pct:.0%} to Texas.** The largest single destinations are {top1}, {top2} and {top3}. The flights themselves usually land at Alexandria, so the onward leg to other facilities is likely ground transport; the detention records show only the facilities, not the transport.
+#
+# The map draws the transfers as flows through Willow Run. Line widths are proportional to the number of transfers; they show movements between facilities, not flight paths.
+
+# %%
+top3 = dest_table["facility"].head(3).tolist()
+display(Markdown(render_markdown_template("wr-destination-summary", dict(
+    la_pct=state_share.get("LA", 0), ms_pct=state_share.get("MS", 0), tx_pct=state_share.get("TX", 0),
+    top1=top3[0], top2=top3[1], top3=top3[2],
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+fmt_table(dest_table.head(10)[["facility", "transfers", "share"]].assign(share=lambda d: (d["share"] * 100).round(1).astype(str) + "%"),
+          title="Where people were booked next, top 10 destination facilities")
+
+# %%
+state_outlines = load_state_outlines(STATE_OUTLINES_PATH)
+
+def facility_xy(code):
+    row = facilities.loc[code]
+    return project_point(row["longitude"], row["latitude"])
+
+yip_xy = project_point(YIP_LAT_LON[1], YIP_LAT_LON[0])
+origin_flow = flight_moves.groupby("from_fac").size()
+dest_flow = flight_moves.groupby("to_fac").size()
+max_flow = max(origin_flow.max(), dest_flow.max())
+MAP_COLORS = {"LA": RED, "MS": "#e07a5f", "TX": "#edae49"}
+
+fig = plt.figure(figsize=(14, 7.6))
+gs = fig.add_gridspec(1, 2, width_ratios=[1.55, 1], wspace=0.04)
+ax = fig.add_subplot(gs[0])
+axm = fig.add_subplot(gs[1])
+
+# Main map: Michigan to the Gulf
+draw_states(ax, state_outlines)
+for code, n in dest_flow.items():
+    if n < 25 or code not in facilities.index:
+        continue
+    xy = facility_xy(code)
+    state = facilities.loc[code, "state"]
+    pts = arc(yip_xy, xy, bend=-0.12)
+    ax.plot(pts[:, 0], pts[:, 1], color=MAP_COLORS.get(state, GRAY), linewidth=0.8 + 9 * n / max_flow, alpha=0.55, solid_capstyle="round", zorder=3)
+    ax.scatter(*xy, s=30 + 220 * n / max_flow, color=MAP_COLORS.get(state, GRAY), edgecolor="white", linewidth=0.8, zorder=5)
+origin_flow = origin_flow[origin_flow >= 25]   # drop facilities with only a handful of transfers (e.g., one from Chippewa County)
+for code, n in origin_flow.items():
+    if code not in facilities.index:
+        continue
+    xy = facility_xy(code)
+    pts = arc(xy, yip_xy, bend=0.25)
+    ax.plot(pts[:, 0], pts[:, 1], color=TEAL, linewidth=0.8 + 9 * n / max_flow, alpha=0.5, solid_capstyle="round", zorder=3)
+ax.scatter(*yip_xy, marker="*", s=420, color=DARK, edgecolor="white", linewidth=1.2, zorder=7)
+
+label_point(ax, yip_xy, "Willow Run\nAirport (YIP)", 14, 14, weight="bold")
+label_point(ax, facility_xy("JENATLA"), "Louisiana facilities\n(Jena, Alexandria, Winn)", -14, -4, ha="right")
+label_point(ax, facility_xy("ADAMSMS"), "Adams Co., MS", 14, -10)
+label_point(ax, facility_xy("PIC"), "Port Isabel, TX", 12, 8)
+label_point(ax, facility_xy("NRLKCMI"), "North Lake", -10, 8, ha="right")
+mapped_codes = [c for c in list(origin_flow.index) + [c for c, n in dest_flow.items() if n >= 25] if c in facilities.index]
+pts_all = np.array([facility_xy(c) for c in mapped_codes] + [yip_xy])
+pad = 0.05
+ax.set_xlim(pts_all[:, 0].min() - pad * 2.2, pts_all[:, 0].max() + pad * 1.6)
+ax.set_ylim(pts_all[:, 1].min() - pad, pts_all[:, 1].max() + pad * 1.2)
+ax.set_aspect("equal")
+ax.axis("off")
+ax.set_title("From Michigan facilities, through Willow Run, to the Gulf South", loc="left", fontweight="bold")
+
+# Michigan close-up
+draw_states(axm, state_outlines, only=("MI", "OH", "IN", "WI", "IL", "ON"))
+mx, my = albers(np.array([-87.6, -82.0]), np.array([41.55, 44.7]))
+for code, n in origin_flow.items():
+    if code not in facilities.index or facilities.loc[code, "state"] != "MI":
+        continue
+    xy = facility_xy(code)
+    pts = arc(xy, yip_xy, bend=0.25)
+    axm.plot(pts[:, 0], pts[:, 1], color=TEAL, linewidth=0.8 + 9 * n / max_flow, alpha=0.5, solid_capstyle="round", zorder=3)
+    axm.scatter(*xy, s=40 + 260 * n / max_flow, color=ORIGIN_COLORS.get(code, GRAY), edgecolor="white", linewidth=0.8, zorder=5)
+    short = facility_label(code).split(" (")[0]
+    label_point(axm, xy, f"{short}\n{int(n):,} transfers", 10 if code != "CALHOMI" else -10, {"NRLKCMI": 0, "CALHOMI": -14, "MONROMI": -20, "STCLAMI": 12}.get(code, 0), ha="left" if code != "CALHOMI" else "right", size=9)
+axm.scatter(*yip_xy, marker="*", s=420, color=DARK, edgecolor="white", linewidth=1.2, zorder=7)
+label_point(axm, yip_xy, "Willow Run (YIP)", -12, 16, ha="right", weight="bold", size=9.5)
+axm.set_xlim(mx[0], mx[1])
+axm.set_ylim(my[0], my[1])
+axm.set_aspect("equal")
+axm.axis("off")
+axm.set_title("Where the flights fill up: Michigan facilities", loc="left", fontweight="bold")
+import textwrap
+fig.canvas.draw()
+ax.apply_aspect()
+axm.apply_aspect()
+caption_y = min(ax.get_position().y0, axm.get_position().y0) - 0.02
+fig.text(0.01, caption_y, textwrap.fill(
+    f"Line widths are proportional to the number of transfers on Willow Run flight days, {WINDOW_START:%b %-d} to {WINDOW_END:%b %-d, %Y}. "
+    "Lines connect facilities through the airport; they do not show flight paths. Facilities with fewer than 25 transfers are not drawn. Sources: ICE detention stints; "
+    "Human Rights First ICE Flight Monitor extract; ICE facility locations; Census cartographic boundary files (2023).", width=170),
+    fontsize=8.5, color="#555", va="top")
+figman.render(fig, "willow_run_pipeline_map")
+
+# %%
+sankey_dest_top = dest_table.head(7)["to_fac"].tolist()
+sankey_countries = ["Mexico", "Venezuela", "Guatemala", "Honduras"]
+sk = flight_moves.copy()
+sk["origin"] = sk["from_fac"].map(lambda c: facility_label(c).split(" (")[0] if c in ORIGIN_COLORS else "Other Michigan facilities")
+sk["airport"] = "Willow Run Airport"
+SANKEY_SHORT = {"JENADLA": "LaSalle, Jena (LA)", "LAWINCI": "Winn, Winnfield (LA)", "ADAMSMS": "Adams County (MS)", "PIC": "Port Isabel (TX)",
+                "JKPCCLA": "Jackson Parish (LA)", "JENATLA": "Alexandria Staging (LA)", "PINEPLA": "Pine Prairie (LA)"}
+sk["next_facility"] = sk["to_fac"].map(lambda c: SANKEY_SHORT.get(c, facility_label(c)) if c in sankey_dest_top else "Other facilities")
+country = sk["departure_country"].fillna("").str.replace(", PEOPLES REPUBLIC OF", "", regex=False).str.title()
+sk["outcome"] = np.where(sk["departed_date"].isna(), "No recorded departure", np.where(country.isin(sankey_countries), country, "Other countries"))
+sankey_paths = sk.groupby(["origin", "airport", "next_facility", "outcome"]).size().rename("n").reset_index()
+sankey_paths["color"] = sankey_paths["origin"]
+sankey_colors = {facility_label(c).split(" (")[0]: col for c, col in ORIGIN_COLORS.items() if c != "other"}
+sankey_colors["Other Michigan facilities"] = ORIGIN_COLORS["other"]
+OUTPUT_TABLES["willow_run_sankey_paths"] = sankey_paths.drop(columns="color").sort_values("n", ascending=False)
+
+# Does the next facility predict the destination country? Destination mix of each large facility's transfers.
+big_facilities = sk[sk["next_facility"] != "Other facilities"].groupby("next_facility").filter(lambda g: len(g) >= 150)
+facility_mix = pd.crosstab(big_facilities["next_facility"], big_facilities["outcome"], normalize="index")
+mexico_share = facility_mix["Mexico"]
+named_share = facility_mix[sankey_countries]
+assert (named_share > 0).all().all(), "narrative says every large facility sends people to all four named countries"
+OUTPUT_TABLES["willow_run_destination_mix_by_facility"] = facility_mix.round(4).reset_index()
+
+# %% [markdown] tags=["markdown-template:wr-sankey-summary"]
+# The diagram below follows the same {n_moves:,} transfers one step further, from the Michigan facility through Willow Run to the next facility and the recorded destination country. Ribbons keep the color of the Michigan facility they started from.
+#
+# Two things stand out. Every path runs through one node. And the routes cross: **people at every large next facility go on to many different countries.** Across the {n_big_facilities} largest next facilities, no single named country accounts for more than {max_single:.0%} of transfers, every one of them sends people to all four of the most common countries, and Mexico's share ranges from {mx_low:.0%} ({mx_low_name}) to {mx_high:.0%} ({mx_high_name}). The facility someone is sent to says little about where they end up, which is why the right half of the diagram is a tangle rather than a set of separate routes.
+#
+# The airport node is hatched because it is a date match, not a recorded fact about each person. The links on either side of it are person-level records.
+
+# %%
+display(Markdown(render_markdown_template("wr-sankey-summary", dict(
+    n_moves=len(flight_moves), n_big_facilities=len(mexico_share), max_single=named_share.to_numpy().max(),
+    mx_low=mexico_share.min(), mx_low_name=mexico_share.idxmin().split(" (")[0], mx_high=mexico_share.max(), mx_high_name=mexico_share.idxmax().split(" (")[0],
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+fig = create_layered_sankey(
+    sankey_paths, ["origin", "airport", "next_facility", "outcome"],
+    ["Michigan facility", "Airport", "Next facility", "Recorded destination country"],
+    color_col="color", colors=sankey_colors, color_order=list(sankey_colors),
+    title=f"Following {len(flight_moves):,} transfers out of Michigan on Willow Run flight days, {WINDOW_START:%B} to early {WINDOW_END:%B %Y}",
+    footnote="Ribbon color shows the Michigan facility each person left. The airport node is the date match (days with a listed Willow Run flight); the detention records do not show who boarded which plane. "
+             "Destination country is the recorded value in the ICE data; 'No recorded departure' means no departure date yet.",
+    tail_nodes={"next_facility": ["Other facilities"], "outcome": ["Other countries", "No recorded departure"], "origin": ["Other Michigan facilities"]},
+    hatched_stage="airport",
+)
+figman.render(fig, "willow_run_pipeline_sankey")
+
+# %% [markdown]
+# ## 4. How quickly does the journey end?
+
+# %%
+dep = flight_moves.copy()
+has_dep = dep["days_to_departure"].notna() & (dep["days_to_departure"] >= 0)
+neg_dep = int((dep["days_to_departure"] < 0).sum())
+days_dep = dep.loc[has_dep, "days_to_departure"]
+country_counts = dep.loc[has_dep, "departure_country"].fillna("Unknown").str.replace(", PEOPLES REPUBLIC OF", "", regex=False).str.title().value_counts()
+OUTPUT_TABLES["willow_run_days_to_departure"] = (
+    days_dep.clip(upper=30).value_counts().sort_index().rename_axis("days_after_leaving_michigan_capped_at_30").rename("transfers").reset_index())
+OUTPUT_TABLES["willow_run_destination_countries"] = country_counts.rename_axis("country").rename("transfers").reset_index()
+q25, q50, q75 = days_dep.quantile([0.25, 0.5, 0.75])
+
+# %% [markdown] tags=["markdown-template:wr-speed-summary"]
+# **{pct_departed:.0%} of the {n_moves:,} transfers on flight days are followed by a recorded departure from the United States, a median of {med:.0f} days after the person left Michigan** (half within {q25:.0f} to {q75:.0f} days; {within_week:.0%} within a week; {within_two_weeks:.0%} within two weeks). The most common recorded destination countries are {c1}, {c2}, {c3} and {c4}.
+#
+# A recorded departure means the ICE data carry a departure date for that stay; it is not necessarily a formal removal. The destination country is the country recorded in the ICE data's departure-country field, which we read as where the person was sent, not their citizenship. {n_no_dep:,} transfers have no recorded departure so far, which may reflect people still in custody, released, or the end of the data window.
+
+# %%
+display(Markdown(render_markdown_template("wr-speed-summary", dict(
+    pct_departed=has_dep.mean(), n_moves=len(dep), med=q50, q25=q25, q75=q75,
+    within_week=(days_dep <= 7).sum() / len(dep), within_two_weeks=(days_dep <= 14).sum() / len(dep),
+    c1=country_counts.index[0], c2=country_counts.index[1], c3=country_counts.index[2], c4=country_counts.index[3],
+    n_no_dep=int((~has_dep).sum()),
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 5.2), gridspec_kw={"width_ratios": [1.25, 1]})
+cap = 30
+dist = days_dep.clip(upper=cap).value_counts().sort_index().reindex(range(0, cap + 1), fill_value=0)
+ax.bar(dist.index, dist.values / len(dep) * 100, color=TEAL, width=0.85)
+ax.axvline(q50, color=RED, linewidth=2)
+ax.text(q50 + 0.6, ax.get_ylim()[1] * 0.93, f"median: {q50:.0f} days", color=RED, fontweight="bold", va="top")
+ax.set_xlabel(f"Days from leaving Michigan to recorded departure from the U.S. (capped at {cap})")
+ax.set_ylabel("Share of transfers on flight days (%)")
+ax.set_title("How fast the journey ends", loc="left", fontweight="bold")
+ax.spines[["top", "right"]].set_visible(False)
+top_c = country_counts.head(8)[::-1]
+ax2.barh(top_c.index, top_c.values, color=GRAY)
+for yi, v in enumerate(top_c.values):
+    ax2.text(v + max(top_c.values) * 0.01, yi, f"{v:,}", va="center", fontsize=10)
+ax2.set_xlim(0, top_c.values.max() * 1.15)
+ax2.set_title("Recorded destination country", loc="left", fontweight="bold")
+ax2.spines[["top", "right"]].set_visible(False)
+fig.text(0.01, -0.03, f"Source: ICE detention stints. {len(dep) - len(days_dep):,} of {len(dep):,} transfers on flight days have no recorded departure (or a departure dated before the transfer) and are not shown.",
+         fontsize=9, color="#555")
+figman.render(fig, "willow_run_days_to_departure")
+
+# %% [markdown]
+# ## 5. How well do the flight and transfer data agree?
+
+# %%
+def match_stats(batch_min, max_gap, exclude_near=True):
+    sel = moves_all[moves_all["gap_hours"] <= max_gap]
+    if exclude_near:
+        sel = sel[~sel["to_state"].isin(NEAR_STATES)]
+    per_day = sel.groupby("move_date").size().reindex(calendar["date"]).fillna(0)
+    big = per_day >= batch_min
+    fl = calendar["flight_day"].to_numpy()
+    n_big = int(big.sum())
+    return dict(batch_min=batch_min, max_gap_hours=max_gap, excl_neighbor_states=exclude_near, batch_days=n_big,
+                batch_days_with_flight=int((big.to_numpy() & fl).sum()),
+                pct_batch_days_with_flight=round(float((big.to_numpy() & fl).sum() / n_big), 3) if n_big else np.nan,
+                flight_days=int(fl.sum()))
+
+robustness = pd.DataFrame([match_stats(b, g, e) for b in (10, 20, 40) for g in (6, 12, 24) for e in (True, False)])
+OUTPUT_TABLES["willow_run_match_robustness"] = robustness
+main = match_stats(BATCH_MIN, MAX_GAP_HOURS)
+base_rate = calendar["flight_day"].mean()
+small_days = calendar[~calendar["batch_day"]]
+share_small = small_days["flight_day"].mean()
+n_flight_no_batch = int((calendar["flight_day"] & ~calendar["batch_day"]).sum())
+near_miss = int((calendar["flight_day"] & ~calendar["batch_day"] & (calendar["moves"] >= 15)).sum())
+low_days = int((calendar["flight_day"] & (calendar["moves"] < 5)).sum())
+
+# %% [markdown] tags=["markdown-template:wr-match-summary"]
+# **{n_big_flight} of the {n_big} days on which {batch_min} or more people left Michigan for distant states ({pct_big:.0%}) had a listed Willow Run flight**, compared with {base:.0%} of all days and {small:.0%} of days with fewer people leaving. In the other direction, {pct_flight_big:.0%} of the {n_flight_days} flight days had a batch of {batch_min} or more.
+#
+# The {n_flight_no_batch} flight days without a batch of {batch_min} include {near_miss} with 15 to 19 people (just under the cutoff) and {low_days} with fewer than 5. The latter may be flights that mostly picked up people elsewhere (several chains begin in Buffalo, Harrisburg or Milwaukee), empty repositioning legs, or movements the detention records do not capture.
+#
+# The pattern holds across the cutoffs tested (a batch of 10, 20 or 40 people; a gap of 6, 12 or 24 hours; with and without neighboring states). The table below shows the share of batch days with a listed flight.
+
+# %%
+display(Markdown(render_markdown_template("wr-match-summary", dict(
+    n_big_flight=main["batch_days_with_flight"], n_big=main["batch_days"], batch_min=BATCH_MIN, pct_big=main["pct_batch_days_with_flight"],
+    base=base_rate, small=share_small, pct_flight_big=main["batch_days_with_flight"] / main["flight_days"], n_flight_days=main["flight_days"],
+    n_flight_no_batch=n_flight_no_batch, near_miss=near_miss, low_days=low_days,
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+rob_view = (robustness[robustness["excl_neighbor_states"]]
+            .pivot(index="batch_min", columns="max_gap_hours", values="pct_batch_days_with_flight")
+            .mul(100).round(0).astype(int).astype(str).add("%"))
+rob_view.index = [f"{b}+ people" for b in rob_view.index]
+rob_view.columns = [f"{g}-hour gap" for g in rob_view.columns]
+display(Markdown("| Batch size | " + " | ".join(rob_view.columns) + " |\n| --- | " + " | ".join(["---:"] * len(rob_view.columns)) + " |\n" +
+                 "\n".join(f"| {idx} | " + " | ".join(row) + " |" for idx, row in rob_view.iterrows())))
+
+# %%
+fig, ax = plt.subplots(figsize=(8.6, 4.6))
+vals = [base_rate * 100, share_small * 100, main["pct_batch_days_with_flight"] * 100]
+labels = ["Any day", f"Days with fewer than\n{BATCH_MIN} people leaving", f"Days with {BATCH_MIN}+\npeople leaving"]
+bars = ax.bar(labels, vals, color=[GRAY, GRAY, TEAL], width=0.6)
+for b, v in zip(bars, vals):
+    ax.text(b.get_x() + b.get_width() / 2, v + 2, f"{v:.0f}%", ha="center", fontweight="bold", fontsize=12)
+ax.set_ylim(0, 112)
+ax.set_ylabel("Share of days with a listed Willow Run flight (%)")
+ax.set_title("Large departures from Michigan detention nearly always fall on a flight day", loc="left", fontweight="bold", fontsize=11.5)
+ax.spines[["top", "right"]].set_visible(False)
+figman.render(fig, "willow_run_match_rate")
+
+# %% [markdown] tags=["markdown-template:wr-limits"]
+# ## What this does and does not show
+#
+# - **Dates, not passengers.** The match is by day. It shows that large transfers out of Michigan coincide with listed flights; it does not identify who was on which plane. Several flights can leave on one day, and a transfer date is the facility book-out, not the takeoff.
+# - **Segments, not people.** The flight extract counts outbound segments in chains the Human Rights First Monitor classified as domestic transfers. Federal passenger statistics (BTS T-100, summarized in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md`) report at least 5,902 outbound passenger segments on four routes from January to July 2026. That is more than the transfers counted here, which fits flights that also pick up people outside Michigan; it is not a count of unique people.
+# - **Undercounting.** Transfers require a linked person identifier and a recorded next facility within 12 hours. People without identifiers, or whose next book-in is recorded later, are missed.
+# - **Departure is not removal.** A recorded departure date means the stay ends with a departure from the United States. We have not separated formal removals from other departures, and the data say nothing about hearings, legal representation or outcomes.
+# - **Provisional sources.** The flight data come from a dashboard extract that Human Rights First may revise. The extract's monthly counts are close to, but not identical with, the Monitor's published tables (for example March 2026: 14 in the extract and 15 in the June 2026 report).
+
+# %%
+display(Markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Exports
+#
+# Data sheets are written as tab-separated files next to the figures. All outputs are aggregates; no person-level rows are exported.
+
+# %%
+for name, frame in OUTPUT_TABLES.items():
+    path = ANALYSIS_DIR / f"{name}.tsv"
+    frame.to_csv(path, sep="\t", index=False)
+    print(f"{path.name}: {len(frame):,} rows")
+
+# %% [markdown] tags=["report_internal"]
+# # Internal: Data and Methods Guide
+#
+# The cells below assemble `Willow_Run_Pipeline_Data_and_Methods_Guide` (Markdown and Word) from tagged Markdown cells (`wr-data-guide:<order>-<name>`), in the same way as the other reports' guides. Column definitions are written once in `TABLE_DOCS` and checked against the exported tables so that they cannot drift.
+
+# %%
+import shutil
+
+NEAR_STATES_TEXT = "Ohio, Indiana, Illinois and Wisconsin"
+FLIGHT_EXTRACT_FIRST = flights_daily["date"].min()
+FLIGHT_EXTRACT_LAST = flights_daily["date"].max()
+LAST_SEGMENT_DATE = segments["date"].max()
+N_TWO_FLIGHT_DATES = int((segments.groupby("date")["flights"].sum() > 1).sum())
+N_TRANSFERS_24H = len(moves_all)
+N_TRANSFERS_MAIN = len(moves)
+N_TRANSFERS_ON_FLIGHT_DAYS = len(flight_moves)
+N_PEOPLE_ON_FLIGHT_DAYS = flight_moves["uid"].nunique()
+SOURCE_INPUTS_DIR = ANALYSIS_DIR / "source_inputs"
+SOURCE_INPUTS_DIR.mkdir(exist_ok=True)
+for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md"):
+    shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
+print(f"Copied the Willow Run flight inputs to {SOURCE_INPUTS_DIR}")
+
+TABLE_DOCS = {
+    "willow_run_flights_by_month": (
+        "Outbound Willow Run flight segments per month, by next stop (Question 1).",
+        {"month": "Calendar month (YYYY-MM).",
+         "outbound_transfer_flights": "Outbound segments from Willow Run that month in flight chains classified as domestic transfers.",
+         "to_alexandria_la": "Segments whose next displayed stop is Alexandria, Louisiana.",
+         "to_harlingen_tx": "Segments whose next displayed stop is Harlingen, Texas.",
+         "to_other_destinations": "Segments whose next displayed stop is any other city."}),
+    "willow_run_flights_by_weekday": (
+        "Number of dates with at least one outbound segment, by weekday, January through November 2026 (Question 1).",
+        {"weekday": "Day of the week.", "flight_days": "Dates in the flight extract with at least one outbound segment on that weekday."}),
+    "willow_run_daily_transfers": (
+        "People leaving Michigan facilities for distant states, per day, by origin facility (Question 2).",
+        {"date": "Eastern-time date of the Michigan facility book-out.",
+         "origin_group": "Facility code of the Michigan origin (NRLKCMI North Lake, CALHOMI Calhoun, MONROMI Monroe, STCLAMI St. Clair) or `other`.",
+         "transfers": "Transfers meeting the main definition (see Methods) on that date from that origin.",
+         "flight_day": "True when the flight extract lists an outbound Willow Run segment on that date."}),
+    "willow_run_transfers_by_origin": (
+        "Transfers on flight days by Michigan origin facility (Question 2).",
+        {"from_fac": "ICE facility code of the Michigan facility.", "transfers": "Transfers on flight days from that facility.",
+         "facility": "Facility name and city.", "share": "Share of all transfers on flight days."}),
+    "willow_run_transfers_by_destination": (
+        "Transfers on flight days by the next facility (Question 3).",
+        {"to_state": "State of the next facility.", "to_fac": "ICE facility code of the next facility.",
+         "transfers": "Transfers on flight days into that facility.", "facility": "Facility name and city.",
+         "share": "Share of all transfers on flight days."}),
+    "willow_run_sankey_paths": (
+        "Path counts behind the Sankey diagram (Question 3). One row per distinct path.",
+        {"origin": "Michigan facility the person left.", "airport": "Constant: Willow Run Airport (a date match).",
+         "next_facility": "Next facility, shortened; facilities outside the seven largest are grouped as `Other facilities`.",
+         "outcome": "Recorded destination country (Mexico, Venezuela, Guatemala, Honduras), `Other countries`, or `No recorded departure`.",
+         "n": "Number of transfers on that path."}),
+    "willow_run_destination_mix_by_facility": (
+        "Destination-country mix of each large next facility (Question 3).",
+        {"next_facility": "Next facility (only facilities with at least 150 transfers).",
+         "Guatemala": "Share of that facility's transfers recorded as going to Guatemala.",
+         "Honduras": "Share recorded as going to Honduras.", "Mexico": "Share recorded as going to Mexico.",
+         "Venezuela": "Share recorded as going to Venezuela.", "Other countries": "Share recorded as going to any other country.",
+         "No recorded departure": "Share with no recorded departure date."}),
+    "willow_run_days_to_departure": (
+        "Distribution of days from leaving Michigan to a recorded departure (Question 4).",
+        {"days_after_leaving_michigan_capped_at_30": "Whole days from the Michigan book-out date to the recorded departure date; 30 means 30 or more.",
+         "transfers": "Transfers on flight days with that value."}),
+    "willow_run_destination_countries": (
+        "Recorded destination country for transfers on flight days with a recorded departure (Question 4).",
+        {"country": "Country in the ICE data's departure-country field, title-cased.", "transfers": "Transfers on flight days recorded as going to that country."}),
+    "willow_run_match_robustness": (
+        "Share of large-departure days that have a listed flight, under alternative definitions (Question 5).",
+        {"batch_min": "People leaving Michigan in a day needed to count as a batch day.",
+         "max_gap_hours": "Maximum hours between the Michigan book-out and the next book-in for a transfer to count.",
+         "excl_neighbor_states": f"True when transfers to {NEAR_STATES_TEXT} are excluded.",
+         "batch_days": "Days meeting the batch threshold.", "batch_days_with_flight": "Batch days with a listed Willow Run flight.",
+         "pct_batch_days_with_flight": "batch_days_with_flight divided by batch_days.",
+         "flight_days": "Days with a listed flight in the comparison window."}),
+}
+_missing = set(OUTPUT_TABLES) - set(TABLE_DOCS)
+_extra = set(TABLE_DOCS) - set(OUTPUT_TABLES)
+assert not _missing and not _extra, f"Table docs out of date. Undocumented: {sorted(_missing)}; documented but not exported: {sorted(_extra)}"
+for _name, (_description, _columns) in TABLE_DOCS.items():
+    _undocumented = set(OUTPUT_TABLES[_name].columns) - set(_columns)
+    _stale = set(_columns) - set(OUTPUT_TABLES[_name].columns)
+    assert not _undocumented and not _stale, f"{_name}: undocumented columns {sorted(_undocumented)}, stale columns {sorted(_stale)}"
+
+report_data_tables = "\n\n".join(
+    f"### `{name}`\n\n{description}\n\nData sheet: `{name}.tsv`\n\n" + "\n".join(f"* **{col}**: {text}" for col, text in columns.items())
+    for name, (description, columns) in TABLE_DOCS.items()
+)
+
+# %% [markdown] tags=["wr-data-guide:01-introduction", "report_internal"]
+# # Willow Run Pipeline Data and Methods Guide
+#
+# This guide accompanies “Willow Run Airport in the Deportation Pipeline.” It documents the sources, the construction of the Human Rights First flight extract, the definitions and methods behind each figure, and the columns of every exported data sheet for {WINDOW_START:%B %-d, %Y} through {WINDOW_END:%B %-d, %Y}. The main report presents the findings and their limits.
+#
+# Two points apply to everything below. The flight data give **dates and routes, not passengers**. The detention data give **facility book-in and book-out times, not the mode of transport**. The only link between them is a date match.
+
+# %% [markdown] tags=["wr-data-guide:02-sources", "report_internal"]
+# ## Source data
+#
+# **ICE detention stints (Deportation Data Project).** The `detention_stints` table has one row per stay at one facility. Fields used: `stay_ID` (person identifier plus the stay's first book-in time), `unique_identifier` (anonymized person identifier, which can change between data releases), `detention_facility_code`, `state`, `book_in_date_time`, `book_out_date_time`, `departed_date`, `departure_country`, and `duplicate_drop_row`. Rows flagged `duplicate_drop_row` and rows without a person identifier are dropped. Timestamps are precise to the minute (seconds are always zero) and are stored with Eastern-time offsets; some book-out values fall exactly at midnight more often than chance would suggest, so they are best read as dates with an unreliable time of day. The latest book-in in this run is {STAY_DATA_END:%B %-d, %Y}.
+#
+# **ICE facility locations.** `County Jails/Detention Utilization/facilities.csv` supplies facility names, cities and coordinates by detention facility code. Willow Run Airport's coordinates (about 42.238° N, 83.530° W) are the FAA record for `KYIP`.
+#
+# **Human Rights First ICE Flight Monitor extract.** Three CSV files and a notes file in `data/yip/`, copied beside this guide in `source_inputs/` so that the exact version used is preserved. The Flight Monitor is a Human Rights First project that continues Thomas Cartwright's tracking of ICE flights; its public reports and interactive dashboard are the original source. See *How the Willow Run flight extract was produced and checked* below.
+#
+# **Census boundary files.** State outlines for the maps come from the Census Bureau's 2023 cartographic boundary file (1:20,000,000), converted to `data/geography/us_state_outlines_2023_20m.json` by `scripts/build_state_outlines.py`.
+
+# %% [markdown] tags=["wr-data-guide:03-flight-extract", "report_internal"]
+# ## How the Willow Run flight extract was produced and checked
+#
+# The extract is built from the Human Rights First ICE Flight Monitor dashboard and is documented in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md` (copied to `source_inputs/`). This section reproduces that documentation.
+#
+# ### What the extract contains
+#
+# * `yip_outbound_domestic_transfer_flights_by_day_2026.csv`: a complete daily calendar from {FLIGHT_EXTRACT_FIRST:%B %-d} through {FLIGHT_EXTRACT_LAST:%B %-d, %Y}, with the number of classified outbound domestic-transfer flight segments from Willow Run on each date (columns `date`, `outbound_domestic_transfer_flights`).
+# * `yip_outbound_route_segments_by_day_2026.csv`: one row per outbound segment (`date`, `previous_city`, `departure_city`, `departure_airport`, `next_city`, `route_segment`, `flights`). `previous_city` is the city before Willow Run (YIP) in the flight chain, `next_city` the city after it, and `route_segment` the displayed chain, for example `Milwaukee, WI → Ypsilanti, MI → Alexandria, LA`.
+# * `yip_outbound_monthly_summary_2026.csv`: monthly totals of the segments file, split by next stop (Alexandria, Harlingen, other).
+#
+# The files contain {seg_total} outbound segments from January 1 through {LAST_SEGMENT_DATE:%B %-d}, on {seg_dates} dates; {N_TWO_FLIGHT_DATES} dates have two outbound segments. The largest displayed next stop is Alexandria, Louisiana (143 of 180 segments), followed by Harlingen, Texas (14). The most common displayed chains are Milwaukee → Ypsilanti → Alexandria (62) and Alexandria → Ypsilanti → Alexandria (55).
+#
+# ### Counting rules
+#
+# * A **segment** is one outbound leg from Willow Run inside a flight chain that the ICE Flight Monitor classified as a domestic transfer flight. Segments are not counts of people, and they do not by themselves prove that detainees were aboard the leg leaving YIP.
+# * Bureau of Transportation Statistics (BTS) T-100 data report zero passengers on both YIP → Milwaukee segments in the twelve months through July 2026, and zero on the April 2026 YIP → Denver segment. These appear to be ferry or repositioning legs even though the broader chain was classified as an ICE transfer flight.
+# * The extract requires a displayed segment *after* YIP, so it can omit an arrival whose route ends at YIP. Its 162 segments for January–October are three fewer than the 165 domestic transfer flights publicly reported “at Willow Run” for the same period. Scope is the likeliest explanation (the public number counts flight movements or chains associated with YIP), and it remains a working explanation until the underlying dashboard export is checked directly.
+# * This analysis counts a **flight day** as any date with at least one outbound segment.
+# * Three measures stay separate in every output: flight chains involving YIP, outbound segments from YIP, and passenger segments reported from YIP. None is automatically a count of unique detainees.
+#
+# ### Passenger-count cross-check from BTS T-100
+#
+# The BTS T-100 Segment table is monthly, carrier-reported data with origin, destination, carrier, aircraft type, service class, departures performed, seats and passengers. It does not label a flight as ICE and has no flight date, so its best use here is to cross-check routes and obtain monthly passenger-segment totals once the Flight Monitor has identified the flight pattern. The preliminary cross-check used T-100 route pages ([AEX–YIP](https://eflight.com/routes/AEX-YIP) and [YIP–HRL](https://eflight.com/routes/YIP-HRL)), so it is route-page arithmetic and not yet a reproducible extract of the raw T-100 rows.
+#
+# For January–July 2026 the extract and T-100 align closely on the principal passenger routes:
+#
+# | Outbound route | Flight Monitor segments | T-100 passenger segments | Assessment |
+# | --- | ---: | ---: | --- |
+# | YIP → Alexandria (AEX) | 80 | 4,135 | Counts reconcile after subtracting the August–December 2025 portion from the 12-month YIP→AEX total. |
+# | YIP → Harlingen (HRL) | 14 | 1,642 | Counts reconcile after separating three HRL→YIP flights and their 129 passengers from the January–July two-way totals. |
+# | YIP → Indianapolis (IND) | 2 | 105 | One Eastern Air Express segment reported 79 passengers and one Air Wisconsin segment reported 26. |
+# | YIP → State College (SCE) | 1 | 20 | The April Air Wisconsin outbound segment reported 20 passengers. |
+# | YIP → Milwaukee (MKE) | 2 | 0 | Empty outbound repositioning segments. |
+# | YIP → Denver (DEN) | 1 | 0 | Empty outbound repositioning segment; the reverse segment reported six passengers. |
+#
+# The four clearly passenger-carrying routes account for **at least 5,902 outbound passenger segments** from YIP in January–July 2026. This is not 5,902 unique people and not a detainee count: T-100's passenger field includes everyone aboard who is not flight or cabin crew (so it can include escorts or other non-crew personnel), and repeated transfers can count the same person more than once. Three January–July route groups remain unresolved: two displayed as Killeen, one as Miami and one as Richmond. The dashboard extract gives city labels rather than a verified destination-airport code, and the T-100 route pages do not isolate those dates cleanly.
+#
+# ### Comparison with the Flight Monitor's published reports
+#
+# The February 2026 report counts 88 flights departing Ypsilanti and 79 arriving in 2025. Its June 2026 report lists Ypsilanti at 12, 13, 15, 15 and 17 flights for January through May 2026; the extract has 12, 13, 14, 15 and 17, so March differs by one. The cause has not been investigated.
+#
+# ### Source inventory and best use
+#
+# | Source | What it can establish | Main limitation | Priority |
+# | --- | --- | --- | --- |
+# | Human Rights First ICE Flight Monitor | ICE classification, route chain, flight pattern, historical daily activity | Dashboard data can be revised; the extract lacks tail number, flight number, exact times and passenger count | Primary classification source |
+# | BTS T-100 Segment | Monthly route, carrier, aircraft, departures, seats, passenger segments | Monthly rather than daily; carrier-reported; not ICE-specific; excludes air taxis and can contain late or erroneous reports | Primary passenger-count cross-check |
+# | ADS-B receiver networks (OpenSky, ADSB.lol/Exchange, PlaneTrack, map.flights) | Exact date and time, aircraft registration, flight number or call sign, observed route | Historical retention and coverage vary; blocked aircraft and receiver gaps; no passenger count | Primary flight-level verification |
+# | FlightAware, Flightradar24, RadarBox, FlightStats | Historical flight tracks, call signs, scheduled and actual times, aircraft | Historical access may require payment; no reliable passenger count | Secondary flight-level verification |
+# | Wayne County Airport Authority operational records | Landing and handling records, known federal activity reports, observation rules, possibly tail numbers and times | Requires the Authority to have retained the record; may need FOIA; manifests may not be held | Local official corroboration |
+# | ICE/ERO Air Operations and charter records | Mission records, operators, manifests or passenger totals, routing, contracts | FOIA delay and exemptions; personal information redacted; manifest access uncertain | Best direct federal source |
+# | Deportation Data Project removals table | Person-level removal events with departure date and port of departure | Removal is not the same as a domestic transfer; port values may be imprecise; the project's local copy lacks the removals table | Best person-level removal cross-check |
+# | Local observer logs, photos, video and vehicle counts | Whether people boarded or exited at YIP; buses and vans; aircraft identity; visible loading | Incomplete observation; no authoritative passenger identity or count | Essential validation and context |
+#
+# ### Known gaps and next steps
+#
+# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes. The notes record how the extract is classified and checked, but not the individual steps used to read the dashboard; the raw rows would replace that.
+# 2. Download the BTS T-100 Segment records for YIP for 2025–2026 and keep the raw carrier-reported rows, replacing the route-page arithmetic with a reproducible extract and extending the passenger analysis to the latest month.
+# 3. Match each Flight Monitor row to ADS-B history by date, time, call sign and tail number, keeping a match-confidence field and retaining unmatched flights.
+# 4. Add observer-confirmation fields: people seen boarding, people seen exiting, vehicle count and type, photo or video reference, and uncertainty.
+#
+# ### Sources for the flight extract
+#
+# * Human Rights First, [ICE Flight Monitor interactive dashboard](https://www.humanrightsfirst.org/ice-flight-monitor-interactive-dashboard) and [reports and methodology](https://www.humanrightsfirst.org/ice-flight-monitor)
+# * Bureau of Transportation Statistics, [T-100 tables](https://www.transtats.bts.gov/Tables.asp?QO_VQ=EEE)
+# * Deportation Data Project, [ICE codebook](https://deportationdata.org/docs/ice/codebook.html)
+
+# %% [markdown] tags=["wr-data-guide:04-methods", "report_internal"]
+# ## Methods
+#
+# **Window.** The analysis runs from {WINDOW_START:%B %-d, %Y} (the start of the flight extract) through {WINDOW_END:%B %-d, %Y}, the day before the latest detention book-in, so that the final day is complete. Flight counts in Question 1 use the full extract (through {FLIGHT_EXTRACT_LAST:%B %-d, %Y}); the person-level analysis stops where the detention data stop.
+#
+# **Transfers.** Within each stay, stints are ordered by book-in and book-out time. A *transfer* is a Michigan stint followed immediately by a stint in another state whose book-in is no more than {MAX_GAP_HOURS} hours after the Michigan book-out (and not before it). That gives {N_TRANSFERS_24H:,} transfers with a gap of up to 24 hours. The main definition keeps gaps of {MAX_GAP_HOURS} hours or less and drops transfers to {NEAR_STATES_TEXT}, which can be reached by road, leaving {N_TRANSFERS_MAIN:,}. Dates are the Michigan book-out date in Eastern time.
+#
+# **Flight days and the match.** A transfer is on a *flight day* when its book-out date has a listed outbound Willow Run segment. {N_TRANSFERS_ON_FLIGHT_DAYS:,} transfers ({N_PEOPLE_ON_FLIGHT_DAYS:,} people) fall on flight days. A *batch day* is a day on which {BATCH_MIN} or more people leave Michigan for distant states. Question 5 reports the share of batch days that are flight days, against the share of all days and of other days. The robustness table varies the batch size (10, 20, 40 people), the gap (6, 12, 24 hours) and the neighboring-state exclusion.
+#
+# **Departure and destination.** For each stay, `departed_date` and `departure_country` come from the stay's stint with the latest departure date. The days from leaving Michigan to departure are whole days from the book-out date to `departed_date`; departures dated before the transfer are treated as missing. The destination country is the value of the departure-country field, which we read as where the person was sent, not their citizenship; the field has not been checked against the codebook. A recorded departure is not necessarily a formal removal.
+#
+# **Sankey diagram.** Paths are counted over the four columns (Michigan facility, Willow Run, next facility, recorded destination). The seven largest next facilities are shown and the rest grouped; the four most common destination countries are shown, with `Other countries` and `No recorded departure`. Ribbon color is the Michigan origin throughout. The Willow Run node is hatched because it is the date match.
+#
+# **Maps.** Facilities are placed by their coordinates in an Albers equal-area projection. Line widths are proportional to the number of transfers; lines connect facilities through the airport and are not flight paths. Facilities with fewer than 25 transfers are not drawn.
+#
+# **What the data cannot show.** Who was on which aircraft, whether a transfer date is the takeoff date, whether a flight carried people from other states, hearings or legal representation, or whether a recorded departure was a formal removal. People without a person identifier, or whose next book-in is recorded more than {MAX_GAP_HOURS} hours later, are missed.
+
+# %% [markdown] tags=["wr-data-guide:05-data-tables-heading", "report_internal"]
+# ## Data sheets
+
+# %% [markdown] tags=["wr-data-guide:06-data-tables", "report_internal"]
+# {report_data_tables}
+
+# %%
+from deportation.data_methods_export import write_data_and_methods_guide
+from deportation.report_templates import render_tagged_markdown_cells
+
+report_guide = "\n\n".join(render_tagged_markdown_cells(
+    "wr-data-guide", globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+))
+GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
+    report_guide, ANALYSIS_DIR,
+    title="Willow Run Pipeline Data and Methods Guide",
+    stem="Willow_Run_Pipeline_Data_and_Methods_Guide",
+)
+print(f"Wrote {GUIDE_PATH}")
+print(f"Wrote {GUIDE_DOCX_PATH}")
+
+# %% [markdown] tags=["report_internal"]
+# # Internal: Report final output
+#
+# Writes `ANALYSIS-WILLOW-RUN.md` and `.docx` from the **saved, executed** notebook. The exporter reads the notebook file on disk, so after a fresh run save the notebook and re-run this cell, or run the notebook twice.
+
+# %%
+import nbformat
+from deportation.novi_report_export import write_novi_report
+
+REPORT_FIGURE_ALT = {
+    "willow_run_flights_by_month.png": "Monthly outbound ICE flight segments from Willow Run Airport in 2026, by next stop, and flight days by weekday",
+    "willow_run_michigan_transfers_and_flights.png": "Daily number of people leaving Michigan detention for distant states, stacked by facility, above a strip marking Willow Run flight days",
+    "willow_run_pipeline_map.png": "Map of transfers from Michigan facilities through Willow Run Airport to detention facilities in Louisiana, Mississippi and Texas, with a Michigan close-up",
+    "willow_run_pipeline_sankey.png": "Sankey diagram following transfers from Michigan facilities through Willow Run Airport to the next facility and the recorded destination country",
+    "willow_run_days_to_departure.png": "Distribution of days from leaving Michigan to a recorded departure from the United States, and the most common recorded destination countries",
+    "willow_run_match_rate.png": "Share of days with a Willow Run flight for all days, days with few transfers, and days with 20 or more people leaving Michigan",
+}
+_saved = nbformat.read(REPORT_TEMPLATE_NOTEBOOK_PATH, as_version=4)
+_saved_figures = {
+    output.get("metadata", {}).get("filename")
+    for cell in _saved.cells if cell.cell_type == "code" for output in cell.get("outputs", [])
+}
+if not set(REPORT_FIGURE_ALT) <= _saved_figures:
+    raise RuntimeError(
+        f"{REPORT_TEMPLATE_NOTEBOOK_PATH.name} on disk has no saved outputs for "
+        f"{sorted(set(REPORT_FIGURE_ALT) - _saved_figures)}. Save the executed notebook and re-run this cell."
+    )
+REPORT_PATH, REPORT_DOCX_PATH = write_novi_report(
+    REPORT_TEMPLATE_NOTEBOOK_PATH, ANALYSIS_DIR,
+    report_stem="ANALYSIS-WILLOW-RUN", figure_alt=REPORT_FIGURE_ALT,
+)
+print(f"Wrote {REPORT_PATH}")
+print(f"Wrote {REPORT_DOCX_PATH}")
