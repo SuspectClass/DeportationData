@@ -95,19 +95,21 @@ class OpenSkyClient:
 def fetch_airport_days(
     client: OpenSkyClient, airport: str, days: Iterable[dt.date], cache_dir: str | Path, *,
     pause_seconds: float = 1.0,
+    kinds: Iterable[str] = KINDS,
     log: Callable[[str], None] = print,
 ) -> tuple[int, int]:
     """Fetch arrivals and departures for each local day not already cached.
 
-    Returns ``(fetched, skipped)`` counts of day-and-kind files. Stops quietly with a log message when the
+    ``kinds`` may be limited to ``("arrival",)`` to halve the credit cost. Returns ``(fetched, skipped)`` counts of day-and-kind files. Stops quietly with a log message when the
     quota is exhausted; calling again resumes where it left off.
     """
+    kinds = tuple(kinds)
     cache = Path(cache_dir)
     cache.mkdir(parents=True, exist_ok=True)
     fetched = skipped = 0
     for day in days:
         begin, end = local_day_window(day)
-        for kind in KINDS:
+        for kind in kinds:
             path = cache_path(cache, airport, day, kind)
             if path.exists():
                 skipped += 1
