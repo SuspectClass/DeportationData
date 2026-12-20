@@ -719,14 +719,14 @@ report_data_tables = "\n\n".join(
 #
 # **ICE facility locations.** `County Jails/Detention Utilization/facilities.csv` supplies facility names, cities and coordinates by detention facility code. Willow Run Airport's coordinates (about 42.238° N, 83.530° W) are the FAA record for `KYIP`.
 #
-# **Human Rights First ICE Flight Monitor extract.** Three CSV files and a notes file in `data/yip/`, copied beside this guide in `source_inputs/` so that the exact version used is preserved. The Flight Monitor is a Human Rights First project that continues Thomas Cartwright's tracking of ICE flights; its public reports and interactive dashboard are the original source. See *How the Willow Run flight extract was produced and checked* below.
+# **Human Rights First ICE Flight Monitor extract.** Three CSV files and a notes file in `data/yip/`, copied beside this guide in `source_inputs/` so that the exact version used is preserved. The CSV files were **assembled by an AI agent scraping the Flight Monitor's public website**, the [interactive dashboard](https://www.humanrightsfirst.org/ice-flight-monitor-interactive-dashboard) and its [reports page](https://www.humanrightsfirst.org/ice-flight-monitor). They are not an official data release from Human Rights First, and Human Rights First has not reviewed them. Because the dashboard can be revised after it is read, the extract is a snapshot of what the site displayed when it was scraped. The Flight Monitor is a Human Rights First project that continues Thomas Cartwright's tracking of ICE flights. See *How the Willow Run flight extract was produced and checked* below.
 #
 # **Census boundary files.** State outlines for the maps come from the Census Bureau's 2023 cartographic boundary file (1:20,000,000), converted to `data/geography/us_state_outlines_2023_20m.json` by `scripts/build_state_outlines.py`.
 
 # %% [markdown] tags=["wr-data-guide:03-flight-extract", "report_internal"]
 # ## How the Willow Run flight extract was produced and checked
 #
-# The extract is built from the Human Rights First ICE Flight Monitor dashboard and is documented in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md` (copied to `source_inputs/`). This section reproduces that documentation.
+# The extract was assembled by an AI agent scraping the Human Rights First ICE Flight Monitor website (dashboard and reports pages) and is documented in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md` (copied to `source_inputs/`). This section reproduces that documentation.
 #
 # ### What the extract contains
 #
@@ -780,7 +780,7 @@ report_data_tables = "\n\n".join(
 #
 # ### Known gaps and next steps
 #
-# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes. The notes record how the extract is classified and checked, but not the individual steps used to read the dashboard; the raw rows would replace that.
+# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes. The notes record how the extract is classified and checked, but not the scraper's individual steps (pages visited, selections, parsing). A scrape is also only as complete as what the site displayed; the raw rows would replace it.
 # 2. Download the BTS T-100 Segment records for YIP for 2025–2026 and keep the raw carrier-reported rows, replacing the route-page arithmetic with a reproducible extract and extending the passenger analysis to the latest month.
 # 3. Match each Flight Monitor row to ADS-B history by date, time, call sign and tail number, keeping a match-confidence field and retaining unmatched flights.
 # 4. Add observer-confirmation fields: people seen boarding, people seen exiting, vehicle count and type, photo or video reference, and uncertainty.
