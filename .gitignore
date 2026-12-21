@@ -14,10 +14,7 @@ __pycache__/
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
-deportation_data_analysis.ipynb
-pax_report.ipynb
-oakland_cafe_report.ipynb
-macomb_county_report.ipynb
+*.ipynb
 
 # Environment variables
 .env
