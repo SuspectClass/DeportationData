@@ -36,6 +36,7 @@ class DeportationBaselineAdapter(BaselineRunner):
             (self.code_dir / "pax_report.py", "pax_report.ipynb"),
             (self.code_dir / "oakland_cafe_report.py", "oakland_cafe_report.ipynb"),
             (self.code_dir / "macomb_county_report.py", "macomb_county_report.ipynb"),
+            (self.code_dir / "willow_run_pipeline_report.py", "willow_run_pipeline_report.ipynb"),
         )
 
     @property
@@ -76,6 +77,11 @@ class DeportationBaselineAdapter(BaselineRunner):
             "analysis-macomb/macomb_arrests.tsv",
             "analysis-macomb/macomb_detention_stints.tsv",
             "analysis-macomb/macomb_arrest_detainer_matches.tsv",
+            "analysis-willow-run/ANALYSIS-WILLOW-RUN.md",
+            "analysis-willow-run/ANALYSIS-WILLOW-RUN.docx",
+            "analysis-willow-run/Willow_Run_Pipeline_Data_and_Methods_Guide.md",
+            "analysis-willow-run/Willow_Run_Pipeline_Data_and_Methods_Guide.docx",
+            "analysis-willow-run/willow_run_origin_facilities.tsv",
             "oakland_arrest_journeys.tsv",
             "four_county_jail_admissions.tsv",
             "facility_daily_population.tsv",
@@ -122,7 +128,14 @@ class DeportationBaselineAdapter(BaselineRunner):
         return mirror / "exports"
 
     def export_report(self, executed: Path, mirror: Path) -> None:
-        """Re-render Macomb from its executed cells after Papermill finishes."""
+        """Re-render Macomb and Willow Run from their executed cells after Papermill finishes."""
+        if executed.name == "willow_run_pipeline_report.ipynb":
+            from .novi_report_export import write_novi_report
+            from .willow_run_report import EXPORTS_SUBDIR, FIGURE_ALT, REPORT_STEM
+
+            write_novi_report(executed, self.exports_directory(mirror) / EXPORTS_SUBDIR,
+                              report_stem=REPORT_STEM, figure_alt=FIGURE_ALT)
+            return
         if executed.name != "macomb_county_report.ipynb":
             return
         from .macomb_report_export import write_macomb_report
