@@ -327,6 +327,88 @@ fig.text(0.01, 0.0, f"Sources: ICE detention stints (transfers within {MAX_GAP_H
 fig.tight_layout(rect=(0, 0.03, 1, 1))
 figman.render(fig, "willow_run_michigan_transfers_and_flights")
 
+# %% [markdown] tags=["markdown-template:wr-origins"]
+# ## 3. Where do Willow Run ICE flight detainees come from?
+#
+# **On flight days, {n_fac} Michigan facilities sent people to distant states, but {top_n} of them account for {top_share:.0%} of the transfers.** {top_name} supplied {top1_share:.0%}. {second_text}
+#
+# {distance_text} The distance matters for timing: if people travel to the airport by road, as seems likely, a vehicle would leave a facility at least the length of the drive before the flight.
+#
+# **North Lake takes part in the large groups.** On the {n_batch} days when {batch_min} or more people left Michigan, North Lake had at least five people booked out on {nl_batch:.0%} of them, Calhoun County on {cal_batch:.0%}, and Monroe County on {mon_batch:.0%}. North Lake's share of the people moved stayed between {nl_min:.0%} and {nl_max:.0%} in every month with enough transfers to measure, so the mix has been stable even though other parts of the pattern changed (Section 3.1).
+#
+# These counts cover only people booked out of Michigan facilities. Flight chains often start elsewhere (for example Milwaukee or Alexandria), and people from those places are not visible in this analysis.
+
+# %%
+import math
+
+def miles_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in miles."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 3958.8 * 2 * math.asin(math.sqrt(a))
+
+_batch_set = set(calendar.loc[calendar["batch_day"], "date"])
+_batch_moves = moves[moves["move_date"].isin(_batch_set)]
+_rows = []
+for _code, _n in flight_moves["from_fac"].value_counts().items():
+    _fac = facilities.loc[_code] if _code in facilities.index else None
+    _per_day = _batch_moves[_batch_moves["from_fac"] == _code].groupby("move_date").size()
+    _rows.append(dict(
+        facility_code=_code, facility=facility_label(_code), city=(_fac["city"] if _fac is not None else None),
+        miles_to_willow_run=(miles_between(float(_fac["latitude"]), float(_fac["longitude"]), *YIP_LAT_LON) if _fac is not None else np.nan),
+        transfers=int(_n), share=_n / len(flight_moves),
+        group_days_with_5plus=int((_per_day >= 5).sum()), share_of_group_days=float((_per_day >= 5).sum() / max(1, len(_batch_set))),
+        median_people_on_those_days=float(_per_day[_per_day >= 5].median()) if (_per_day >= 5).any() else np.nan))
+origin_facilities = pd.DataFrame(_rows)
+OUTPUT_TABLES["willow_run_origin_facilities"] = origin_facilities.round(4)
+
+_top = origin_facilities.reset_index(drop=True)
+_cum = _top["share"].cumsum()
+_top_n = int((_cum < 0.95).sum() + 1)
+_by_code = origin_facilities.set_index("facility_code")
+_month_share = (moves.assign(month=lambda d: d["move_date"].dt.to_period("M"))
+                .groupby("month").apply(lambda g: pd.Series(dict(n=len(g), nl=(g["origin_group"] == "NRLKCMI").mean())), include_groups=False))
+_month_share = _month_share[_month_share["n"] >= 50]
+
+def _name(code: str) -> str:
+    return FACILITY_LABELS.get(code, facility_label(code))
+
+def _dist(code: str) -> str:
+    return f"{_name(code)} is about {_by_code.loc[code, 'miles_to_willow_run']:.0f} miles"
+
+_codes = [c for c in ("NRLKCMI", "CALHOMI", "MONROMI", "STCLAMI") if c in _by_code.index]
+ORIGINS = dict(
+    n_fac=len(origin_facilities), top_n=_top_n, top_share=float(_cum.iloc[_top_n - 1]),
+    top_name=_name(_top["facility_code"].iloc[0]), top1_share=float(_top["share"].iloc[0]),
+    second_text=(f"{_name(_top['facility_code'].iloc[1])} supplied {_top['share'].iloc[1]:.0%}"
+                 + (f" and {_name(_top['facility_code'].iloc[2])} {_top['share'].iloc[2]:.0%}." if len(_top) > 2 else ".")),
+    distance_text=("Measured in a straight line to Willow Run, " + _join_names([_dist(c) for c in _codes]).replace(" miles,", " miles,") + " away."),
+    n_batch=len(_batch_set), batch_min=BATCH_MIN,
+    nl_batch=float(_by_code.loc["NRLKCMI", "share_of_group_days"]), cal_batch=float(_by_code.loc["CALHOMI", "share_of_group_days"]),
+    mon_batch=float(_by_code.loc["MONROMI", "share_of_group_days"]) if "MONROMI" in _by_code.index else 0.0,
+    nl_min=float(_month_share["nl"].min()), nl_max=float(_month_share["nl"].max()),
+)
+display(Markdown(render_markdown_template("wr-origins", ORIGINS, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+fmt_table(origin_facilities.head(6).assign(
+    miles=lambda d: d["miles_to_willow_run"].round(0).astype(int), people=lambda d: d["transfers"], pct=lambda d: (d["share"] * 100).round(0).astype(int).astype(str) + "%",
+    group_days=lambda d: (d["share_of_group_days"] * 100).round(0).astype(int).astype(str) + "%")[["facility", "miles", "people", "pct", "group_days"]]
+    .rename(columns={"facility": "Facility", "miles": "Miles to Willow Run", "people": "People (flight days)", "pct": "Share", "group_days": "Group days with 5+ people"}),
+    title="Michigan facilities sending people on flight days")
+
+# %%
+fig, ax = plt.subplots(figsize=(11, 3.6))
+_plot = origin_facilities[origin_facilities["transfers"] >= 25].head(5).iloc[::-1]
+_colors = [ORIGIN_COLORS.get(c, ORIGIN_COLORS["other"]) for c in _plot["facility_code"]]
+ax.barh(_plot["facility"], _plot["transfers"], color=_colors, height=0.62)
+for _i, (_n, _m, _g) in enumerate(zip(_plot["transfers"], _plot["miles_to_willow_run"], _plot["share_of_group_days"])):
+    ax.text(_n + _plot["transfers"].max() * 0.01, _i, f"{int(_n):,} people  |  {_m:.0f} miles from Willow Run  |  in {_g:.0%} of group days", va="center", fontsize=9.5)
+ax.set_xlim(0, _plot["transfers"].max() * 1.5)
+ax.set_xlabel("People leaving Michigan for distant states on flight days")
+ax.spines[["top", "right"]].set_visible(False)
+ax.set_title("A few facilities supply nearly everyone", loc="left", fontweight="bold", fontsize=12)
+fig.text(0.01, -0.07, "Facilities with at least 25 people. Miles are straight-line distances, not driving distances. Group day: 20 or more people left Michigan that day. Source: ICE detention records.", fontsize=8.5, color="#555")
+figman.render(fig, "willow_run_origin_facilities")
+
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Predictability of batch days and book-out times
 #
@@ -474,7 +556,7 @@ print({k: (round(v, 2) if isinstance(v, float) else v) for k, v in CUR.items()})
 display(batch_by_weekday.round(2)); display(batch_book_out_times.round(2)); display(pattern_by_month.round(2))
 
 # %% [markdown] tags=["markdown-template:wr-when-current"]
-# ## 3. Where do Willow Run ICE flight detainees come from?
+# ### 3.1 When do detainees depart Michigan facilities?
 #
 # **Since {cur_start:%B %-d}, large groups have left Michigan detention for distant states on {cur_batch} of {cur_days} days ({cur_pct:.0%}), and only on {active_text}.** A "large group" here means {batch_min} or more people booked out on the same day; the typical group is about {cur_size:.0f} people. In that period a group left on {counts_text}. None left on any of the other {cur_off_days} days, the Mondays, Fridays and Saturdays. Groups followed each other closely: {gap_le2:.0%} of the gaps between group days were two days or less, and the longest was {gap_max} days.
 #
@@ -561,7 +643,7 @@ fig.text(0.01, -0.07, "One dot per day with a batch. Bar: middle half of days; t
 figman.render(fig, "willow_run_book_out_times")
 
 # %% [markdown] tags=["markdown-template:wr-when-history"]
-# ### How this has changed
+# #### How this has changed
 #
 # The pattern above is the one since {cur_start:%B %-d}. Earlier it was different, and it is worth treating the two periods separately.
 #
@@ -582,7 +664,7 @@ figman.render(fig, "willow_run_book_out_times")
 display(Markdown(render_markdown_template("wr-when-history", dict(CUR, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
 
 # %% [markdown] tags=["markdown-template:wr-when-limits"]
-# ### What to keep in mind
+# #### What to keep in mind
 #
 # - **Book-out is a record time.** It is when the detention record says the person left the facility. It is not an observation of a bus being loaded, and we do not know how those differ. Logging what observers see, with date, time and facility, would show how closely they match.
 # - **These are past days.** The numbers say how often a group left in a given window, not that one will. The pattern changed within the year and may have changed again since early August.
@@ -930,8 +1012,19 @@ TABLE_DOCS = {
     "willow_run_flights_by_weekday": (
         "Number of dates with at least one outbound segment, by weekday, January through November 2026 (Question 1).",
         {"weekday": "Day of the week.", "flight_days": "Dates in the flight extract with at least one outbound segment on that weekday."}),
+    "willow_run_origin_facilities": (
+        "Michigan facilities that sent people to distant states on flight days, with distance to Willow Run and participation in large-group days (Question 3).",
+        {"facility_code": "ICE detention facility code.",
+         "facility": "Facility name and location.",
+         "city": "City from the facility locations file.",
+         "miles_to_willow_run": "Straight-line (great-circle) distance in miles from the facility coordinates to Willow Run Airport; not a driving distance.",
+         "transfers": "Transfers from this facility on flight days (far-state transfers within the gap limit).",
+         "share": "`transfers` divided by all such transfers.",
+         "group_days_with_5plus": "Large-group days (batch days) on which at least five people were booked out of this facility.",
+         "share_of_group_days": "`group_days_with_5plus` divided by all large-group days.",
+         "median_people_on_those_days": "Median number of people booked out of this facility on those days."}),
     "willow_run_batch_days_by_weekday": (
-        "Share of days that were batch days, by weekday and period (Question 3).",
+        "Share of days that were batch days, by weekday and period (Question 3.1).",
         {"period": "`May 1 onward` (current) or `before May 1` (earlier).",
          "weekday": "Day of the week of the Michigan book-out date (Eastern time).",
          "days": "Days of that weekday in the period.",
@@ -940,7 +1033,7 @@ TABLE_DOCS = {
          "share_low80": "Lower end of the 80% credible interval for the share (Beta posterior, uniform prior).",
          "share_high80": "Upper end of the same interval."}),
     "willow_run_watch_window_chances": (
-        "Past chance that a watch at North Lake sees a batch booked out, by weekday and watch window, current period (Question 3).",
+        "Past chance that a watch at North Lake sees a batch booked out, by weekday and watch window, current period (Question 3.1).",
         {"weekday": "A weekday that was active in the current period, or `All active weekdays` pooled.",
          "window_hours": "Length of the watch window in hours.",
          "start_hour": "Start of the window in hours after midnight (Eastern; 8.5 is 8:30 a.m.).",
@@ -951,7 +1044,7 @@ TABLE_DOCS = {
          "share_low80": "Lower end of the 80% credible interval (Beta posterior, uniform prior).",
          "share_high80": "Upper end of the same interval."}),
     "willow_run_batch_book_out_times": (
-        "When people were booked out of Michigan facilities on batch days, by origin and period (record times, Eastern; Question 3).",
+        "When people were booked out of Michigan facilities on batch days, by origin and period (record times, Eastern; Question 3.1).",
         {"period": "`May 1 onward` (current) or `before May 1` (earlier).",
          "origin_group": "Michigan origin facility code (NRLKCMI North Lake, CALHOMI Calhoun).",
          "batch_days": "Batch days with at least five transfers from that origin.",
@@ -961,7 +1054,7 @@ TABLE_DOCS = {
          "share_5_to_14": "Share from 5:00 a.m. to 2:00 p.m.",
          "middle_half_width_minutes": "Median over days of the spread between the 25th and 75th percentile book-out times within the day, in minutes."}),
     "willow_run_batch_pattern_by_month": (
-        "Month-by-month batch pattern (Question 3, \"How this has changed\").",
+        "Month-by-month batch pattern (Question 3.1, \"How this has changed\").",
         {"month": "Calendar month (`YYYY-MM`); the last month is partial.",
          "days": "Days of the month in the analysis window.",
          "batch_days": "Days with a batch.",
@@ -1164,9 +1257,11 @@ report_data_tables = "\n\n".join(
 # **What the data cannot show.** Who was on which aircraft, whether a transfer date is the takeoff date, whether a flight carried people from other states, hearings or legal representation, or whether a recorded departure was a formal removal. People without a person identifier, or whose next book-in is recorded more than {MAX_GAP_HOURS} hours later, are missed.
 
 # %% [markdown] tags=["wr-data-guide:05-predicting-loading", "report_internal"]
-# ## Where do Willow Run ICE flight detainees come from? (method, Question 3)
+# ## Where do Willow Run ICE flight detainees come from? (method, Questions 3 and 3.1)
 #
-# This section documents the analysis behind Section 3 of the report. It asks how regularly groups leave Michigan facilities and at what times, so that observers could plan. It is a retrospective description, not a forecast.
+# **Origin facilities (Section 3).** The table counts far-state transfers on flight days (the transfers defined under Methods) by the Michigan facility of the stint being left. Distances are great-circle (straight-line) miles from the facility coordinates in `facilities.csv` to Willow Run (about 42.238 N, 83.530 W); they understate driving distances. A *group day* is a batch day, and a facility "takes part" when at least five people were booked out of it that day. The monthly stability figure uses all far-state transfers in months with at least 50 transfers. Only Michigan book-outs are observed, so people picked up elsewhere on the flight chain are not counted.
+#
+# **Departure times (Section 3.1).** The rest of this section documents the analysis behind Section 3.1. It asks how regularly groups leave Michigan facilities and at what times, so that observers could plan. It is a retrospective description, not a forecast.
 #
 # **Periods.** The *current* period is {CURRENT_START:%B %-d} through {WINDOW_END:%B %-d, %Y} ({cur_days} days, {cur_batch} batch days); the *earlier* period is {WINDOW_START:%B %-d} through the day before ({old_days} days, {old_batch} batch days). The split follows the month in which Wednesday batches became regular and the Texas-bound groups stopped; it is a judgment, and the month-by-month data sheet lets a reader see the transition. A *batch day* is a day with {BATCH_MIN} or more far-state transfers, as elsewhere.
 #
@@ -1288,6 +1383,7 @@ REPORT_FIGURE_ALT = {
     "willow_run_pipeline_map.png": "Map of transfers from Michigan facilities through Willow Run Airport to detention facilities in Louisiana, Mississippi and Texas, with a Michigan close-up",
     "willow_run_pipeline_sankey.png": "Sankey diagram following transfers from Michigan facilities through Willow Run Airport to the next facility and the recorded destination country",
     "willow_run_days_to_departure.png": "Distribution of days from leaving Michigan to a recorded departure from the United States, and the most common recorded destination countries",
+    "willow_run_origin_facilities.png": "Bar chart of people leaving each of the main Michigan detention facilities for distant states on flight days, with each facility's distance from Willow Run and the share of large-group days it took part in",
     "willow_run_batch_calendar.png": "Calendar strip of days from January to early August 2026, showing which days had 20 or more people leaving Michigan detention for distant states, with a marker for listed Willow Run flights",
     "willow_run_watch_window_chances.png": "For Sundays, Tuesdays, Wednesdays and Thursdays since May 1, the share of days on which at least five people were booked out of North Lake during a 2-hour or 4-hour watch, by start time",
     "willow_run_book_out_times.png": "Dots showing the median book-out time on each day with a batch, for North Lake and Calhoun County since May 1 and for North Lake in earlier months",
