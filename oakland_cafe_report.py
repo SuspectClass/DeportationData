@@ -9,7 +9,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
 #   kernelspec:
-#     display_name: .venv (3.14.7)
+#     display_name: .venv
 #     language: python
 #     name: python3
 #   language_info:
@@ -91,12 +91,20 @@ from deportation.analysis import (
 )
 
 # Fail early with paths and setup instructions instead of a later missing-view or
-# missing-file error.  The reference inputs include the County Jails utilization
+# missing-file error. The reference inputs include the County Jails utilization
 # file used by the Pax population analysis.
 validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
 validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
 
 # Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
+REPORT_NAME = 'CAFE'
+LOCALITY_NAME = "Oakland"
+COUNTY_FIPS = "26125"
+COUNTY_NAME = f"{LOCALITY_NAME} County"
+JAIL_NAME = f"{COUNTY_NAME} Jail"
+JAIL_LANDMARK = "OAKLAND COUNTY JAIL"
+DATA_GUIDE_TITLE = f"{COUNTY_NAME} Data and Methods Guide"
+DATA_GUIDE_STEM = DATA_GUIDE_TITLE.replace(" ", "_")
 OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
 
 # Plotting & Display Configuration
@@ -238,9 +246,9 @@ display(codebook_preview)
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Shared Oakland County cohort and journeys
 #
-# The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips = '26125'`). Records whose normalized city matches multiple counties are included in every matching county cohort; county totals can overlap.
+# The opening cells select Michigan arrest records by `apprehension_city_common_case` using the Missouri Census Data Center crosswalk and the project alias table. County candidates are counted **before** selecting Oakland (`county_fips=COUNTY_FIPS`). Records whose normalized city matches multiple counties are included in every matching county cohort; county totals can overlap.
 #
-# - **Arrest cohort:** `oakland_arrests` is a pandas DataFrame of source arrests assigned to Oakland by the place-to-county lookup, including ambiguous city matches, and excluding source-flagged duplicate rows. A record with an ambiguous city may also appear in another county report. No landmark fallback is applied; a shared label such as `ERO STREET ARREST` cannot expand the cohort.
+# - **Arrest cohort:** `county_arrests` is a pandas DataFrame of source arrests assigned to Oakland by the place-to-county lookup, including ambiguous city matches, and excluding source-flagged duplicate rows. A record with an ambiguous city may also appear in another county report. No landmark fallback is applied; a shared label such as `ERO STREET ARREST` cannot expand the cohort.
 # - **Transfer pipeline:** the exact source arrests in this DataFrame are followed through linked stays and stints. Downstream detention facilities may be outside Oakland County.
 # - **Detainers:** requests are a separate dataset, selected using Oakland facility identifiers and names in the Detainers subsection. They do not use the arrest cohort.
 #
@@ -250,35 +258,35 @@ display(codebook_preview)
 from deportation.locality_reports import Locality, get_locality_arrest_cohort
 
 # Shared arrest-date controls apply to the cohort, exclusions table, and journeys.
-oakland_locality = Locality(
-    county_fips="26125",
+county_locality = Locality(
+    county_fips=COUNTY_FIPS,
     state_abbreviation="MI",
     state_name="MICHIGAN",
     alias_view="mi_place_aliases",
 )
-oakland_start_date = None
-oakland_end_date = None
-oakland_cohort = get_locality_arrest_cohort(
-    oakland_locality,
-    start_date=oakland_start_date, end_date=oakland_end_date, con=con,
+county_start_date = None
+county_end_date = None
+county_cohort = get_locality_arrest_cohort(
+    county_locality,
+    start_date=county_start_date, end_date=county_end_date, con=con,
 )
-oakland_candidates = oakland_cohort.candidates
-oakland_arrests = oakland_cohort.accepted
-oakland_ambiguous_arrests = oakland_cohort.ambiguous
-oakland_duplicate_arrests = oakland_cohort.duplicates
+county_candidates = county_cohort.candidates
+county_arrests = county_cohort.accepted
+county_ambiguous_arrests = county_cohort.ambiguous
+county_duplicate_arrests = county_cohort.duplicates
 
-print(f"Candidate arrest records: {len(oakland_candidates):,}")
-print(f"Included with multiple candidate counties: {len(oakland_ambiguous_arrests):,}")
-print(f"Excluded source-flagged duplicate records: {len(oakland_duplicate_arrests):,}")
-print(f"Accepted Oakland arrest records (oakland_arrests): {len(oakland_arrests):,}")
+print(f"Candidate arrest records: {len(county_candidates):,}")
+print(f"Included with multiple candidate counties: {len(county_ambiguous_arrests):,}")
+print(f"Excluded source-flagged duplicate records: {len(county_duplicate_arrests):,}")
+print(f"Accepted {LOCALITY_NAME} arrest records (county_arrests): {len(county_arrests):,}")
 
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Oakland County arrest-linked journeys
 #
-# The cells below use the exact source rows in `oakland_arrests`, then fetch their linked detention stays and stints. DuckDB reads the large Parquet files; the selected journeys are returned as a pandas DataFrame. A **journey** is one source arrest and its linked detention stay; one person may have multiple journeys.
+# The cells below use the exact source rows in `county_arrests`, then fetch their linked detention stays and stints. DuckDB reads the large Parquet files; the selected journeys are returned as a pandas DataFrame. A **journey** is one source arrest and its linked detention stay; one person may have multiple journeys.
 #
-# `oakland_journeys` retains every recorded stint, source ID, facility code, and timestamp.
+# `county_journeys` retains every recorded stint, source ID, facility code, and timestamp.
 #
 # Links come from the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays): arrests are matched within a window around stay entry. Apprehension is displayed as stage 0, but booking can precede the recorded arrest. Stints are ordered by entry time; ties or missing times are flagged, with deterministic ordering for inspection. The chart excludes those uncertain sequences by default. Source duplicate flags are applied; repeated visits to the same facility are retained.
 #
@@ -293,16 +301,16 @@ from deportation import summarize_journey_flows
 from deportation.journeys import JourneyFacilityKey
 from deportation.locality_reports import get_locality_arrest_journeys
 
-oakland_journeys, oakland_invalid_source_rows = get_locality_arrest_journeys(
-    oakland_arrests, oakland_locality, con=con,
+county_journeys, county_invalid_source_rows = get_locality_arrest_journeys(
+    county_arrests, county_locality, con=con,
 )
-print(f"Accepted source arrests excluded from journeys for missing person/source identifiers: {oakland_invalid_source_rows:,}")
+print(f"Accepted source arrests excluded from journeys for missing person/source identifiers: {county_invalid_source_rows:,}")
 
-arrest_stops = oakland_journeys.loc[oakland_journeys.stop_order.eq(0)]
+arrest_stops = county_journeys.loc[county_journeys.stop_order.eq(0)]
 journey_quality = pd.Series({
     "Arrest-linked journeys": len(arrest_stops),
     "Distinct people": arrest_stops.person_id.nunique(),
-    "Recorded detention stints": oakland_journeys.event_type.eq("detention").sum(),
+    "Recorded detention stints": county_journeys.event_type.eq("detention").sum(),
     "Arrests without a linked detention stay": arrest_stops.has_detention_stay.eq(False).sum(),
     "Linked stays without matched stints": (arrest_stops.has_detention_stay & arrest_stops.recorded_stints.eq(0)).sum(),
     "Journeys with missing/tied stint entry times": arrest_stops.order_uncertain.sum(),
@@ -311,7 +319,7 @@ journey_quality = pd.Series({
 }, name="Count")
 display(journey_quality.to_frame())
 preview_ids = arrest_stops.journey_id.head(3)
-display(oakland_journeys.loc[oakland_journeys.journey_id.isin(preview_ids), [
+display(county_journeys.loc[county_journeys.journey_id.isin(preview_ids), [
     "person_id", "journey_id", "stay_id", "stop_order", "event_type", "location",
     "facility_code", "entered_at", "left_at",
 ]])
@@ -332,74 +340,77 @@ display(oakland_journeys.loc[oakland_journeys.journey_id.isin(preview_ids), [
 from collections import OrderedDict
 from pathlib import Path
 
-CAFE_START_DATE = pd.Timestamp('2025-01-01')
-cafe_source_max_date_row = con.execute("""
+START_DATE = pd.Timestamp('2025-01-01')
+source_max_date_row = con.execute("""
     SELECT MAX(CAST(detainer_prepare_date AS DATE))
     FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
 """).fetchone()
-if cafe_source_max_date_row is None:
-    raise RuntimeError('The Oakland County Jail detainer date query returned no row.')
-cafe_source_max_date = pd.to_datetime(cafe_source_max_date_row[0])
-if pd.isna(cafe_source_max_date):
-    raise RuntimeError('No Oakland County Jail detainer preparation dates are available.')
-CAFE_END_DATE = cafe_source_max_date.to_period('M').start_time - pd.Timedelta(days=1)
-if CAFE_END_DATE < CAFE_START_DATE:
-    raise RuntimeError('The Oakland County Jail detainer source has no complete month on or after January 1, 2025.')
+if source_max_date_row is None:
+    raise RuntimeError(f'The {JAIL_NAME} detainer date query returned no row.')
+source_max_date = pd.to_datetime(source_max_date_row[0])
+if pd.isna(source_max_date):
+    raise RuntimeError(f'No {JAIL_NAME} detainer preparation dates are available.')
+END_DATE = source_max_date.to_period('M').start_time - pd.Timedelta(days=1)
+if END_DATE < START_DATE:
+    raise RuntimeError(f'The {JAIL_NAME} detainer source has no complete month on or after January 1, 2025.')
 
-CAFE_ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-cafe'
-CAFE_ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
-CAFE_TABLE_DOCS_DIR = CAFE_ANALYSIS_DIR
-CAFE_TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
-CAFE_REPORT_PATH = CAFE_ANALYSIS_DIR / 'ANALYSIS-CAFE.md'
-CAFE_Q1_FIGURE_PATH = CAFE_ANALYSIS_DIR / 'oakland_detainer_requests_by_month.png'
-CAFE_Q2_FIGURE_PATH = CAFE_ANALYSIS_DIR / 'oakland_detainer_disposition_groups.png'
-CAFE_Q3_FIGURE_PATH = CAFE_ANALYSIS_DIR / 'oakland_honored_detainers_criminality_by_month.png'
-CAFE_Q4_FIGURE_PATH = CAFE_ANALYSIS_DIR / 'oakland_county_arrests_by_month.png'
-CAFE_Q5_FIGURE_PATH = CAFE_ANALYSIS_DIR / 'oakland_local_jail_arrests_by_month.png'
-cafe_report_sections = OrderedDict()
-cafe_months = pd.date_range(CAFE_START_DATE, CAFE_END_DATE, freq='MS')
+TABLE_PREFIX = 'oakland'
+DETAINER_REQUESTS_TABLE = f"{TABLE_PREFIX}_detainer_requests"
+ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
+DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
+ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
 
-print(f'CAFE reporting window: {CAFE_START_DATE:%Y-%m-%d} through {CAFE_END_DATE:%Y-%m-%d}')
-print(f'Latest Oakland County Jail detainer preparation date: {cafe_source_max_date:%Y-%m-%d}')
-print(f'CAFE output directory: {CAFE_ANALYSIS_DIR}')
-CAFE_Q6_JOURNEY_FIGURE_PATH = CAFE_ANALYSIS_DIR / 'oakland_arrest_detention_journeys_sankey.png'
+ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-cafe'
+ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
+TABLE_DOCS_DIR = ANALYSIS_DIR
+TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
+REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-CAFE.md'
+Q1_FIGURE_PATH = ANALYSIS_DIR / 'oakland_detainer_requests_by_month.png'
+Q2_FIGURE_PATH = ANALYSIS_DIR / 'oakland_detainer_disposition_groups.png'
+Q3_FIGURE_PATH = ANALYSIS_DIR / 'oakland_honored_detainers_criminality_by_month.png'
+Q4_FIGURE_PATH = ANALYSIS_DIR / 'oakland_county_arrests_by_month.png'
+Q5_FIGURE_PATH = ANALYSIS_DIR / 'oakland_local_jail_arrests_by_month.png'
+report_sections = OrderedDict()
+months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
-CAFE_DETAINER_REQUESTS_PATH = CAFE_ANALYSIS_DIR / 'oakland_detainer_requests.tsv'
-CAFE_ARRESTS_PATH = CAFE_ANALYSIS_DIR / 'oakland_arrests.tsv'
-CAFE_DETENTION_STINTS_PATH = CAFE_ANALYSIS_DIR / 'oakland_detention_stints.tsv'
-CAFE_ARREST_DETAINER_MATCHES_PATH = CAFE_ANALYSIS_DIR / 'oakland_arrest_detainer_matches.tsv'
-CAFE_HANDOFF_PATHS = OrderedDict([
-    ('oakland_detainer_requests', CAFE_DETAINER_REQUESTS_PATH),
-    ('oakland_arrests', CAFE_ARRESTS_PATH),
-    ('oakland_detention_stints', CAFE_DETENTION_STINTS_PATH),
-    ('oakland_arrest_detainer_matches', CAFE_ARREST_DETAINER_MATCHES_PATH),
+print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
+print(f'Latest {JAIL_NAME} detainer preparation date: {source_max_date:%Y-%m-%d}')
+print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
+Q6_JOURNEY_FIGURE_PATH = ANALYSIS_DIR / 'oakland_arrest_detention_journeys_sankey.png'
+
+DETAINER_REQUESTS_PATH = ANALYSIS_DIR / f"{DETAINER_REQUESTS_TABLE}.tsv"
+ARRESTS_PATH = ANALYSIS_DIR / f"{ARRESTS_TABLE}.tsv"
+DETENTION_STINTS_PATH = ANALYSIS_DIR / f"{DETENTION_STINTS_TABLE}.tsv"
+ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / f"{ARREST_DETAINER_MATCHES_TABLE}.tsv"
+HANDOFF_PATHS = OrderedDict([
+    (DETAINER_REQUESTS_TABLE, DETAINER_REQUESTS_PATH),
+    (ARRESTS_TABLE, ARRESTS_PATH),
+    (DETENTION_STINTS_TABLE, DETENTION_STINTS_PATH),
+    (ARREST_DETAINER_MATCHES_TABLE, ARREST_DETAINER_MATCHES_PATH),
 ])
 
-figman = FigureManager(CAFE_ANALYSIS_DIR, number_figures=False)
+figman = FigureManager(ANALYSIS_DIR, number_figures=False)
 
 
 # %% [markdown] tags=["markdown-template:cafe-intro"]
-# # ICE detainers, arrests, and detention outcomes in Oakland County
+# # ICE detainers, arrests, and detention outcomes in {COUNTY_NAME}
 #
-# This report examines ICE detainer requests sent to Oakland County Jail, arrests recorded in Oakland County, and subsequent detention paths and outcomes. Detainer requests and arrests cover the period from {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the latest complete month in the available detainer source. Request counts are the primary measure. The accompanying data sheets retain month, distinct-person, and identifier-audit fields so the trends and denominators can be checked. The field definitions and data structure are documented in the [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). The four companion data sheets are `oakland_detainer_requests`, `oakland_arrests`, `oakland_detention_stints`, and `oakland_arrest_detainer_matches`; each is self-contained at its stated row grain.
+# This report examines ICE detainer requests sent to {JAIL_NAME}, arrests recorded in {COUNTY_NAME}, and subsequent detention paths and outcomes. Detainer requests and arrests cover the period from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, the latest complete month in the available detainer source.
 #
-# Questions 1 through 6 report the completed detainer-volume, recorded-disposition, criminality-composition, Oakland County arrest, local-jail arrest, and arrest-to-detention journey analyses. The arrest analysis compares detainers with arrests using observed person identifiers and dates. A recorded sequence or shared person identifier can establish association and timing, but not causation.
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). For details on how we identified locations in {COUNTY_NAME}, along with caveats and limitations, see the frequently asked questions at the end of this document. Supporting data references, detailed methods, field definitions, and derivations are in the companion **{DATA_GUIDE_TITLE}**.
 #
-# The detainer analyses concern Oakland County Jail; the arrest analyses cover the county-wide city-based cohort, including reviewed aliases and multi-county cities. Missing and unmatched cities are outside the cohort.
 
 # %%
-cafe_report_intro = render_markdown_template('cafe-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_report_intro))
+report_intro = render_markdown_template('cafe-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(report_intro))
 
-# %% [markdown]
-# ## 1. How many Oakland County Jail detainer requests are recorded?
+# %% [markdown] tags=["markdown-template:cafe-question-1-heading"]
+# ## 1. How many {JAIL_NAME} detainer requests are recorded?
 
-# %% [markdown] tags=["report_internal"]
-# The primary measure is the number of deduplicated detainer requests prepared each month. The monthly data sheet retains distinct identified people, requests without a person identifier, and additional within-month requests as audit fields, but those measures are not mixed into the request-volume chart.
 
 # %%
-cafe_q1_monthly = query(f"""
+q1_monthly = query(f"""
     SELECT
         DATE_TRUNC('month', CAST(detainer_prepare_date AS DATE))::DATE AS month,
         COUNT(*) AS request_count,
@@ -409,20 +420,20 @@ cafe_q1_monthly = query(f"""
     FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
-      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                     AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                     AND DATE '{END_DATE:%Y-%m-%d}'
     GROUP BY 1
     ORDER BY 1
 """, con=con)
-cafe_q1_monthly['month'] = pd.to_datetime(cafe_q1_monthly['month'])
-cafe_q1_monthly = (
-    cafe_q1_monthly.set_index('month').reindex(cafe_months, fill_value=0)
+q1_monthly['month'] = pd.to_datetime(q1_monthly['month'])
+q1_monthly = (
+    q1_monthly.set_index('month').reindex(months, fill_value=0)
     .rename_axis('month').reset_index()
 )
 for column in ['request_count', 'identified_people', 'requests_missing_person_id', 'additional_identified_requests']:
-    cafe_q1_monthly[column] = cafe_q1_monthly[column].astype(int)
+    q1_monthly[column] = q1_monthly[column].astype(int)
 
-cafe_q1_period = query(f"""
+q1_period = query(f"""
     SELECT
         COUNT(*) AS request_count,
         COUNT(DISTINCT unique_identifier) AS identified_people,
@@ -431,74 +442,69 @@ cafe_q1_period = query(f"""
     FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
-      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                     AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                     AND DATE '{END_DATE:%Y-%m-%d}'
 """, con=con).iloc[0]
-cafe_q1_source_audit = query(f"""
+q1_source_audit = query(f"""
     SELECT
         COUNT(*) AS source_rows,
         COUNT(*) FILTER (WHERE COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)) AS duplicate_rows_excluded
     FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
-      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                     AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                     AND DATE '{END_DATE:%Y-%m-%d}'
 """, con=con).iloc[0]
 
-cafe_q1_monthly['counting_grain'] = 'one row per complete calendar month'
+q1_monthly['counting_grain'] = 'one row per complete calendar month'
 
-fmt_table(cafe_q1_monthly.drop(columns='counting_grain'), title='Monthly Oakland County Jail Detainer Requests')
+fmt_table(q1_monthly.drop(columns='counting_grain'), title=f'Monthly {JAIL_NAME} Detainer Requests')
 
 
 # %% [markdown] tags=["markdown-template:cafe-question-1-summary"]
-# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, ICE data records **{cafe_q1_requests:,} deduplicated detainer requests** sent to Oakland County Jail. Repeated requests for the same person remain separate requests. The source duplicate flag excludes {cafe_q1_duplicates:,} rows from this total.
-#
-# The figure shows the monthly request volume.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{q1_requests:,} detainer requests** sent to {COUNTY_NAME} Jail. Repeated requests for the same person remain separate requests.
 
 # %%
-cafe_q1_requests = int(cafe_q1_period['request_count'])
-cafe_q1_duplicates = int(cafe_q1_source_audit['duplicate_rows_excluded'])
-cafe_q1_people = int(cafe_q1_period['identified_people'])
-cafe_q1_missing_person_id = int(cafe_q1_period['requests_missing_person_id'])
+q1_requests = int(q1_period['request_count'])
+q1_duplicates = int(q1_source_audit['duplicate_rows_excluded'])
+q1_people = int(q1_period['identified_people'])
+q1_requests_missing_person_id = int(q1_period['requests_missing_person_id'])
 
 # %%
-cafe_q1_summary = render_markdown_template('cafe-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q1_summary))
+q1_summary = render_markdown_template('cafe-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q1_summary))
 
 # %%
 import matplotlib.dates as mdates
 
 fig, ax = plt.subplots(figsize=(11, 5))
-ax.plot(cafe_q1_monthly['month'], cafe_q1_monthly['request_count'], marker='o', linewidth=2.2, color='#3569a8')
-ax.set_title('Oakland County Jail detainer requests by month')
+ax.plot(q1_monthly['month'], q1_monthly['request_count'], marker='o', linewidth=2.2, color='#3569a8')
+ax.set_title(f'{JAIL_NAME} detainer requests by month')
 ax.set_xlabel('Detainer preparation month')
 ax.set_ylabel('Deduplicated detainer requests')
 ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'oakland_detainer_requests_by_month')
-print(f'Wrote {CAFE_Q1_FIGURE_PATH}')
+figman.render(fig, Q1_FIGURE_PATH.stem)
+print(f'Wrote {Q1_FIGURE_PATH}')
 
-# %% [markdown] tags=["markdown-template:cafe-question-1-data-sheet-note"]
-# The data sheet `oakland_detainer_requests` contains one row per retained request, including the preparation date and month, person identifier, exact source fields, and duplicate flag.
+# %% [markdown] tags=["markdown-template:cafe-question-1-data-sheet-note", "cafe-data-guide:03-question-1", "report_internal"]
+# {question_1_heading}
 #
-# **Check this answer in the data sheets.** In `oakland_detainer_requests`, count `request_id` to count requests, then group by `detainer_prepare_month` to reproduce the monthly line. Every row is one retained request, including requests with a blank person identifier. Count distinct nonblank `unique_identifier` values only when asking about people. Include all calendar months in the stated reporting period.
+# The data sheet `{DETAINER_REQUESTS_TABLE}` contains one row per retained request, including the preparation date and month, person identifier, exact source fields, and duplicate flag.
+#
+# **Check this answer in the data sheets.** In `{DETAINER_REQUESTS_TABLE}`, count `request_id` to count requests, then group by `detainer_prepare_month` to reproduce the monthly line. Every row is one retained request, including requests with a blank person identifier. Count distinct nonblank `unique_identifier` values only when asking about people. Include all calendar months in the stated reporting period.
+
 
 # %%
-cafe_q1_data_sheet_note = render_markdown_template('cafe-question-1-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q1_data_sheet_note))
+report_sections['question_1'] = '\n\n'.join([render_markdown_template('cafe-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q1_summary, f'![Monthly {COUNTY_NAME} Jail detainer requests]({Q1_FIGURE_PATH.name})'])
 
-# %%
-cafe_report_sections['question_1'] = '\n\n'.join(['## 1. How many Oakland County Jail detainer requests are recorded?', cafe_q1_summary, '![Monthly Oakland County Jail detainer requests](oakland_detainer_requests_by_month.png)', cafe_q1_data_sheet_note])
-
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:cafe-question-2-heading"]
 # ## 2. What dispositions were recorded for the requests?
 
-# %% [markdown] tags=["report_internal"]
-# This combines the honored-request and other-disposition questions. `Booked into Detention` is the operational measure of a request that ICE recorded as honored. The report groups the smaller categories as `Other` for presentation, while the monthly data sheet retains every exact source lift reason. Only `Detainer Declined by LEA` explicitly records a declined request.
 
 # %%
-cafe_q2_observed = query(f"""
+q2_observed = query(f"""
     WITH filtered AS (
         SELECT
             DATE_TRUNC('month', CAST(detainer_prepare_date AS DATE))::DATE AS month,
@@ -507,8 +513,8 @@ cafe_q2_observed = query(f"""
         FROM detainers
         WHERE detention_facility_code = 'OAKLAMI'
           AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
-          AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                         AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+          AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                         AND DATE '{END_DATE:%Y-%m-%d}'
     ), monthly_totals AS (
         SELECT month, COUNT(*) AS month_total_requests, COUNT(DISTINCT unique_identifier) AS month_total_identified_people
         FROM filtered
@@ -528,36 +534,36 @@ cafe_q2_observed = query(f"""
     GROUP BY f.month, f.disposition, t.month_total_requests, t.month_total_identified_people
     ORDER BY f.month, f.disposition
 """, con=con)
-cafe_q2_observed['month'] = pd.to_datetime(cafe_q2_observed['month'])
+q2_observed['month'] = pd.to_datetime(q2_observed['month'])
 
-cafe_q2_disposition_order = [
+q2_disposition_order = [
     'Booked into Detention',
     'Detainer Declined by LEA',
-    *sorted(d for d in cafe_q2_observed['disposition'].unique() if d not in {'Booked into Detention', 'Detainer Declined by LEA'}),
+    *sorted(d for d in q2_observed['disposition'].unique() if d not in {'Booked into Detention', 'Detainer Declined by LEA'}),
 ]
-cafe_q2_grid = pd.MultiIndex.from_product(
-    [cafe_months, cafe_q2_disposition_order], names=['month', 'disposition']
+q2_grid = pd.MultiIndex.from_product(
+    [months, q2_disposition_order], names=['month', 'disposition']
 ).to_frame(index=False)
-cafe_q2_month_totals = cafe_q1_monthly[[
+q2_month_totals = q1_monthly[[
     'month', 'request_count', 'identified_people'
 ]].rename(columns={
     'request_count': 'month_total_requests',
     'identified_people': 'month_total_identified_people',
 })
-cafe_q2_monthly = cafe_q2_grid.merge(
-    cafe_q2_observed.drop(columns=['month_total_requests', 'month_total_identified_people', 'request_share_pct']),
+q2_monthly = q2_grid.merge(
+    q2_observed.drop(columns=['month_total_requests', 'month_total_identified_people', 'request_share_pct']),
     on=['month', 'disposition'], how='left'
-).merge(cafe_q2_month_totals, on='month', how='left')
+).merge(q2_month_totals, on='month', how='left')
 for column in ['request_count', 'identified_people', 'requests_missing_person_id', 'month_total_requests', 'month_total_identified_people']:
-    cafe_q2_monthly[column] = cafe_q2_monthly[column].fillna(0).astype(int)
-cafe_q2_monthly['request_share_pct'] = np.where(
-    cafe_q2_monthly['month_total_requests'].gt(0),
-    (100 * cafe_q2_monthly['request_count'] / cafe_q2_monthly['month_total_requests']).round(1),
+    q2_monthly[column] = q2_monthly[column].fillna(0).astype(int)
+q2_monthly['request_share_pct'] = np.where(
+    q2_monthly['month_total_requests'].gt(0),
+    (100 * q2_monthly['request_count'] / q2_monthly['month_total_requests']).round(1),
     np.nan,
 )
-cafe_q2_monthly['counting_grain'] = 'one row per complete calendar month and recorded disposition'
+q2_monthly['counting_grain'] = 'one row per complete calendar month and recorded disposition'
 
-cafe_q2_period = query(f"""
+q2_period = query(f"""
     SELECT
         COALESCE(NULLIF(TRIM(detainer_lift_reason), ''), 'Missing / Unspecified') AS disposition,
         COUNT(*) AS request_count,
@@ -566,13 +572,13 @@ cafe_q2_period = query(f"""
     FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
-      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                     AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                     AND DATE '{END_DATE:%Y-%m-%d}'
     GROUP BY 1
     ORDER BY request_count DESC, disposition
 """, con=con)
-cafe_q2_period['request_share_pct'] = (100 * cafe_q2_period['request_count'] / cafe_q1_requests).round(1)
-cafe_q2_report_groups = query(f"""
+q2_period['request_share_pct'] = (100 * q2_period['request_count'] / q1_requests).round(1)
+q2_report_groups = query(f"""
     WITH classified AS (
         SELECT
             CASE
@@ -585,8 +591,8 @@ cafe_q2_report_groups = query(f"""
         FROM detainers
         WHERE detention_facility_code = 'OAKLAMI'
           AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
-          AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                         AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+          AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                         AND DATE '{END_DATE:%Y-%m-%d}'
     )
     SELECT
         report_group,
@@ -596,80 +602,78 @@ cafe_q2_report_groups = query(f"""
     FROM classified
     GROUP BY report_group
 """, con=con)
-cafe_q2_report_group_order = [
+q2_report_group_order = [
     'Booked into Detention', 'Detainer Declined by LEA', 'Missing / Unspecified', 'Other'
 ]
-cafe_q2_report_groups['report_order'] = cafe_q2_report_groups['report_group'].map(
-    {name: index for index, name in enumerate(cafe_q2_report_group_order)}
+q2_report_groups['report_order'] = q2_report_groups['report_group'].map(
+    {name: index for index, name in enumerate(q2_report_group_order)}
 )
-cafe_q2_report_groups = cafe_q2_report_groups.sort_values('report_order').drop(columns='report_order').reset_index(drop=True)
-cafe_q2_report_groups['request_share_pct'] = (
-    100 * cafe_q2_report_groups['request_count'] / cafe_q1_requests
+q2_report_groups = q2_report_groups.sort_values('report_order').drop(columns='report_order').reset_index(drop=True)
+q2_report_groups['request_share_pct'] = (
+    100 * q2_report_groups['request_count'] / q1_requests
 ).round(1)
-if int(cafe_q2_report_groups['request_count'].sum()) != cafe_q1_requests:
+if int(q2_report_groups['request_count'].sum()) != q1_requests:
     raise RuntimeError('Question 2 report groups do not reconcile to the Question 1 request denominator.')
 
-fmt_table(cafe_q2_period, title='Oakland County Jail Detainer Dispositions, Full Reporting Period')
-display(cafe_q2_monthly.head(12))
+fmt_table(q2_period, title=f'{JAIL_NAME} Detainer Dispositions, Full Reporting Period')
+display(q2_monthly.head(12))
 
 
 # %% [markdown] tags=["markdown-template:cafe-question-2-summary"]
-# This analysis treats `Booked into Detention` as the operational measure of a request that ICE recorded as honored. The Deportation Data Project documents the detainer lift-reason field and cautions that it should not be read as direct evidence of a local agency's broader policy or actions; see its [detainer data release documentation](https://deportationdata.org/news/2026-09-08-detainers-release.html). Under that definition, ICE recorded **{cafe_q2_booked_request_count:,} of {cafe_q1_requests:,} requests ({cafe_q2_booked_request_share_pct:.1f}%) as booked into detention**, involving {cafe_q2_booked_identified_people:,} identified people.
+# ICE recorded **{q2_booked_request_count:,} of {q1_requests:,} requests ({q2_booked_request_share_pct:.1f}%) as booked into detention**, involving {q2_booked_identified_people:,} individuals. The remaining {q2_non_booked_requests:,} requests have another or missing recorded disposition.
 #
-# The remaining {cafe_q2_non_booked_requests:,} requests have another or missing recorded disposition. Only {cafe_q2_declined_requests:,} request is explicitly recorded as `Detainer Declined by LEA`. The report's `Other` group combines {cafe_q2_other_labels_text} for presentation. It does not imply that those source outcomes have the same meaning or that they were all honored or refused. These are ICE-recorded outcomes, not independent observations of every action taken by Oakland County.
+# {q2_table_markdown}
 #
-# {cafe_q2_table_markdown}
 #
-# The pie chart uses the same four period-level groups as the table. The exact denominator is {cafe_q1_requests:,} deduplicated requests.
 
 # %%
-cafe_q2_booked = cafe_q2_report_groups.loc[cafe_q2_report_groups['report_group'].eq('Booked into Detention')]
-if len(cafe_q2_booked) != 1:
+q2_booked = q2_report_groups.loc[q2_report_groups['report_group'].eq('Booked into Detention')]
+if len(q2_booked) != 1:
     raise RuntimeError('Expected exactly one Booked into Detention disposition row.')
-cafe_q2_booked = cafe_q2_booked.iloc[0]
-cafe_q2_declined = cafe_q2_report_groups.loc[cafe_q2_report_groups['report_group'].eq('Detainer Declined by LEA')]
-cafe_q2_declined_requests = int(cafe_q2_declined['request_count'].iloc[0]) if len(cafe_q2_declined) else 0
-cafe_q2_non_booked_requests = cafe_q1_requests - int(cafe_q2_booked['request_count'])
-cafe_q2_other_source_labels = cafe_q2_period.loc[
-    ~cafe_q2_period['disposition'].isin({'Booked into Detention', 'Detainer Declined by LEA', 'Missing / Unspecified'}),
+q2_booked = q2_booked.iloc[0]
+q2_declined = q2_report_groups.loc[q2_report_groups['report_group'].eq('Detainer Declined by LEA')]
+q2_declined_requests = int(q2_declined['request_count'].iloc[0]) if len(q2_declined) else 0
+q2_non_booked_requests = q1_requests - int(q2_booked['request_count'])
+q2_other_source_labels = q2_period.loc[
+    ~q2_period['disposition'].isin({'Booked into Detention', 'Detainer Declined by LEA', 'Missing / Unspecified'}),
     'disposition',
 ].tolist()
-cafe_q2_other_labels_text = ', '.join(f'`{label}`' for label in cafe_q2_other_source_labels)
-cafe_q2_report_table = cafe_q2_report_groups.rename(columns={
+q2_other_labels_text = ', '.join(f'`{label}`' for label in q2_other_source_labels)
+q2_report_table = q2_report_groups.rename(columns={
     'report_group': 'Disposition group',
     'request_count': 'Requests',
     'identified_people': 'Identified people',
     'requests_missing_person_id': 'Requests missing person ID',
     'request_share_pct': 'Share of requests',
 })
-cafe_q2_report_table['Share of requests'] = cafe_q2_report_table['Share of requests'].map(lambda value: f'{value:.1f}%')
-cafe_q2_headers = list(cafe_q2_report_table.columns)
-cafe_q2_table_lines = [
-    '| ' + ' | '.join(cafe_q2_headers) + ' |',
-    '| ' + ' | '.join(['---'] * len(cafe_q2_headers)) + ' |',
+q2_report_table['Share of requests'] = q2_report_table['Share of requests'].map(lambda value: f'{value:.1f}%')
+q2_headers = list(q2_report_table.columns)
+q2_table_lines = [
+    '| ' + ' | '.join(q2_headers) + ' |',
+    '| ' + ' | '.join(['---'] * len(q2_headers)) + ' |',
 ]
-for row in cafe_q2_report_table.itertuples(index=False, name=None):
-    cafe_q2_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
-cafe_q2_table_markdown = '\n'.join(cafe_q2_table_lines)
-cafe_q2_booked_identified_people = int(cafe_q2_booked['identified_people'])
-cafe_q2_booked_request_count = int(cafe_q2_booked['request_count'])
-cafe_q2_booked_request_share_pct = float(cafe_q2_booked['request_share_pct'])
+for row in q2_report_table.itertuples(index=False, name=None):
+    q2_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
+q2_table_markdown = '\n'.join(q2_table_lines)
+q2_booked_request_count = int(q2_booked['request_count'])
+q2_booked_identified_people = int(q2_booked['identified_people'])
+q2_booked_request_share_pct = float(q2_booked['request_share_pct'])
 
 # %%
-cafe_q2_summary = render_markdown_template('cafe-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q2_summary))
+q2_summary = render_markdown_template('cafe-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q2_summary))
 
 # %%
-cafe_q2_group_colors = ['#2e7d32', '#b71c1c', '#9e9e9e', '#3569a8']
-cafe_q2_group_counts = cafe_q2_report_groups['request_count'].astype(int).to_numpy()
-cafe_q2_group_legend = [
+q2_group_colors = ['#2e7d32', '#b71c1c', '#9e9e9e', '#3569a8']
+q2_group_counts = q2_report_groups['request_count'].astype(int).to_numpy()
+q2_group_legend = [
     f"{row.report_group}: {int(row.request_count):,} ({float(row.request_share_pct):.1f}%)"
-    for row in cafe_q2_report_groups.itertuples(index=False)
+    for row in q2_report_groups.itertuples(index=False)
 ]
 fig, ax = plt.subplots(figsize=(9, 6.5))
 wedges, _, _ = ax.pie(
-    cafe_q2_group_counts,
-    colors=cafe_q2_group_colors,
+    q2_group_counts,
+    colors=q2_group_colors,
     startangle=90,
     counterclock=False,
     autopct=lambda pct: f'{pct:.1f}%' if pct >= 2 else '',
@@ -677,26 +681,36 @@ wedges, _, _ = ax.pie(
     textprops={'fontsize': 11},
     wedgeprops={'edgecolor': 'white', 'linewidth': 1.2},
 )
-ax.set_title('Oakland County Jail detainer requests by recorded disposition', pad=16)
-ax.legend(wedges, cafe_q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
+ax.set_title(f'{JAIL_NAME} detainer requests by recorded disposition', pad=16)
+ax.legend(wedges, q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
 ax.axis('equal')
 fig.tight_layout()
-figman.render(fig, 'oakland_detainer_disposition_groups')
-print(f'Wrote {CAFE_Q2_FIGURE_PATH}')
+figman.render(fig, Q2_FIGURE_PATH.stem)
+print(f'Wrote {Q2_FIGURE_PATH}')
 
-# %% [markdown] tags=["markdown-template:cafe-question-2-data-sheet-note"]
-# The data sheet `oakland_detainer_requests` retains each request's exact `detainer_lift_reason` alongside the presentation `disposition_group`, preparation month, person identifier, and duplicate flag. It does not replace smaller source categories with `Other`.
+# %% [markdown] tags=["markdown-template:cafe-question-2-data-sheet-note", "cafe-data-guide:04-question-2", "report_internal"]
+# {question_2_heading}
 #
-# **Check this answer in the data sheets.** In `oakland_detainer_requests`, group by `disposition_group` and count `request_id` to reproduce the period table and chart. Use `detainer_lift_reason` to inspect exact recorded reasons, and add `detainer_prepare_month` to examine change over time. For people, count distinct nonblank `unique_identifier` values within the selected group; do not add monthly person counts to obtain a period total.
+# The data sheet `{DETAINER_REQUESTS_TABLE}` retains each request's exact `detainer_lift_reason` alongside the presentation `disposition_group`, preparation month, person identifier, and duplicate flag. It does not replace smaller source categories with `Other`.
+#
+# **Check this answer in the data sheets.** In `{DETAINER_REQUESTS_TABLE}`, group by `disposition_group` and count `request_id` to reproduce the period table and chart. Use `detainer_lift_reason` to inspect exact recorded reasons, and add `detainer_prepare_month` to examine change over time. For people, count distinct nonblank `unique_identifier` values within the selected group; do not add monthly person counts to obtain a period total.
+#
+#
+# #### Selection and interpretation rules
+#
+# This analysis treats `Booked into Detention` as the operational measure of a request that ICE recorded as honored.
+#
+# The Deportation Data Project documents the detainer lift-reason field and cautions that it should not be read as direct evidence of a local agency's broader policy or actions; see its [detainer data release documentation](https://deportationdata.org/news/2026-09-08-detainers-release.html).
+#
+# The report's `Other` group combines {q2_other_labels_text} for presentation.
+#
+# The pie chart uses the same four period-level groups as the table. The exact denominator is {q1_requests:,} deduplicated requests.
+
 
 # %%
-cafe_q2_data_sheet_note = render_markdown_template('cafe-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q2_data_sheet_note))
+report_sections['question_2'] = '\n\n'.join([render_markdown_template('cafe-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, f'![{COUNTY_NAME} Jail detainer disposition groups]({Q2_FIGURE_PATH.name})'])
 
-# %%
-cafe_report_sections['question_2'] = '\n\n'.join(['## 2. What dispositions were recorded for the requests?', cafe_q2_summary, '![Oakland County Jail detainer disposition groups](oakland_detainer_disposition_groups.png)', cafe_q2_data_sheet_note])
-
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:cafe-question-3-heading"]
 # ## 3. What criminality classifications were recorded for requests that resulted in ICE custody?
 
 # %% [markdown] tags=["report_internal"]
@@ -704,7 +718,7 @@ cafe_report_sections['question_2'] = '\n\n'.join(['## 2. What dispositions were 
 
 # %%
 # Question 3: monthly criminality composition among requests recorded as booked into detention.
-cafe_q3_monthly_observed = query(f"""
+q3_monthly_observed = query(f"""
     WITH filtered AS (
         SELECT
             DATE_TRUNC('month', CAST(detainer_prepare_date AS DATE))::DATE AS month,
@@ -722,8 +736,8 @@ cafe_q3_monthly_observed = query(f"""
         WHERE detention_facility_code = 'OAKLAMI'
           AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
           AND detainer_lift_reason = 'Booked into Detention'
-          AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                         AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+          AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                         AND DATE '{END_DATE:%Y-%m-%d}'
     ), monthly_totals AS (
         SELECT
             month,
@@ -745,34 +759,34 @@ cafe_q3_monthly_observed = query(f"""
     GROUP BY f.month, f.criminality, t.month_total_booked_requests, t.month_total_booked_identified_people
     ORDER BY f.month, f.criminality
 """, con=con)
-cafe_q3_monthly_observed['month'] = pd.to_datetime(cafe_q3_monthly_observed['month'])
-cafe_q3_categories = [
+q3_monthly_observed['month'] = pd.to_datetime(q3_monthly_observed['month'])
+q3_categories = [
     '1 Convicted Criminal',
     '2 Pending Criminal Charges',
     '3 Other Immigration Violator',
     'Missing / Unknown',
 ]
-cafe_q3_grid = pd.MultiIndex.from_product(
-    [cafe_months, cafe_q3_categories], names=['month', 'criminality']
+q3_grid = pd.MultiIndex.from_product(
+    [months, q3_categories], names=['month', 'criminality']
 ).to_frame(index=False)
-cafe_q3_month_totals = cafe_q3_monthly_observed[
+q3_month_totals = q3_monthly_observed[
     ['month', 'month_total_booked_requests', 'month_total_booked_identified_people']
 ].drop_duplicates('month')
-cafe_q3_monthly = cafe_q3_grid.merge(
-    cafe_q3_monthly_observed,
+q3_monthly = q3_grid.merge(
+    q3_monthly_observed,
     on=['month', 'criminality'], how='left'
 ).drop(columns=['month_total_booked_requests', 'month_total_booked_identified_people'], errors='ignore').merge(
-    cafe_q3_month_totals, on='month', how='left'
+    q3_month_totals, on='month', how='left'
 )
 for column in ['request_count', 'identified_people', 'requests_missing_person_id', 'month_total_booked_requests', 'month_total_booked_identified_people']:
-    cafe_q3_monthly[column] = cafe_q3_monthly[column].fillna(0).astype(int)
-cafe_q3_monthly['request_share_pct'] = np.where(
-    cafe_q3_monthly['month_total_booked_requests'].gt(0),
-    (100 * cafe_q3_monthly['request_count'] / cafe_q3_monthly['month_total_booked_requests']).round(1),
+    q3_monthly[column] = q3_monthly[column].fillna(0).astype(int)
+q3_monthly['request_share_pct'] = np.where(
+    q3_monthly['month_total_booked_requests'].gt(0),
+    (100 * q3_monthly['request_count'] / q3_monthly['month_total_booked_requests']).round(1),
     np.nan,
 )
-cafe_q3_monthly['counting_grain'] = 'one row per complete calendar month and criminality classification among booked requests'
-cafe_q3_period = cafe_q3_monthly.groupby('criminality', as_index=False).agg(
+q3_monthly['counting_grain'] = 'one row per complete calendar month and criminality classification among booked requests'
+q3_period = q3_monthly.groupby('criminality', as_index=False).agg(
     request_count=('request_count', 'sum'),
     identified_people=('identified_people', 'sum'),
     requests_missing_person_id=('requests_missing_person_id', 'sum'),
@@ -780,139 +794,143 @@ cafe_q3_period = cafe_q3_monthly.groupby('criminality', as_index=False).agg(
 # Use a direct period query as the reconciliation denominator. The monthly
 # denominator is repeated once per criminality category in the export, so taking
 # max() or summing the raw rows would not be a reliable period total.
-cafe_q3_booked_period = query(f"""
+q3_booked_period = query(f"""
     SELECT COUNT(*) AS booked_request_count
     FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
       AND detainer_lift_reason = 'Booked into Detention'
-      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{CAFE_START_DATE:%Y-%m-%d}'
-                                                     AND DATE '{CAFE_END_DATE:%Y-%m-%d}'
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}'
+                                                     AND DATE '{END_DATE:%Y-%m-%d}'
 """, con=con).iloc[0]
-cafe_q3_booked_request_total = int(cafe_q3_booked_period['booked_request_count'])
-cafe_q3_monthly_denominator_total = int(
-    cafe_q3_month_totals['month_total_booked_requests'].sum()
+q3_booked_request_total = int(q3_booked_period['booked_request_count'])
+q3_monthly_denominator_total = int(
+    q3_month_totals['month_total_booked_requests'].sum()
 )
-cafe_q3_period['request_share_pct'] = np.where(
-    cafe_q3_booked_request_total > 0,
-    (100 * cafe_q3_period['request_count'] / cafe_q3_booked_request_total).round(1),
+q3_period['request_share_pct'] = np.where(
+    q3_booked_request_total > 0,
+    (100 * q3_period['request_count'] / q3_booked_request_total).round(1),
     np.nan,
 )
-cafe_q3_period['report_order'] = cafe_q3_period['criminality'].map({name: i for i, name in enumerate(cafe_q3_categories)})
-cafe_q3_period = cafe_q3_period.sort_values('report_order').drop(columns='report_order').reset_index(drop=True)
-if int(cafe_q3_period['request_count'].sum()) != cafe_q3_booked_request_total:
+q3_period['report_order'] = q3_period['criminality'].map({name: i for i, name in enumerate(q3_categories)})
+q3_period = q3_period.sort_values('report_order').drop(columns='report_order').reset_index(drop=True)
+if int(q3_period['request_count'].sum()) != q3_booked_request_total:
     raise RuntimeError('Question 3 criminality categories do not reconcile to the direct booked-request total.')
-if cafe_q3_monthly_denominator_total != cafe_q3_booked_request_total:
+if q3_monthly_denominator_total != q3_booked_request_total:
     raise RuntimeError('Question 3 monthly booked-request denominators do not reconcile to the direct booked-request total.')
-fmt_table(cafe_q3_period, title='Criminality Classifications Among Oakland County Jail Requests Recorded as Booked')
-display(cafe_q3_monthly.head(12))
+fmt_table(q3_period, title=f'Criminality Classifications Among {JAIL_NAME} Requests Recorded as Booked')
+display(q3_monthly.head(12))
 
 
 # %% [markdown] tags=["markdown-template:cafe-question-3-summary"]
-# **{cafe_q3_no_conviction_requests:,} of the {cafe_q3_booked_requests:,} requests that resulted in ICE custody ({cafe_q3_no_conviction_pct:.1f}%) concerned people ICE classified as having no criminal conviction when the detainer was prepared.** Of those requests, {cafe_q3_pending_requests:,} involved pending criminal charges and {cafe_q3_other_requests:,} involved neither criminal charges nor convictions. Another {cafe_q3_convicted_requests:,} requests ({cafe_q3_convicted_pct:.1f}%) involved people classified as having a criminal conviction. These percentages count requests, not distinct people. These are ICE-recorded classifications, not independent legal findings by this analysis.
+# **{q3_no_conviction_requests:,} of the {q3_booked_requests:,} requests that resulted in ICE custody ({q3_no_conviction_pct:.1f}%) concerned people ICE classified as having no criminal conviction when the detainer was prepared.** Of those requests, {q3_pending_requests:,} involved pending criminal charges and {q3_other_requests:,} involved neither criminal charges nor convictions. Another {q3_convicted_requests:,} requests ({q3_convicted_pct:.1f}%) involved people classified as having a criminal conviction.
 #
-# {cafe_q3_table_markdown}
+# {q3_table_markdown}
 #
-# The stacked bar chart shows how the recorded composition changes by detainer preparation month. The data sheet `oakland_detainer_requests` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request. `Missing / Unknown` combines blank values and values outside the three documented source labels so that unclassified records remain in the denominator. In total, **{cafe_q3_unknown_requests:,} booked requests ({cafe_q3_unknown_share_pct:.1f}%)** have no recognized criminality classification in this analysis.
+# The stacked bar chart shows how the recorded composition changes by detainer preparation month.
 
 # %%
 # Add the completed Question 3 narrative to the ordered report map.
-cafe_q3_booked_requests = cafe_q3_booked_request_total
-cafe_q3_convicted_requests = int(cafe_q3_period.loc[cafe_q3_period['criminality'].eq('1 Convicted Criminal'), 'request_count'].sum())
-cafe_q3_pending_requests = int(cafe_q3_period.loc[cafe_q3_period['criminality'].eq('2 Pending Criminal Charges'), 'request_count'].sum())
-cafe_q3_other_requests = int(cafe_q3_period.loc[cafe_q3_period['criminality'].eq('3 Other Immigration Violator'), 'request_count'].sum())
-cafe_q3_no_conviction_requests = cafe_q3_pending_requests + cafe_q3_other_requests
-cafe_q3_no_conviction_pct = 100 * cafe_q3_no_conviction_requests / cafe_q3_booked_requests
-cafe_q3_convicted_pct = 100 * cafe_q3_convicted_requests / cafe_q3_booked_requests
-cafe_q3_unknown_requests = int(cafe_q3_period.loc[cafe_q3_period['criminality'].eq('Missing / Unknown'), 'request_count'].sum())
-cafe_q3_table = cafe_q3_period.rename(columns={
+q3_booked_requests = q3_booked_request_total
+q3_convicted_requests = int(q3_period.loc[q3_period['criminality'].eq('1 Convicted Criminal'), 'request_count'].sum())
+q3_pending_requests = int(q3_period.loc[q3_period['criminality'].eq('2 Pending Criminal Charges'), 'request_count'].sum())
+q3_other_requests = int(q3_period.loc[q3_period['criminality'].eq('3 Other Immigration Violator'), 'request_count'].sum())
+q3_no_conviction_requests = q3_pending_requests + q3_other_requests
+q3_no_conviction_pct = 100 * q3_no_conviction_requests / q3_booked_requests
+q3_convicted_pct = 100 * q3_convicted_requests / q3_booked_requests
+q3_unknown_requests = int(q3_period.loc[q3_period['criminality'].eq('Missing / Unknown'), 'request_count'].sum())
+q3_table = q3_period.rename(columns={
     'criminality': 'Criminality classification',
     'request_count': 'Booked requests',
     'identified_people': 'Identified people',
     'requests_missing_person_id': 'Requests missing person ID',
     'request_share_pct': 'Share of booked requests',
 }).copy()
-cafe_q3_table['Share of booked requests'] = cafe_q3_table['Share of booked requests'].map(lambda value: f'{value:.1f}%')
-cafe_q3_headers = list(cafe_q3_table.columns)
-cafe_q3_table_lines = [
-    '| ' + ' | '.join(cafe_q3_headers) + ' |',
-    '| ' + ' | '.join(['---'] * len(cafe_q3_headers)) + ' |',
+q3_table['Share of booked requests'] = q3_table['Share of booked requests'].map(lambda value: f'{value:.1f}%')
+q3_headers = list(q3_table.columns)
+q3_table_lines = [
+    '| ' + ' | '.join(q3_headers) + ' |',
+    '| ' + ' | '.join(['---'] * len(q3_headers)) + ' |',
 ]
-for row in cafe_q3_table.itertuples(index=False, name=None):
-    cafe_q3_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
-cafe_q3_table_markdown = '\n'.join(cafe_q3_table_lines)
-cafe_q3_unknown_share_pct = 100 * cafe_q3_unknown_requests / cafe_q3_booked_requests
+for row in q3_table.itertuples(index=False, name=None):
+    q3_table_lines.append('| ' + ' | '.join(str(value) for value in row) + ' |')
+q3_table_markdown = '\n'.join(q3_table_lines)
+q3_unknown_share_pct = 100 * q3_unknown_requests / q3_booked_requests
 
 # %%
-cafe_q3_summary = render_markdown_template('cafe-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q3_summary))
+q3_summary = render_markdown_template('cafe-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q3_summary))
 
 # %%
 # Stacked monthly bars show the composition of ICE-recorded criminality classifications.
-cafe_q3_plot = cafe_q3_monthly.pivot(index='month', columns='criminality', values='request_count').reindex(
-    index=cafe_months, columns=cafe_q3_categories, fill_value=0
+q3_plot = q3_monthly.pivot(index='month', columns='criminality', values='request_count').reindex(
+    index=months, columns=q3_categories, fill_value=0
 )
 q3_colors = ['#7b2cbf', '#f28e2b', '#4e79a7', '#9e9e9e']
 fig, ax = plt.subplots(figsize=(11, 5.5))
-cafe_q3_x = np.arange(len(cafe_q3_plot))
-cafe_q3_bottom = np.zeros(len(cafe_q3_plot))
-for category, color in zip(cafe_q3_categories, q3_colors):
-    values = cafe_q3_plot[category].to_numpy()
-    ax.bar(cafe_q3_x, values, bottom=cafe_q3_bottom, label=category, color=color, width=0.82)
-    cafe_q3_bottom += values
-cafe_q3_tick_positions = cafe_q3_x[::2]
-ax.set_xticks(cafe_q3_tick_positions)
+q3_x = np.arange(len(q3_plot))
+q3_bottom = np.zeros(len(q3_plot))
+for category, color in zip(q3_categories, q3_colors):
+    values = q3_plot[category].to_numpy()
+    ax.bar(q3_x, values, bottom=q3_bottom, label=category, color=color, width=0.82)
+    q3_bottom += values
+q3_tick_positions = q3_x[::2]
+ax.set_xticks(q3_tick_positions)
 ax.set_title('Criminality classifications for requests that resulted in ICE custody')
 ax.set_xlabel('Detainer preparation month')
 ax.set_ylabel('Detainer requests')
-ax.set_xticklabels([cafe_q3_plot.index[position].strftime('%b\n%Y') for position in cafe_q3_tick_positions], rotation=0, fontsize=8)
+ax.set_xticklabels([q3_plot.index[position].strftime('%b\n%Y') for position in q3_tick_positions], rotation=0, fontsize=8)
 ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'oakland_honored_detainers_criminality_by_month')
-print(f'Wrote {CAFE_Q3_FIGURE_PATH}')
+figman.render(fig, Q3_FIGURE_PATH.stem)
+print(f'Wrote {Q3_FIGURE_PATH}')
 
-# %% [markdown] tags=["markdown-template:cafe-question-3-data-sheet-note"]
+# %% [markdown] tags=["markdown-template:cafe-question-3-data-sheet-note", "cafe-data-guide:05-question-3", "report_internal"]
+# {question_3_heading}
+#
 # The chart and counts describe recorded classifications among requests with a recorded booked outcome. They do not establish why ICE took custody, whether the underlying charge led to detention, or a causal relationship between criminality and the outcome.
 #
-# **Check this answer in the data sheets.** Filter `oakland_detainer_requests` to `detainer_lift_reason = Booked into Detention`. Group by `detainer_prepare_month` and `criminality_group` and count `request_id` to reproduce the stacked bars. For the period table, group by `criminality_group` and divide each request count by all requests remaining after the booked-outcome filter. Use the unmodified `detainer_prepared_criminality` to inspect what was grouped as missing or unknown.
+# **Check this answer in the data sheets.** Filter `{DETAINER_REQUESTS_TABLE}` to `detainer_lift_reason = Booked into Detention`. Group by `detainer_prepare_month` and `criminality_group` and count `request_id` to reproduce the stacked bars. For the period table, group by `criminality_group` and divide each request count by all requests remaining after the booked-outcome filter. Use the unmodified `detainer_prepared_criminality` to inspect what was grouped as missing or unknown.
+#
+#
+# #### Selection and interpretation rules
+#
+# `Missing / Unknown` combines blank values and values outside the three documented source labels so that unclassified records remain in the denominator.
+
 
 # %%
-cafe_q3_data_sheet_note = render_markdown_template('cafe-question-3-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q3_data_sheet_note))
+report_sections['question_3'] = '\n\n'.join([render_markdown_template('cafe-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q3_summary, f'![Monthly criminality classifications for requests that resulted in ICE custody]({Q3_FIGURE_PATH.name})'])
 
-# %%
-cafe_report_sections['question_3'] = '\n\n'.join(['## 3. What criminality classifications were recorded for requests that resulted in ICE custody?', cafe_q3_summary, '![Monthly criminality classifications for requests that resulted in ICE custody](oakland_honored_detainers_criminality_by_month.png)', cafe_q3_data_sheet_note])
-
-# %% [markdown]
-# ## 4. How many ICE arrests are recorded in Oakland County, and how does this compare with CAFE's count?
+# %% [markdown] tags=["markdown-template:cafe-question-4-heading"]
+# ## 4. How many ICE arrests are recorded in {COUNTY_NAME}, and how does this compare with CAFE's count?
 
 # %%
 # Question 4: build the Oakland County arrest cohort and explicit local-jail evidence fields.
 # The city-based cohort is the established Oakland methodology. Local-jail evidence
 # is a separate, conservative label based on recorded landmark/method fields.
-cafe_q4_arrests = oakland_arrests.loc[
-    pd.to_datetime(oakland_arrests["apprehension_date"], errors="coerce").between(
-        CAFE_START_DATE, CAFE_END_DATE, inclusive="both"
+q4_arrests = county_arrests.loc[
+    pd.to_datetime(county_arrests["apprehension_date"], errors="coerce").between(
+        START_DATE, END_DATE, inclusive="both"
     )
 ].copy()
-if cafe_q4_arrests.empty:
-    raise RuntimeError("No accepted Oakland County arrest records are available in the CAFE reporting window.")
+if q4_arrests.empty:
+    raise RuntimeError(f"No accepted {COUNTY_NAME} arrest records are available in the {REPORT_NAME} reporting window.")
 
-cafe_q4_arrests["arrest_date"] = pd.to_datetime(cafe_q4_arrests["apprehension_date"], errors="coerce")
-cafe_q4_arrests["month"] = cafe_q4_arrests["arrest_date"].dt.to_period("M").dt.to_timestamp()
-cafe_q4_arrests["arrest_landmark"] = cafe_q4_arrests["event_landmark"].fillna("").astype(str).str.strip()
-cafe_q4_arrests["arrest_city"] = cafe_q4_arrests["apprehension_city_common_case"].fillna(
-    cafe_q4_arrests["apprehension_city_original"]
+q4_arrests["arrest_date"] = pd.to_datetime(q4_arrests["apprehension_date"], errors="coerce")
+q4_arrests["month"] = q4_arrests["arrest_date"].dt.to_period("M").dt.to_timestamp()
+q4_arrests["arrest_landmark"] = q4_arrests["event_landmark"].fillna("").astype(str).str.strip()
+q4_arrests["arrest_city"] = q4_arrests["apprehension_city_common_case"].fillna(
+    q4_arrests["apprehension_city_original"]
 ).fillna("").astype(str).str.strip()
-cafe_q4_arrests["arrest_method"] = cafe_q4_arrests["apprehension_method_simple"].fillna(
-    cafe_q4_arrests["apprehension_method"]
+q4_arrests["arrest_method"] = q4_arrests["apprehension_method_simple"].fillna(
+    q4_arrests["apprehension_method"]
 ).fillna("Missing / Unspecified").astype(str).str.strip()
-_landmark_upper = cafe_q4_arrests["arrest_landmark"].str.upper()
-_method_upper = cafe_q4_arrests["arrest_method"].str.upper()
+_landmark_upper = q4_arrests["arrest_landmark"].str.upper()
+_method_upper = q4_arrests["arrest_method"].str.upper()
 # A named jail/correctional/detention landmark is the strongest available
 # local-jail indicator. CAP Local Incarceration is retained as method evidence.
-cafe_q4_arrests["local_jail_evidence"] = np.select(
+q4_arrests["local_jail_evidence"] = np.select(
     [
         _landmark_upper.str.contains(r"JAIL|DETENTION|CORRECTIONAL", regex=True, na=False),
         _method_upper.eq("CUSTODIAL ARREST") & _method_upper.str.contains("INCARCERATION", na=False),
@@ -921,17 +939,17 @@ cafe_q4_arrests["local_jail_evidence"] = np.select(
     ["named_local_jail_or_detention_landmark", "custodial_incarceration_method", "cap_local_incarceration_method"],
     default="no_explicit_local_jail_evidence",
 )
-cafe_q4_arrests["local_jail_record"] = cafe_q4_arrests["local_jail_evidence"].ne("no_explicit_local_jail_evidence")
+q4_arrests["local_jail_record"] = q4_arrests["local_jail_evidence"].ne("no_explicit_local_jail_evidence")
 
-print(f"CAFE Q4 accepted Oakland County arrest records: {len(cafe_q4_arrests):,}")
-print(f"CAFE Q4 identified people: {cafe_q4_arrests.unique_identifier.nunique():,}")
-print(f"Records with explicit local-jail evidence: {int(cafe_q4_arrests.local_jail_record.sum()):,}")
+print(f"{REPORT_NAME} Q4 accepted {COUNTY_NAME} arrest records: {len(q4_arrests):,}")
+print(f"{REPORT_NAME} Q4 identified people: {q4_arrests.unique_identifier.nunique():,}")
+print(f"Records with explicit local-jail evidence: {int(q4_arrests.local_jail_record.sum()):,}")
 
 
 # %%
 # Link Oakland County Jail detainer requests by person identifier and classify
 # the recorded preparation date relative to each arrest date.
-cafe_q4_detainers = query("""
+q4_detainers = query("""
     SELECT unique_identifier, detainer_prepare_date, detainer_type,
            detainer_lift_reason, detention_facility, detention_facility_code,
            file_original AS detainer_file_original,
@@ -942,13 +960,13 @@ cafe_q4_detainers = query("""
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
       AND unique_identifier IS NOT NULL
 """, con=con)
-cafe_q4_detainers["detainer_date"] = pd.to_datetime(cafe_q4_detainers["detainer_prepare_date"], errors="coerce")
-cafe_q4_detainers = cafe_q4_detainers.loc[cafe_q4_detainers["detainer_date"].notna()].copy()
+q4_detainers["detainer_date"] = pd.to_datetime(q4_detainers["detainer_prepare_date"], errors="coerce")
+q4_detainers = q4_detainers.loc[q4_detainers["detainer_date"].notna()].copy()
 
 # Build one compact arrest-level row. Multiple detainers for one person are
 # retained as candidate counts and summarized; they are not silently exploded.
 _detainers_by_person = {pid: group.sort_values(["detainer_date", "detainer_row_original"], na_position="last")
-                        for pid, group in cafe_q4_detainers.groupby("unique_identifier", dropna=True)}
+                        for pid, group in q4_detainers.groupby("unique_identifier", dropna=True)}
 
 def _q4_detainer_link(row):
     pid = row.get("unique_identifier")
@@ -986,16 +1004,16 @@ def _q4_detainer_link(row):
         "detainer_last_date": dates.max(),
     })
 
-cafe_q4_arrests = pd.concat([cafe_q4_arrests, cafe_q4_arrests.apply(_q4_detainer_link, axis=1)], axis=1)
-cafe_q4_arrests["detainer_booked_outcome"] = np.where(
-    cafe_q4_arrests["detainer_booked_into_detention"], "Booked into Detention", "Not recorded as booked"
+q4_arrests = pd.concat([q4_arrests, q4_arrests.apply(_q4_detainer_link, axis=1)], axis=1)
+q4_arrests["detainer_booked_outcome"] = np.where(
+    q4_arrests["detainer_booked_into_detention"], "Booked into Detention", "Not recorded as booked"
 )
-print(cafe_q4_arrests["detainer_date_relationship"].value_counts(dropna=False).to_string())
+print(q4_arrests["detainer_date_relationship"].value_counts(dropna=False).to_string())
 
 
 # %%
 # Question 4 monthly and breakdown data sheets.
-cafe_q4_monthly = (cafe_q4_arrests.groupby("month", as_index=False)
+q4_monthly = (q4_arrests.groupby("month", as_index=False)
     .agg(
         arrest_records=("unique_identifier", "size"),
         identified_people=("unique_identifier", "nunique"),
@@ -1003,18 +1021,18 @@ cafe_q4_monthly = (cafe_q4_arrests.groupby("month", as_index=False)
     ))
 # Distinct-person counts must be computed with the same row-level filter, not
 # by summing monthly distinct values.
-cafe_q4_monthly["local_jail_evidence_people"] = [
-    cafe_q4_arrests.loc[cafe_q4_arrests["month"].eq(month) & cafe_q4_arrests["local_jail_record"], "unique_identifier"].nunique()
-    for month in cafe_q4_monthly["month"]
+q4_monthly["local_jail_evidence_people"] = [
+    q4_arrests.loc[q4_arrests["month"].eq(month) & q4_arrests["local_jail_record"], "unique_identifier"].nunique()
+    for month in q4_monthly["month"]
 ]
 for status, column in [
     ("matched one detainer", "detainer_matched_records"),
     ("ambiguous multiple detainers", "detainer_ambiguous_records"),
     ("no matching detainer", "detainer_no_match_records"),
 ]:
-    cafe_q4_monthly[column] = [
-        int((cafe_q4_arrests.loc[cafe_q4_arrests["month"].eq(month), "detainer_match_status"] == status).sum())
-        for month in cafe_q4_monthly["month"]
+    q4_monthly[column] = [
+        int((q4_arrests.loc[q4_arrests["month"].eq(month), "detainer_match_status"] == status).sum())
+        for month in q4_monthly["month"]
     ]
 for relation, column in [
     ("detainer before arrest", "detainer_before_arrest_records"),
@@ -1023,17 +1041,17 @@ for relation, column in [
     ("ambiguous", "detainer_ambiguous_date_records"),
     ("no matching detainer", "detainer_no_match_date_records"),
 ]:
-    cafe_q4_monthly[column] = [
-        int((cafe_q4_arrests.loc[cafe_q4_arrests["month"].eq(month), "detainer_date_relationship"] == relation).sum())
-        for month in cafe_q4_monthly["month"]
+    q4_monthly[column] = [
+        int((q4_arrests.loc[q4_arrests["month"].eq(month), "detainer_date_relationship"] == relation).sum())
+        for month in q4_monthly["month"]
     ]
-cafe_q4_monthly["month"] = cafe_q4_monthly["month"].dt.strftime("%Y-%m-%d")
+q4_monthly["month"] = q4_monthly["month"].dt.strftime("%Y-%m-%d")
 
-cafe_q4_locations = (cafe_q4_arrests.assign(location=cafe_q4_arrests["arrest_landmark"].replace("", "Missing / Unspecified"))
+q4_locations = (q4_arrests.assign(location=q4_arrests["arrest_landmark"].replace("", "Missing / Unspecified"))
     .groupby(["location", "local_jail_evidence"], as_index=False)
     .agg(arrest_records=("unique_identifier", "size"), identified_people=("unique_identifier", "nunique"))
     .sort_values("arrest_records", ascending=False))
-cafe_q4_methods = (cafe_q4_arrests.assign(method=cafe_q4_arrests["arrest_method"].replace("", "Missing / Unspecified"))
+q4_methods = (q4_arrests.assign(method=q4_arrests["arrest_method"].replace("", "Missing / Unspecified"))
     .groupby(["method", "local_jail_record"], as_index=False)
     .agg(arrest_records=("unique_identifier", "size"), identified_people=("unique_identifier", "nunique"))
     .sort_values("arrest_records", ascending=False))
@@ -1046,256 +1064,265 @@ q4_detail_columns = [
     "detainer_lift_reasons", "detainer_booked_into_detention", "detainer_booked_outcome",
     "file_original", "sheet_original", "row_original", "duplicate_drop_row",
 ]
-q4_detail = cafe_q4_arrests[[c for c in q4_detail_columns if c in cafe_q4_arrests.columns]].copy()
+q4_detail = q4_arrests[[c for c in q4_detail_columns if c in q4_arrests.columns]].copy()
 
-
-# %% [markdown] tags=["markdown-template:cafe-question-4-summary"]
-# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the established Oakland County city-based cohort contains **{cafe_q4_records:,} arrest records involving {cafe_q4_people:,} identified people**. These are ICE arrest records whose normalized apprehension city maps to Oakland County in the reviewed place-to-county method. A city matching multiple counties is included in each matching county cohort, so county totals can overlap and should not be summed as unique arrests; the city name alone does not identify the county of an individual arrest. The data sheet `oakland_arrests` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.
-#
-# The cohort contains **{cafe_q4_local_records:,} records involving {cafe_q4_local_people:,} identified people with explicit local-jail evidence** in the recorded landmark or apprehension method. A named jail, detention, or correctional landmark is the strongest available indicator; missing or generic landmarks do not establish a jail setting. The same `oakland_arrests` data sheet retains the recorded landmark, apprehension method, and local-jail classification.
-#
-# For the same arrest cohort, {cafe_q4_no_match:,} arrest records have no matching retained Oakland County Jail detainer by person identifier. The matched and ambiguous records are classified in the detail data sheet by detainer date relative to the arrest: before, same date, after, or ambiguous when multiple detainer candidates exist. **{cafe_q4_booked_match:,} arrest records have at least one matched detainer whose ICE-recorded lift reason includes `Booked into Detention`.** These are observed overlaps in administrative records, not evidence that the detainer caused the arrest or that a county action enabled it.
-#
-# ### 2026 sanity check
-#
-# From January 1, 2026 through {CAFE_END_DATE:%B %-d, %Y}, the cohort contains **{cafe_q4_2026_records:,} arrest records involving {cafe_q4_2026_people:,} identified people**. These figures are in the same general range as CAFE's approximate **609** Oakland County count. This is a **rough sanity check**, not an exact reconciliation: arrest records count events, while identified people count individuals. The comparison is meaningful only after checking the date range, Oakland place-to-county assignment, overlapping city matches, duplicate exclusions, and unresolved or missing geography.
-#
-# The monthly figure shows the full Oakland County arrest-record count.
 
 # %%
 # Record the completed Question 4 narrative.
-cafe_q4_records = len(cafe_q4_arrests)
-cafe_q4_people = cafe_q4_arrests["unique_identifier"].nunique()
-cafe_q4_local_records = int(cafe_q4_arrests["local_jail_record"].sum())
-cafe_q4_local_people = cafe_q4_arrests.loc[cafe_q4_arrests["local_jail_record"], "unique_identifier"].nunique()
-cafe_q4_no_match = int(cafe_q4_arrests["detainer_match_status"].eq("no matching detainer").sum())
-cafe_q4_booked_match = int(cafe_q4_arrests["detainer_booked_into_detention"].sum())
-cafe_q4_2026 = cafe_q4_arrests.loc[cafe_q4_arrests["arrest_date"].dt.year.eq(2026)].copy()
-cafe_q4_2026_records = len(cafe_q4_2026)
-cafe_q4_2026_people = cafe_q4_2026["unique_identifier"].nunique()
-cafe_q4_relation_table = (cafe_q4_arrests["detainer_date_relationship"].value_counts()
-                          .rename_axis("Date relationship").rename("Arrest records").to_frame())
-cafe_q4_location_preview = cafe_q4_locations.head(10).to_string(index=False)
-cafe_q4_method_preview = cafe_q4_methods.to_string(index=False)
+q4_records = len(q4_arrests)
+q4_people = q4_arrests["unique_identifier"].nunique()
+q4_local_records = int(q4_arrests["local_jail_record"].sum())
+q4_local_people = q4_arrests.loc[q4_arrests["local_jail_record"], "unique_identifier"].nunique()
+q4_no_match = int(q4_arrests["detainer_match_status"].eq("no matching detainer").sum())
+q4_booked_match = int(q4_arrests["detainer_booked_into_detention"].sum())
+q4_2026 = q4_arrests.loc[q4_arrests["arrest_date"].dt.year.eq(2026)].copy()
+q4_2026_records = len(q4_2026)
+q4_2026_people = q4_2026["unique_identifier"].nunique()
+
+# %% [markdown] tags=["markdown-template:cafe-question-4-summary"]
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data contains **{q4_records:,} arrest records involving {q4_people:,} identified people**.
+#
 
 # %%
-cafe_q4_summary = render_markdown_template('cafe-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q4_summary))
+q4_summary = render_markdown_template('cafe-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q4_summary))
+
+# %% [markdown] tags=["markdown-template:cafe-question-4-comparison"]
+#
+# ### Comparison to CAFE numbers
+#
+# From January 1, 2026 through {END_DATE:%B %-d, %Y}, ICE data shows  **{q4_2026_records:,} arrest records involving {q4_2026_people:,} identified people**. These figures are in the same general range as CAFE's approximate **609** {COUNTY_NAME} count.
+
+# %%
+q4_comparison = render_markdown_template('cafe-question-4-comparison', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q4_comparison))
+
+# %%
 
 # %%
 # Question 4 visualization: monthly Oakland County arrest-record count.
 # The local-jail subset is reserved for Question 5.
-_cafe_q4_plot = cafe_q4_monthly.copy()
-_cafe_q4_plot["month"] = pd.to_datetime(_cafe_q4_plot["month"])
+_q4_plot = q4_monthly.copy()
+_q4_plot["month"] = pd.to_datetime(_q4_plot["month"])
 fig, ax = plt.subplots(figsize=(12, 5.5))
-x = np.arange(len(_cafe_q4_plot))
-ax.bar(x, _cafe_q4_plot["arrest_records"], color="#315A7D", width=0.72)
-ax.set_title("Oakland County ICE arrest records by month")
+x = np.arange(len(_q4_plot))
+ax.bar(x, _q4_plot["arrest_records"], color="#315A7D", width=0.72)
+ax.set_title(f"{COUNTY_NAME} ICE arrest records by month")
 ax.set_xlabel("Arrest month")
 ax.set_ylabel("Arrest records")
 ax.set_xticks(x)
-ax.set_xticklabels([month.strftime("%b\n%Y") for month in _cafe_q4_plot["month"]], rotation=0)
+ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]], rotation=0)
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-figman.render(fig, 'oakland_county_arrests_by_month')
-print(f"Wrote {CAFE_Q4_FIGURE_PATH}")
+figman.render(fig, Q4_FIGURE_PATH.stem)
+print(f"Wrote {Q4_FIGURE_PATH}")
 
-# %% [markdown] tags=["markdown-template:cafe-question-4-data-sheet-note"]
-# The `oakland_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
+# %% [markdown] tags=["markdown-template:cafe-question-4-data-sheet-note", "cafe-data-guide:06-question-4", "report_internal"]
+# {question_4_heading}
 #
-# **Check this answer in the data sheets.** In `oakland_arrests`, count `arrest_id` by `apprehension_month` to reproduce the monthly chart. Filter `apprehension_date` to 2026 and count distinct nonblank `unique_identifier` values for the people comparison. Filter `any_detainer_booked_into_detention` to true for the booked-detainer overlap. To inspect candidate matches, use `oakland_arrest_detainer_matches`, which contains both events' dates and source fields; count distinct `arrest_id` because one arrest can have several candidate requests.
+# The `{ARRESTS_TABLE}` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
+#
+# **Check this answer in the data sheets.** In `{ARRESTS_TABLE}`, count `arrest_id` by `apprehension_month` to reproduce the monthly chart. Filter `apprehension_date` to 2026 and count distinct nonblank `unique_identifier` values for the people comparison. Filter `any_detainer_booked_into_detention` to true for the booked-detainer overlap. To inspect candidate matches, use `{ARREST_DETAINER_MATCHES_TABLE}`, which contains both events' dates and source fields; count distinct `arrest_id` because one arrest can have several candidate requests.
+#
+#
+# #### Selection and interpretation rules
+#
+# These are ICE arrest records whose normalized apprehension city maps to {COUNTY_NAME} in the reviewed place-to-county method.
+#
+# The matched and ambiguous records are classified in the detail data sheet by detainer date relative to the arrest: before, same date, after, or ambiguous when multiple detainer candidates exist.
+#
+# The comparison is meaningful only after checking the date range, {LOCALITY_NAME} place-to-county assignment, overlapping city matches, duplicate exclusions, and unresolved or missing geography.
+#
+#
+#
+# A city matching multiple counties is included in each matching county cohort, so county totals can overlap and should not be summed as unique arrests; the city name alone does not identify the county of an individual arrest.
 
 # %%
-cafe_q4_data_sheet_note = render_markdown_template('cafe-question-4-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q4_data_sheet_note))
+report_sections['question_4'] = '\n\n'.join([render_markdown_template('cafe-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, q4_comparison, f'![{COUNTY_NAME} ICE arrest records by month]({Q4_FIGURE_PATH.name})'])
 
-# %%
-cafe_report_sections['question_4'] = '\n\n'.join(["## 4. How many ICE arrests are recorded in Oakland County, and how does this compare with CAFE's count?", cafe_q4_summary, '![Oakland County ICE arrest records by month](oakland_county_arrests_by_month.png)', cafe_q4_data_sheet_note])
-
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:cafe-question-5-heading"]
 # ## 5. What ICE arrests are recorded in local jails?
-
-# %% [markdown] tags=["report_internal"]
-# This question focuses on the Oakland County Jail signal within the county-wide Oakland arrest cohort. It separates records with a named Oakland County Jail landmark, the one other named jail in the cohort, other `Custodial Arrest` records, and records with no explicit local-jail reference. The last category does not mean a street arrest; it means the recorded fields do not identify a jail under these rules.
 
 # %%
 # Question 5: classify the Oakland County arrest cohort around Oakland County Jail.
-cafe_q5_source = cafe_q4_arrests.copy()
-_landmark = cafe_q5_source["arrest_landmark"].fillna("").astype(str).str.upper()
-_method = cafe_q5_source["arrest_method"].fillna("").astype(str).str.upper()
+q5_source = q4_arrests.copy()
+Q5_JAIL_COLUMN_SUFFIX = JAIL_NAME.lower().replace(" ", "_").replace("-", "_")
+Q5_JAIL_SHARE_COLUMN = f"{Q5_JAIL_COLUMN_SUFFIX}_share_pct"
+Q5_JAIL_RECORDS_COLUMN = f"arrest_records_{Q5_JAIL_COLUMN_SUFFIX}"
+_landmark = q5_source["arrest_landmark"].fillna("").astype(str).str.upper()
+_method = q5_source["arrest_method"].fillna("").astype(str).str.upper()
 
-cafe_q5_source["q5_jail_group"] = np.select(
+q5_source["q5_jail_group"] = np.select(
     [
-        _landmark.str.contains("OAKLAND COUNTY JAIL", na=False),
+        _landmark.str.contains(JAIL_LANDMARK, na=False),
         _landmark.str.contains("WAYNE COUNTY JAIL", na=False),
         _method.eq("CUSTODIAL ARREST"),
     ],
     [
-        "Oakland County Jail",
+        JAIL_NAME,
         "Other named jail",
         "Other Custodial Arrest",
     ],
     default="No explicit local-jail reference",
 )
 
-cafe_q5_group_order = [
-    "Oakland County Jail",
+q5_group_order = [
+    JAIL_NAME,
     "Other named jail",
     "Other Custodial Arrest",
     "No explicit local-jail reference",
 ]
-cafe_q5_rows = []
-for month in cafe_months:
-    month_rows = cafe_q5_source.loc[cafe_q5_source["month"].eq(month)]
-    for group in cafe_q5_group_order:
+q5_rows = []
+for month in months:
+    month_rows = q5_source.loc[q5_source["month"].eq(month)]
+    for group in q5_group_order:
         group_rows = month_rows.loc[month_rows["q5_jail_group"].eq(group)]
-        cafe_q5_rows.append({
+        q5_rows.append({
             "month": month,
             "q5_jail_group": group,
             "arrest_records": int(len(group_rows)),
             "identified_people": int(group_rows["unique_identifier"].nunique()),
         })
-cafe_q5_long = pd.DataFrame(cafe_q5_rows)
-cafe_q5_monthly = cafe_q5_long.pivot(index="month", columns="q5_jail_group", values=["arrest_records", "identified_people"]).fillna(0)
-cafe_q5_monthly.columns = [f"{metric}_{group.lower().replace(' ', '_').replace('-', '_')}" for metric, group in cafe_q5_monthly.columns]
-cafe_q5_monthly = cafe_q5_monthly.reset_index()
-cafe_q5_monthly["total_arrest_records"] = cafe_q5_monthly[[f"arrest_records_{g.lower().replace(' ', '_').replace('-', '_')}" for g in cafe_q5_group_order]].sum(axis=1).astype(int)
-cafe_q5_monthly["total_identified_people"] = [
-    int(cafe_q5_source.loc[cafe_q5_source["month"].eq(month), "unique_identifier"].nunique())
-    for month in cafe_q5_monthly["month"]
+q5_long = pd.DataFrame(q5_rows)
+q5_monthly = q5_long.pivot(index="month", columns="q5_jail_group", values=["arrest_records", "identified_people"]).fillna(0)
+q5_monthly.columns = [f"{metric}_{group.lower().replace(' ', '_').replace('-', '_')}" for metric, group in q5_monthly.columns]
+q5_monthly = q5_monthly.reset_index()
+q5_monthly["total_arrest_records"] = q5_monthly[[f"arrest_records_{g.lower().replace(' ', '_').replace('-', '_')}" for g in q5_group_order]].sum(axis=1).astype(int)
+q5_monthly["total_identified_people"] = [
+    int(q5_source.loc[q5_source["month"].eq(month), "unique_identifier"].nunique())
+    for month in q5_monthly["month"]
 ]
-cafe_q5_monthly["oakland_county_jail_share_pct"] = (
-    100 * cafe_q5_monthly["arrest_records_oakland_county_jail"]
-    / cafe_q5_monthly["total_arrest_records"].replace(0, np.nan)
+q5_monthly[Q5_JAIL_SHARE_COLUMN] = (
+    100 * q5_monthly[Q5_JAIL_RECORDS_COLUMN]
+    / q5_monthly["total_arrest_records"].replace(0, np.nan)
 ).round(1)
 
 # Each monthly category must reconcile to the full Oakland County cohort.
-_category_cols = [f"arrest_records_{g.lower().replace(' ', '_').replace('-', '_')}" for g in cafe_q5_group_order]
-if not (cafe_q5_monthly["total_arrest_records"] == cafe_q5_monthly[_category_cols].sum(axis=1)).all():
+_category_cols = [f"arrest_records_{g.lower().replace(' ', '_').replace('-', '_')}" for g in q5_group_order]
+if not (q5_monthly["total_arrest_records"] == q5_monthly[_category_cols].sum(axis=1)).all():
     raise RuntimeError("Question 5 jail categories do not reconcile to the monthly arrest cohort.")
-fmt_table(cafe_q5_monthly, title="Oakland County ICE Arrest Records by Jail Evidence Category")
+fmt_table(q5_monthly, title=f"{COUNTY_NAME} ICE Arrest Records by Jail Evidence Category")
 
 
 # %% [markdown] tags=["markdown-template:cafe-question-5-summary"]
-# From {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}, the Oakland County arrest cohort contains **{cafe_q5_records:,} arrest records identifying {cafe_q5_people:,} distinct people**; {cafe_q5_missing_person_ids:,} records lack a person identifier. **{cafe_q5_oakland_records:,} records ({cafe_q5_oakland_share:.1f}%) involving {cafe_q5_oakland_people:,} identified people explicitly name Oakland County Jail** in the recorded arrest landmark.
-#
-# The remaining records are separated into **{cafe_q5_other_named_records:,} other named-jail record** (Wayne County Jail), **{cafe_q5_custodial_records:,} other `Custodial Arrest` records**, and **{cafe_q5_no_reference_records:,} records with no explicit local-jail reference**. The last category does not mean the arrest occurred on the street; it means the recorded landmark and method do not identify a jail under this conservative classification.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE reported **{q5_records:,} arrest records identifying {q5_people:,} individuals**. **{q5_jail_records:,} records ({q5_jail_share:.1f}%) involving {q5_jail_people:,} individuals name {COUNTY_NAME} Jail** as the location of arrest.
 
 # %%
 # Record the completed Question 5 narrative.
-cafe_q5_records = int(cafe_q5_monthly["total_arrest_records"].sum())
-cafe_q5_people = cafe_q5_source["unique_identifier"].nunique()
-cafe_q5_missing_person_ids = int(cafe_q5_source["unique_identifier"].isna().sum())
-cafe_q5_oakland_records = int(cafe_q5_source["q5_jail_group"].eq("Oakland County Jail").sum())
-cafe_q5_oakland_people = cafe_q5_source.loc[cafe_q5_source["q5_jail_group"].eq("Oakland County Jail"), "unique_identifier"].nunique()
-cafe_q5_other_named_records = int(cafe_q5_source["q5_jail_group"].eq("Other named jail").sum())
-cafe_q5_custodial_records = int(cafe_q5_source["q5_jail_group"].eq("Other Custodial Arrest").sum())
-cafe_q5_no_reference_records = int(cafe_q5_source["q5_jail_group"].eq("No explicit local-jail reference").sum())
-cafe_q5_oakland_share = 100 * cafe_q5_oakland_records / cafe_q5_records if cafe_q5_records else float("nan")
+q5_records = int(q5_monthly["total_arrest_records"].sum())
+q5_people = q5_source["unique_identifier"].nunique()
+q5_missing_person_ids = int(q5_source["unique_identifier"].isna().sum())
+q5_jail_records = int(q5_source["q5_jail_group"].eq(JAIL_NAME).sum())
+q5_jail_people = q5_source.loc[q5_source["q5_jail_group"].eq(JAIL_NAME), "unique_identifier"].nunique()
+q5_other_named_records = int(q5_source["q5_jail_group"].eq("Other named jail").sum())
+q5_custodial_records = int(q5_source["q5_jail_group"].eq("Other Custodial Arrest").sum())
+q5_no_reference_records = int(q5_source["q5_jail_group"].eq("No explicit local-jail reference").sum())
+q5_jail_share = 100 * q5_jail_records / q5_records if q5_records else float("nan")
 
 # %%
-cafe_q5_summary = render_markdown_template('cafe-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q5_summary))
+q5_summary = render_markdown_template('cafe-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q5_summary))
 
 # %%
 # Question 5 visualization: monthly arrest records by jail evidence category.
-_cafe_q5_plot = cafe_q5_monthly.copy()
-_cafe_q5_plot["month"] = pd.to_datetime(_cafe_q5_plot["month"])
-x = np.arange(len(_cafe_q5_plot))
+_q5_plot = q5_monthly.copy()
+_q5_plot["month"] = pd.to_datetime(_q5_plot["month"])
+x = np.arange(len(_q5_plot))
 fig, ax = plt.subplots(figsize=(12, 5.5))
-bottom = np.zeros(len(_cafe_q5_plot))
+bottom = np.zeros(len(_q5_plot))
 _q5_colors = {
-    "Oakland County Jail": "#D89B4A",
+    JAIL_NAME: "#D89B4A",
     "Other named jail": "#8B5E83",
     "Other Custodial Arrest": "#5A8F9E",
     "No explicit local-jail reference": "#B8C4CE",
 }
-for group in cafe_q5_group_order:
+for group in q5_group_order:
     column = f"arrest_records_{group.lower().replace(' ', '_').replace('-', '_')}"
-    values = _cafe_q5_plot[column].to_numpy()
+    values = _q5_plot[column].to_numpy()
     ax.bar(x, values, bottom=bottom, color=_q5_colors[group], width=0.72, label=group)
     bottom += values
-ax.set_title("Oakland County ICE arrest records by jail evidence category")
+ax.set_title(f"{COUNTY_NAME} ICE arrest records by jail evidence category")
 ax.set_xlabel("Arrest month")
 ax.set_ylabel("Arrest records")
 ax.set_xticks(x)
-ax.set_xticklabels([month.strftime("%b\n%Y") for month in _cafe_q5_plot["month"]])
+ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q5_plot["month"]])
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 ax.legend(loc="upper left", frameon=False)
 fig.tight_layout()
-figman.render(fig, 'oakland_local_jail_arrests_by_month')
-print(f"Wrote {CAFE_Q5_FIGURE_PATH}")
+figman.render(fig, Q5_FIGURE_PATH.stem)
+print(f"Wrote {Q5_FIGURE_PATH}")
 
-# %% [markdown] tags=["markdown-template:cafe-question-5-data-sheet-note"]
-# The data sheet `oakland_arrests` contains the monthly arrest fields, all four jail-evidence categories, the underlying landmark, method, city, person identifier, and source fields for manual review.
+# %% [markdown] tags=["markdown-template:cafe-question-5-data-sheet-note", "cafe-data-guide:07-question-5", "report_internal"]
+# {question_5_heading}
+#
+# The data sheet `{ARRESTS_TABLE}` contains the monthly arrest fields, all four jail-evidence categories, the underlying landmark, method, city, person identifier, and source fields for manual review.
 #
 # This is a documented classification of ICE-recorded arrest fields. It does not establish who requested, authorized, or caused an arrest, and `Custodial Arrest` does not identify a specific facility.
 #
-# **Check this answer in the data sheets.** In `oakland_arrests`, group by `apprehension_month` and `arrest_setting` and count `arrest_id` to reproduce the stacked chart. Filter `arrest_setting` to `Oakland County Jail` to examine that jail; keep `Other named jail` separate. Review `event_landmark` and `apprehension_method` to check the classification.
+# **Check this answer in the data sheets.** In `{ARRESTS_TABLE}`, group by `apprehension_month` and `arrest_setting` and count `arrest_id` to reproduce the stacked chart. Filter `arrest_setting` to `{JAIL_NAME}` to examine that jail; keep `Other named jail` separate. Review `event_landmark` and `apprehension_method` to check the classification.
+#
+#
+#
+# **Identifier completeness.** {q5_missing_person_ids:,} arrest records lack a person identifier.
+#
+# This question focuses on the {JAIL_NAME} signal within the county-wide {LOCALITY_NAME} arrest cohort. It separates records with a named {JAIL_NAME} landmark, the one other named jail in the cohort, other `Custodial Arrest` records, and records with no explicit local-jail reference. The last category does not mean a street arrest; it means the recorded fields do not identify a jail under these rules.
 
 # %%
-cafe_q5_data_sheet_note = render_markdown_template('cafe-question-5-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q5_data_sheet_note))
+report_sections['question_5'] = '\n\n'.join([render_markdown_template('cafe-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, f'![{COUNTY_NAME} ICE arrest records by jail evidence category]({Q5_FIGURE_PATH.name})'])
 
-# %%
-cafe_report_sections['question_5'] = '\n\n'.join(['## 5. What ICE arrests are recorded in local jails?', cafe_q5_summary, '![Oakland County ICE arrest records by jail evidence category](oakland_local_jail_arrests_by_month.png)', cafe_q5_data_sheet_note])
-
-# %% [markdown]
-# ## 6. What recorded journeys follow Oakland County arrests and detainers?
-
-# %% [markdown] tags=["report_internal"]
-# This journey view follows each accepted Oakland County arrest from its most-specific recorded starting location through up to three later ICE detention stints and a final recorded outcome. Starts use Oakland County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown. A matched detainer does not determine the arrest location, and a city-only label does not identify a facility. The diagram shows recorded sequences and associations, not causation.
+# %% [markdown] tags=["markdown-template:cafe-question-6-heading"]
+# ## 6. What happens to people detained by ICE in {COUNTY_NAME}?
 
 # %%
 # Question 6: build one journey per accepted Oakland County arrest.
 # Multiple arrests for the same person remain multiple journeys.
-cafe_q6_arrests = cafe_q4_arrests.copy().reset_index(drop=True)
+q6_arrests = q4_arrests.copy().reset_index(drop=True)
 # Reuse the exact stable journey IDs created by get_arrest_journeys.
 _q6_journey_id_by_source = (
-    oakland_journeys[["journey_id", "person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"]]
+    county_journeys[["journey_id", "person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"]]
     .drop_duplicates()
     .set_index(["person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"])["journey_id"]
     .to_dict()
 )
-cafe_q6_arrests["journey_id"] = [
+q6_arrests["journey_id"] = [
     _q6_journey_id_by_source.get((r.unique_identifier, r.file_original, r.sheet_original, r.row_original))
-    for r in cafe_q6_arrests.itertuples(index=False)
+    for r in q6_arrests.itertuples(index=False)
 ]
-cafe_q6_arrests = cafe_q6_arrests.loc[cafe_q6_arrests["journey_id"].notna()].copy()
-if cafe_q6_arrests.empty:
-    raise RuntimeError("No CAFE Question 6 arrests matched the established Oakland journey IDs.")
-_landmark = cafe_q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
-_city = cafe_q6_arrests["arrest_city"].fillna("").astype(str).str.strip()
-cafe_q6_arrests["start_location"] = np.select(
-    [_landmark.str.contains("OAKLAND COUNTY JAIL", na=False), _city.ne("")],
-    ["Oakland County Jail", _city],
+q6_arrests = q6_arrests.loc[q6_arrests["journey_id"].notna()].copy()
+if q6_arrests.empty:
+    raise RuntimeError(f"No {REPORT_NAME} Question 6 arrests matched the established {LOCALITY_NAME} journey IDs.")
+_landmark = q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
+_city = q6_arrests["arrest_city"].fillna("").astype(str).str.strip()
+q6_arrests["start_location"] = np.select(
+    [_landmark.str.contains(JAIL_LANDMARK, na=False), _city.ne("")],
+    [JAIL_NAME, _city],
     default="Unknown",
 )
 # Keep the raw mutually exclusive location in the data sheet, but group the
 # long tail of city labels in the figure so the entry column remains readable.
-_special_start_locations = {"Oakland County Jail", "Unknown"}
-_city_start_counts = cafe_q6_arrests.loc[
-    ~cafe_q6_arrests["start_location"].isin(_special_start_locations), "start_location"
+_special_start_locations = {JAIL_NAME, "Unknown"}
+_city_start_counts = q6_arrests.loc[
+    ~q6_arrests["start_location"].isin(_special_start_locations), "start_location"
 ].value_counts()
-_cafe_q6_top_start_cities = set(_city_start_counts.head(8).index)
-cafe_q6_arrests["start_location_display"] = cafe_q6_arrests["start_location"].where(
-    cafe_q6_arrests["start_location"].isin(_special_start_locations)
-    | cafe_q6_arrests["start_location"].isin(_cafe_q6_top_start_cities),
+_q6_top_start_cities = set(_city_start_counts.head(8).index)
+q6_arrests["start_location_display"] = q6_arrests["start_location"].where(
+    q6_arrests["start_location"].isin(_special_start_locations)
+    | q6_arrests["start_location"].isin(_q6_top_start_cities),
     "Other",
 )
 
 # The canonical linked-stint table is the only journey source for both the
 # data sheets and the figure. Preserve ungrouped facility identities here.
-_cafe_q6_ids = set(cafe_q6_arrests['journey_id'])
-cafe_q6_canonical_journeys = oakland_journeys.loc[
-    oakland_journeys['journey_id'].isin(_cafe_q6_ids)
+_q6_ids = set(q6_arrests['journey_id'])
+q6_canonical_journeys = county_journeys.loc[
+    county_journeys['journey_id'].isin(_q6_ids)
 ].copy()
-if cafe_q6_canonical_journeys.loc[cafe_q6_canonical_journeys.stop_order.eq(0), 'journey_id'].nunique() != len(cafe_q6_arrests):
+if q6_canonical_journeys.loc[q6_canonical_journeys.stop_order.eq(0), 'journey_id'].nunique() != len(q6_arrests):
     raise RuntimeError('Canonical journey cohort does not reconcile to the accepted journey arrests.')
-cafe_q6_journeys = cafe_q6_arrests.copy()
-print(f'Question 6 canonical arrest journeys: {len(cafe_q6_journeys):,}')
+q6_journeys = q6_arrests.copy()
+print(f'Question 6 canonical arrest journeys: {len(q6_journeys):,}')
 
 
 # %%
@@ -1303,32 +1330,32 @@ print(f'Question 6 canonical arrest journeys: {len(cafe_q6_journeys):,}')
 
 # Restrict the established long-form journey table to the CAFE arrest cohort.
 # This retains every linked detention stint and the shared endpoint logic.
-_cafe_q6_ids = set(cafe_q6_arrests["journey_id"].dropna())
-cafe_q6_chart_journeys = cafe_q6_canonical_journeys.copy()
-if cafe_q6_chart_journeys.empty:
-    raise RuntimeError("No established Oakland journeys matched the CAFE Question 6 arrest cohort.")
+_q6_ids = set(q6_arrests["journey_id"].dropna())
+q6_chart_journeys = q6_canonical_journeys.copy()
+if q6_chart_journeys.empty:
+    raise RuntimeError(f"No established {LOCALITY_NAME} journeys matched the {REPORT_NAME} Question 6 arrest cohort.")
 
 # Replace the apprehension labels and explicitly group the long tail before
 # summarizing. Keep Oakland County Jail visible independently of the city cutoff.
-_q6_start_by_journey = cafe_q6_arrests.set_index("journey_id")["start_location_display"].to_dict()
-_q6_apprehensions = cafe_q6_chart_journeys["event_type"].eq("apprehension")
-cafe_q6_chart_journeys.loc[_q6_apprehensions, "location"] = cafe_q6_chart_journeys.loc[_q6_apprehensions, "journey_id"].map(_q6_start_by_journey)
-cafe_q6_chart_journeys.loc[_q6_apprehensions, "facility_code"] = None
+_q6_start_by_journey = q6_arrests.set_index("journey_id")["start_location_display"].to_dict()
+_q6_apprehensions = q6_chart_journeys["event_type"].eq("apprehension")
+q6_chart_journeys.loc[_q6_apprehensions, "location"] = q6_chart_journeys.loc[_q6_apprehensions, "journey_id"].map(_q6_start_by_journey)
+q6_chart_journeys.loc[_q6_apprehensions, "facility_code"] = None
 
-_q6_special_entries = {"Oakland County Jail", "Unknown"}
-_q6_top_cities = set(cafe_q6_arrests.loc[~cafe_q6_arrests["start_location"].isin(_q6_special_entries), "start_location"].value_counts().head(8).index)
-for idx in cafe_q6_chart_journeys.index[_q6_apprehensions]:
-    value = cafe_q6_chart_journeys.at[idx, "location"]
+_q6_special_entries = {JAIL_NAME, "Unknown"}
+_q6_top_cities = set(q6_arrests.loc[~q6_arrests["start_location"].isin(_q6_special_entries), "start_location"].value_counts().head(8).index)
+for idx in q6_chart_journeys.index[_q6_apprehensions]:
+    value = q6_chart_journeys.at[idx, "location"]
     if value in _q6_special_entries:
         label = value if value == "Unknown" else f"{value} (MI)"
     elif value in _q6_top_cities:
         label = f"{value} (MI)"
     else:
         label = "Other (MI)"
-    cafe_q6_chart_journeys.at[idx, "location"] = label
+    q6_chart_journeys.at[idx, "location"] = label
 
-_q6_detentions = cafe_q6_chart_journeys["event_type"].eq("detention")
-_q6_detention_rows = cafe_q6_chart_journeys.loc[_q6_detentions].copy()
+_q6_detentions = q6_chart_journeys["event_type"].eq("detention")
+_q6_detention_rows = q6_chart_journeys.loc[_q6_detentions].copy()
 def _q6_state_label(value):
     value = str(value).strip().upper() if pd.notna(value) else ""
     return "MI" if value in {"MI", "MICHIGAN"} else "Out-of-State" if value else "Unknown"
@@ -1347,107 +1374,118 @@ for idx, row in _q6_detention_rows.iterrows():
     )
     state_label = row["_state_label"]
     if key in _q6_top_facilities:
-        cafe_q6_chart_journeys.at[idx, "location"] = f"{row.location} ({state_label})"
+        q6_chart_journeys.at[idx, "location"] = f"{row.location} ({state_label})"
     else:
-        cafe_q6_chart_journeys.at[idx, "location"] = f"Other ({state_label})"
-        cafe_q6_chart_journeys.at[idx, "facility_code"] = None
+        q6_chart_journeys.at[idx, "location"] = f"Other ({state_label})"
+        q6_chart_journeys.at[idx, "facility_code"] = None
 
 # The labels above already perform the desired grouping; a high helper cutoff
 # prevents it from replacing those explicit Other (MI)/(Out-of-State) labels.
-cafe_q6_flows = summarize_journey_flows(cafe_q6_chart_journeys, max_stops=3, top_n=100)
+q6_flows = summarize_journey_flows(q6_chart_journeys, max_stops=3, top_n=100)
 
 from deportation.cafe_tables import canonical_journey_labels
-cafe_q6_stage_labels = canonical_journey_labels(cafe_q6_chart_journeys, cafe_q6_flows)
+q6_stage_labels = canonical_journey_labels(q6_chart_journeys, q6_flows)
 
 
-total = cafe_q6_chart_journeys.loc[cafe_q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
+total = q6_chart_journeys.loc[q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
 
 
 # %% [markdown] tags=["markdown-template:cafe-question-6-summary"]
-# **ICE recorded removals in {cafe_q6_removed:,} of the {cafe_q6_journey_records:,} arrest journeys ({cafe_q6_removed_pct:.1f}%).** Another {cafe_q6_bonded:,} journeys ended with release on bond by an immigration judge. For {cafe_q6_exit_unknown:,} journeys, the available records do not show how detention ended. The table includes every recorded outcome from the complete journeys, including outcomes beyond the diagram's display limit.
+# **{q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_jail_starts:,} of their journeys beginning in {COUNTY_NAME} Jail, and {q6_journeys_with_first_detention_stint:,} resulting in ICE detention.
 #
-# These journeys identify **{cafe_q6_people:,} distinct people**. Each arrest remains a separate journey, even when the same person appears more than once. Of the journeys, {cafe_q6_jail_starts:,} have an arrest landmark naming Oakland County Jail, and {cafe_q6_stay1:,} have at least one linked detention stint. Of the {cafe_q4_records:,} arrest records, {cafe_q6_excluded_arrests:,} could not be included in journey construction; the arrest cohort contains {cafe_q6_missing_person_ids:,} records missing a person identifier. Excluded records remain in arrest totals.
+# For most people in this group, the detention journey ended in removal: **ICE recorded removals in {q6_removed:,} of the {q6_journey_records:,} journeys ({q6_removed_pct:.1f}%)**. Another {q6_bonded:,} ended with release on bond. Other endings included voluntary departure, court orders, and transfers to another agency. For {q6_exit_unknown:,} journeys, the available records do not show how detention ended.
 #
-# {cafe_q6_outcome_table_markdown}
+# {q6_outcome_table_markdown}
 #
-# The arrest period ends on {CAFE_END_DATE:%B %-d, %Y}. Linked detention records contain events through **{cafe_q6_latest_event_text}**, the latest event date observed in these records. Follow-up varies; arrests near the cutoff have less time for an outcome to appear. This date does not establish complete follow-up for every person.
+# The analysis period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records.
 #
-# **{cafe_q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** The diagram shows up to three detention stints; {cafe_q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their final recorded outcomes are included in the table above. Starts use the recorded jail landmark, otherwise the recorded city or Unknown. City-only labels identify no specific facility. Leading facilities and cities remain visible; less-common locations are grouped by state.
+# The diagram shows the facilities people passed through. **{q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** It displays up to three detention stints; {q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their paths are truncated in the diagram, but their final recorded outcomes are included in the totals above.
+#
+# {q6_outcome_table_markdown}
+#
 
 # %%
 # Add the completed Question 6 journey narrative.
-cafe_q6_people = cafe_q6_journeys["unique_identifier"].dropna().nunique()
-cafe_q6_stay1 = cafe_q6_chart_journeys.loc[
-    cafe_q6_chart_journeys["event_type"].eq("detention") & cafe_q6_chart_journeys["stop_order"].eq(1), "journey_id"
+q6_people = q6_journeys["unique_identifier"].dropna().nunique()
+q6_journeys_with_first_detention_stint = q6_chart_journeys.loc[
+    q6_chart_journeys["event_type"].eq("detention") & q6_chart_journeys["stop_order"].eq(1), "journey_id"
 ].nunique()
-cafe_q6_jail_starts = int(cafe_q6_journeys["start_location"].eq("Oakland County Jail").sum())
-cafe_q6_journey_records = len(cafe_q6_journeys)
-cafe_q6_excluded_arrests = len(cafe_q4_arrests) - cafe_q6_journey_records
-cafe_q6_missing_person_ids = int(cafe_q4_arrests['unique_identifier'].isna().sum())
+q6_jail_starts = int(q6_journeys["start_location"].eq(JAIL_NAME).sum())
+q6_journey_records = len(q6_journeys)
+q6_excluded_arrests = len(q4_arrests) - q6_journey_records
+q6_missing_person_ids = int(q4_arrests['unique_identifier'].isna().sum())
 # Summarize complete journeys, including outcomes beyond the displayed stints.
-cafe_q6_outcome_counts = cafe_q6_stage_labels['journey_outcome'].value_counts()
-if int(cafe_q6_outcome_counts.sum()) != cafe_q6_journey_records:
+q6_outcome_counts = q6_stage_labels['journey_outcome'].value_counts()
+if int(q6_outcome_counts.sum()) != q6_journey_records:
     raise RuntimeError('Journey outcomes do not reconcile to the journey cohort.')
-cafe_q6_removed = int(cafe_q6_outcome_counts.get('Recorded exit: Removed', 0))
-cafe_q6_removed_pct = 100 * cafe_q6_removed / cafe_q6_journey_records
-cafe_q6_bonded = int(cafe_q6_outcome_counts.get('Recorded exit: Bonded Out - IJ', 0))
-cafe_q6_exit_unknown = int(cafe_q6_outcome_counts.get('End of available records (exit unknown)', 0))
-cafe_q6_outcome_table_lines = ['| Recorded outcome | Journeys |', '| --- | ---: |']
-for outcome, count in cafe_q6_outcome_counts.items():
+q6_removed = int(q6_outcome_counts.get('Recorded exit: Removed', 0))
+q6_removed_pct = 100 * q6_removed / q6_journey_records
+q6_bonded = int(q6_outcome_counts.get('Recorded exit: Bonded Out - IJ', 0))
+q6_exit_unknown = int(q6_outcome_counts.get('End of available records (exit unknown)', 0))
+q6_outcome_table_lines = ['| Recorded outcome | Journeys |', '| --- | ---: |']
+for outcome, count in q6_outcome_counts.items():
     outcome_label = str(outcome).removeprefix('Recorded exit: ')
     outcome_label = {
         'Bonded Out - IJ': 'Released on bond — immigration judge',
         'Relief Granted by IJ': 'Relief granted by immigration judge',
         'U.S. Marshals or other agency (explain in Detention Comments)': 'U.S. Marshals or other agency',
     }.get(outcome_label, outcome_label)
-    cafe_q6_outcome_table_lines.append(f'| {outcome_label} | {count:,} |')
-cafe_q6_outcome_table_lines.append(f'| **Total** | **{cafe_q6_journey_records:,}** |')
-cafe_q6_outcome_table_markdown = '\n'.join(cafe_q6_outcome_table_lines)
-cafe_q6_truncated_paths = int(cafe_q6_stage_labels['remaining_location'].eq('Later stints (not shown)').sum())
-cafe_q6_north_lake_first = cafe_q6_canonical_journeys.loc[
-    cafe_q6_canonical_journeys['event_type'].eq('detention')
-    & cafe_q6_canonical_journeys['stop_order'].eq(1)
-    & cafe_q6_canonical_journeys['location'].eq('NORTH LAKE CORRECTIONAL FACILITY'),
+    q6_outcome_table_lines.append(f'| {outcome_label} | {count:,} |')
+q6_outcome_table_lines.append(f'| **Total** | **{q6_journey_records:,}** |')
+q6_outcome_table_markdown = '\n'.join(q6_outcome_table_lines)
+q6_truncated_paths = int(q6_stage_labels['remaining_location'].eq('Later stints (not shown)').sum())
+q6_north_lake_first = q6_canonical_journeys.loc[
+    q6_canonical_journeys['event_type'].eq('detention')
+    & q6_canonical_journeys['stop_order'].eq(1)
+    & q6_canonical_journeys['location'].eq('NORTH LAKE CORRECTIONAL FACILITY'),
     'journey_id',
 ].nunique()
-cafe_q6_event_dates = pd.concat([
-    pd.to_datetime(cafe_q6_canonical_journeys.loc[cafe_q6_canonical_journeys['event_type'].eq('detention'), column], utc=True)
+q6_event_dates = pd.concat([
+    pd.to_datetime(q6_canonical_journeys.loc[q6_canonical_journeys['event_type'].eq('detention'), column], utc=True)
     for column in ['entered_at', 'left_at', 'stay_book_out_date_time']
 ])
-cafe_q6_latest_detention_event = cafe_q6_event_dates.max().tz_convert('America/Detroit')
-cafe_q6_latest_event_text = (
-    f'{cafe_q6_latest_detention_event:%B %-d, %Y}'
-    if pd.notna(cafe_q6_latest_detention_event) else 'an unavailable latest event date'
+q6_latest_detention_event = q6_event_dates.max().tz_convert('America/Detroit')
+q6_latest_event_text = (
+    f'{q6_latest_detention_event:%B %-d, %Y}'
+    if pd.notna(q6_latest_detention_event) else 'an unavailable latest event date'
 )
 
 # %%
-cafe_q6_summary = render_markdown_template('cafe-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q6_summary))
+q6_summary = render_markdown_template('cafe-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(q6_summary))
 
 # %%
 q6_fig = create_journey_sankey(
-    cafe_q6_flows, total,
-    title="Oakland County arrest-to-ICE-detention journeys",
+    q6_flows, total,
+    title=f"{COUNTY_NAME} arrest-to-ICE-detention journeys",
     footnote="Width = arrest journeys. Starts use the recorded arrest landmark or city; less-common locations are grouped as Other.\nGray nodes are recorded outcomes. Up to three detention stints are shown. A recorded sequence is not proof of causation.",
     first_stage_label="Entry location",
 )
 if q6_fig is None:
-    raise RuntimeError("No flows were available to draw the Oakland CAFE journey Sankey.")
-figman.render(q6_fig, 'oakland_arrest_detention_journeys_sankey')
+    raise RuntimeError(f"No flows were available to draw the {LOCALITY_NAME} {REPORT_NAME} journey Sankey.")
+figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
 print(f"Question 6 linked-stint journeys: {total:,}")
-print(f"Wrote {CAFE_Q6_JOURNEY_FIGURE_PATH}")
+print(f"Wrote {Q6_JOURNEY_FIGURE_PATH}")
 
-# %% [markdown] tags=["markdown-template:cafe-question-6-data-sheet-note"]
-# The data sheet `oakland_arrests` contains one row per arrest record, with journey information where a journey could be constructed: starting location, detainer relationship, canonical journey location labels, and terminal outcome. The data sheet `oakland_detention_stints` contains the linked facility stints and transfers. Outcomes use a combined hierarchy: a recorded departure, an open detention record, a recorded release or transfer, and `Unknown` when the available fields do not support a clearer label. These are observed administrative sequences, not proof that a detainer or local agency caused a later arrest, detention, transfer, or departure.
+# %% [markdown] tags=["markdown-template:cafe-question-6-data-sheet-note", "cafe-data-guide:08-question-6", "report_internal"]
+# {question_6_heading}
 #
-# **Check this answer in the data sheets.** Filter `oakland_arrests` to `journey_status = Included`. Count `journey_id` by `entry_location` to check the first column. For any band, group adjacent pairs among `entry_location`, `stint_1_location`, `stint_2_location`, `stint_3_location`, and `remaining_location`, then count `journey_id`, excluding blank labels. Use `oakland_detention_stints` for an ungrouped facility view: filter to one `stint_order` and count `journey_id` by `detention_facility` and `state`, or follow one journey across orders. Counting stint rows counts facility visits, not arrests or unique people.
+# The data sheet `{ARRESTS_TABLE}` contains one row per arrest record, with journey information where a journey could be constructed: starting location, detainer relationship, canonical journey location labels, and terminal outcome. The data sheet `{DETENTION_STINTS_TABLE}` contains the linked facility stints and transfers. Outcomes use a combined hierarchy: a recorded departure, an open detention record, a recorded release or transfer, and `Unknown` when the available fields do not support a clearer label. These are observed administrative sequences, not proof that a detainer or local agency caused a later arrest, detention, transfer, or departure.
+#
+# **Check this answer in the data sheets.** Filter `{ARRESTS_TABLE}` to `journey_status = Included`. Count `journey_id` by `entry_location` to check the first column. For any band, group adjacent pairs among `entry_location`, `stint_1_location`, `stint_2_location`, `stint_3_location`, and `remaining_location`, then count `journey_id`, excluding blank labels. Use `{DETENTION_STINTS_TABLE}` for an ungrouped facility view: filter to one `stint_order` and count `journey_id` by `detention_facility` and `state`, or follow one journey across orders. Counting stint rows counts facility visits, not arrests or unique people.
+#
+#
+# #### Selection and interpretation rules
+#
+# Each arrest remains a separate journey, even when the same person appears more than once.
+#
+# Starts use the recorded jail landmark, otherwise the recorded city or Unknown.
+#
+# Leading facilities and cities remain visible; less-common locations are grouped by state.
+
 
 # %%
-cafe_q6_data_sheet_note = render_markdown_template('cafe-question-6-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_q6_data_sheet_note))
-
-# %%
-cafe_report_sections['question_6'] = '\n\n'.join(['## 6. What recorded journeys follow Oakland County arrests and detainers?', cafe_q6_summary, '![Oakland County arrest-to-ICE-detention journeys](oakland_arrest_detention_journeys_sankey.png)', cafe_q6_data_sheet_note])
+report_sections['question_6'] = '\n\n'.join([render_markdown_template('cafe-question-6-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q6_summary, f'![{COUNTY_NAME} arrest-to-ICE-detention journeys]({Q6_JOURNEY_FIGURE_PATH.name})'])
 
 # %%
 # Four self-contained event tables support the complete CAFE report.
@@ -1456,7 +1494,7 @@ from deportation.cafe_tables import (
 )
 # Keep all available dates for candidate matching; restrict requests only when
 # building the reporting-window request sheet. Missing person IDs remain there.
-cafe_handoff_detainers = query("""
+handoff_detainers = query("""
     SELECT * FROM detainers
     WHERE detention_facility_code = 'OAKLAMI'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
@@ -1464,59 +1502,59 @@ cafe_handoff_detainers = query("""
 # Shared field contracts document the common source data and export structure.
 from deportation.locality_tables import build_locality_table_specs
 
-cafe_handoff_tables = {}
-cafe_handoff_table_specs = build_locality_table_specs(
-    table_prefix='oakland',
-    locality_name='Oakland',
-    county_name='Oakland County',
-    jail_name='Oakland County Jail',
+handoff_tables = {}
+handoff_table_specs = build_locality_table_specs(
+    table_prefix=TABLE_PREFIX,
+    locality_name=LOCALITY_NAME,
+    county_name=COUNTY_NAME,
+    jail_name=JAIL_NAME,
 )
 
-(cafe_handoff_tables['oakland_detainer_requests'], cafe_handoff_table_specs['oakland_detainer_requests']) = build_detainer_requests(
-    cafe_handoff_detainers, CAFE_START_DATE, CAFE_END_DATE, table=cafe_handoff_table_specs['oakland_detainer_requests'], return_table=True,
+(handoff_tables[DETAINER_REQUESTS_TABLE], handoff_table_specs[DETAINER_REQUESTS_TABLE]) = build_detainer_requests(
+    handoff_detainers, START_DATE, END_DATE, table=handoff_table_specs[DETAINER_REQUESTS_TABLE], return_table=True,
 )
-(cafe_handoff_tables['oakland_arrests'], cafe_handoff_table_specs['oakland_arrests']) = build_arrests(
-    cafe_q5_source, cafe_q6_arrests, cafe_q6_stage_labels, cafe_q6_canonical_journeys, table=cafe_handoff_table_specs['oakland_arrests'], return_table=True,
+(handoff_tables[ARRESTS_TABLE], handoff_table_specs[ARRESTS_TABLE]) = build_arrests(
+    q5_source, q6_arrests, q6_stage_labels, q6_canonical_journeys, table=handoff_table_specs[ARRESTS_TABLE], return_table=True,
 )
-(cafe_handoff_tables['oakland_detention_stints'], cafe_handoff_table_specs['oakland_detention_stints']) = build_stints(
-    cafe_q6_canonical_journeys, cafe_handoff_tables['oakland_arrests'], table=cafe_handoff_table_specs['oakland_detention_stints'], return_table=True,
+(handoff_tables[DETENTION_STINTS_TABLE], handoff_table_specs[DETENTION_STINTS_TABLE]) = build_stints(
+    q6_canonical_journeys, handoff_tables[ARRESTS_TABLE], table=handoff_table_specs[DETENTION_STINTS_TABLE], return_table=True,
 )
-(cafe_handoff_tables['oakland_arrest_detainer_matches'], cafe_handoff_table_specs['oakland_arrest_detainer_matches']) = build_matches(
-    cafe_handoff_tables['oakland_arrests'], cafe_handoff_detainers, table=cafe_handoff_table_specs['oakland_arrest_detainer_matches'], return_table=True,
+(handoff_tables[ARREST_DETAINER_MATCHES_TABLE], handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE]) = build_matches(
+    handoff_tables[ARRESTS_TABLE], handoff_detainers, table=handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE], return_table=True,
 )
 
 # Reconcile the exported event rows to every primary report aggregation.
-_handoff_requests = cafe_handoff_tables['oakland_detainer_requests']
-_handoff_arrests = cafe_handoff_tables['oakland_arrests']
-assert len(_handoff_requests) == cafe_q1_requests
-assert len(_handoff_arrests) == len(cafe_q4_arrests)
-assert _handoff_arrests.journey_status.eq('Included').sum() == len(cafe_q6_journeys)
+_handoff_requests = handoff_tables[DETAINER_REQUESTS_TABLE]
+_handoff_arrests = handoff_tables[ARRESTS_TABLE]
+assert len(_handoff_requests) == q1_requests
+assert len(_handoff_arrests) == len(q4_arrests)
+assert _handoff_arrests.journey_status.eq('Included').sum() == len(q6_journeys)
 _handoff_monthly = _handoff_requests.groupby('detainer_prepare_month').size()
-assert _handoff_monthly.reindex(cafe_q1_monthly.month.dt.strftime('%Y-%m'), fill_value=0).tolist() == cafe_q1_monthly.request_count.tolist()
+assert _handoff_monthly.reindex(q1_monthly.month.dt.strftime('%Y-%m'), fill_value=0).tolist() == q1_monthly.request_count.tolist()
 _handoff_groups = _handoff_requests.groupby('disposition_group').size()
-assert _handoff_groups.reindex(cafe_q2_report_groups.report_group, fill_value=0).tolist() == cafe_q2_report_groups.request_count.tolist()
+assert _handoff_groups.reindex(q2_report_groups.report_group, fill_value=0).tolist() == q2_report_groups.request_count.tolist()
 _handoff_criminality = _handoff_requests.loc[_handoff_requests.detainer_lift_reason.eq('Booked into Detention')].groupby(['detainer_prepare_month', 'criminality_group']).size()
-_q3_index = pd.MultiIndex.from_arrays([cafe_q3_monthly.month.dt.strftime('%Y-%m'), cafe_q3_monthly.criminality])
-assert _handoff_criminality.reindex(_q3_index, fill_value=0).tolist() == cafe_q3_monthly.request_count.tolist()
+_q3_index = pd.MultiIndex.from_arrays([q3_monthly.month.dt.strftime('%Y-%m'), q3_monthly.criminality])
+assert _handoff_criminality.reindex(_q3_index, fill_value=0).tolist() == q3_monthly.request_count.tolist()
 _handoff_arrest_monthly = _handoff_arrests.groupby('apprehension_month').size()
-assert _handoff_arrest_monthly.reindex(pd.to_datetime(cafe_q4_monthly.month).dt.strftime('%Y-%m'), fill_value=0).tolist() == cafe_q4_monthly.arrest_records.tolist()
+assert _handoff_arrest_monthly.reindex(pd.to_datetime(q4_monthly.month).dt.strftime('%Y-%m'), fill_value=0).tolist() == q4_monthly.arrest_records.tolist()
 _handoff_settings = _handoff_arrests.groupby(['apprehension_month', 'arrest_setting']).size()
-_q5_index = pd.MultiIndex.from_arrays([cafe_q5_long.month.dt.strftime('%Y-%m'), cafe_q5_long.q5_jail_group])
-assert _handoff_settings.reindex(_q5_index, fill_value=0).tolist() == cafe_q5_long.arrest_records.tolist()
+_q5_index = pd.MultiIndex.from_arrays([q5_long.month.dt.strftime('%Y-%m'), q5_long.q5_jail_group])
+assert _handoff_settings.reindex(_q5_index, fill_value=0).tolist() == q5_long.arrest_records.tolist()
 
 # Preview each data sheet before exporting. The full event rows are retained.
-for _sheet_name, _sheet in cafe_handoff_tables.items():
+for _sheet_name, _sheet in handoff_tables.items():
     print(f'{_sheet_name}: {len(_sheet):,} rows; {len(_sheet.columns)} columns')
     display(_sheet.head(10))
 
 
-# %% tags=["cafe_table_example"]
+# %% tags=["table_example"]
 # Small example of the metadata-aware Table interface.
 # The production builders will register each field beside its calculation.
 from deportation.table_metadata import Column, Table
 
 _example_table = Table(
-    "cafe_table_example",
+    "table_example",
     "Small demonstration of an analyst-facing table contract.",
 )
 _example_table.add_column(Column(
@@ -1529,7 +1567,7 @@ _example_table.add_column(Column(
     "Generated from the source request coordinates.",
 ))
 
-_example_frame = cafe_handoff_tables["oakland_detainer_requests"][[
+_example_frame = handoff_tables[DETAINER_REQUESTS_TABLE][[
     "include_in_analysis", "request_id"
 ]].head(2)
 _example_tsv = _example_table.to_csv(_example_frame, sep="\t", index=False)
@@ -1540,12 +1578,12 @@ print(_example_tsv.splitlines()[0])
 # %%
 # Export the validated, previewed sheets. Dates use ISO notation and source
 # timestamp timezone offsets remain available in date-time columns.
-for _sheet_name, _sheet in cafe_handoff_tables.items():
-    if _sheet_name in cafe_handoff_table_specs:
-        cafe_handoff_table_specs[_sheet_name].to_csv(_sheet, CAFE_HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
+for _sheet_name, _sheet in handoff_tables.items():
+    if _sheet_name in handoff_table_specs:
+        handoff_table_specs[_sheet_name].to_csv(_sheet, HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
     else:
-        _sheet.to_csv(CAFE_HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
-    print(f'Wrote {CAFE_HANDOFF_PATHS[_sheet_name]}')
+        _sheet.to_csv(HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
+    print(f'Wrote {HANDOFF_PATHS[_sheet_name]}')
 
 
 # The first production table owns separate definition and derivation documents.
@@ -1555,7 +1593,7 @@ import subprocess
 _pandoc = shutil.which("pandoc")
 if _pandoc is None:
     raise RuntimeError("Pandoc is required to generate per-table DOCX documentation.")
-for _table_name, _table_spec in cafe_handoff_table_specs.items():
+for _table_name, _table_spec in handoff_table_specs.items():
     _doc_variants = {
         "definitions": (
             "Column definitions",
@@ -1567,8 +1605,8 @@ for _table_name, _table_spec in cafe_handoff_table_specs.items():
         ),
     }
     for _variant_name, (_variant_title, _variant_template) in _doc_variants.items():
-        _table_md_path = CAFE_TABLE_DOCS_DIR / f"{_table_name}_{_variant_name}.md"
-        _table_docx_path = CAFE_TABLE_DOCS_DIR / f"{_table_name}_{_variant_name}.docx"
+        _table_md_path = TABLE_DOCS_DIR / f"{_table_name}_{_variant_name}.md"
+        _table_docx_path = TABLE_DOCS_DIR / f"{_table_name}_{_variant_name}.docx"
         _table_markdown = (
             f"# {_table_spec.name}: {_variant_title}\n\n"
             f"{_table_spec.description}\n\n"
@@ -1578,7 +1616,7 @@ for _table_name, _table_spec in cafe_handoff_table_specs.items():
         _table_md_path.write_text(_table_markdown, encoding="utf-8")
         subprocess.run(
             [_pandoc, _table_md_path.name, "-o", _table_docx_path.name, "-f", "markdown-implicit_figures"],
-            check=True, cwd=str(CAFE_TABLE_DOCS_DIR),
+            check=True, cwd=str(TABLE_DOCS_DIR),
         )
         print(f"Wrote {_table_md_path}")
         print(f"Wrote {_table_docx_path}")
@@ -1594,34 +1632,99 @@ for _table_name, _table_spec in cafe_handoff_table_specs.items():
 
 # %%
 # Prepare the report-specific values used by the copied FAQ.
-cafe_faq_dispositions = cafe_q2_report_groups.set_index('report_group')['request_count']
-cafe_faq_missing_count = int(cafe_faq_dispositions.get('Missing / Unspecified', 0))
-cafe_faq_other_count = int(cafe_faq_dispositions.get('Other', 0))
-cafe_faq_other_reason_bullets = '\n'.join(
-    f'  - `{label}`' for label in cafe_q2_other_source_labels
+faq_dispositions = q2_report_groups.set_index('report_group')['request_count']
+faq_missing_count = int(faq_dispositions.get('Missing / Unspecified', 0))
+faq_other_count = int(faq_dispositions.get('Other', 0))
+faq_other_reason_bullets = '\n'.join(
+    f'  - `{label}`' for label in q2_other_source_labels
 )
 
 # %% [markdown] tags=["markdown-template:cafe-faq"]
-# **What period does the report cover?** Detainer requests and arrests cover {CAFE_START_DATE:%B %-d, %Y} through {CAFE_END_DATE:%B %-d, %Y}. The end date is the last day of the latest complete month with Oakland County Jail detainer data. Requests are selected by detainer preparation date and arrests by arrest date within the same period. Linked detention records are followed beyond the arrest cutoff and contain events through {cafe_q6_latest_event_text}. Follow-up varies by arrest date; the latest observed event does not establish complete follow-up for every person.
+# **What period does the report cover?** Detainer requests and arrests cover {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}. Linked detention records contain events through {q6_latest_event_text}. Follow-up varies; that date does not establish complete follow-up for every person.
 #
-# **How did we identify Oakland County Jail detainer requests?** The analysis selects detainer records with facility code `OAKLAMI` and excludes source rows marked by `duplicate_drop_row`. The request cohort is facility-based; the county arrest cohort is selected separately using apprehension cities. Review `detention_facility_code`, `detainer_prepare_date`, and source coordinates in `oakland_detainer_requests`.
+# **Do the county totals identify exact arrest locations?** No. County assignment is based on recorded city names. Cities can span county boundaries, so county totals may overlap. The county cohort differs from records explicitly naming {JAIL_NAME}.
 #
-# **How were Oakland County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. Oakland County's FIPS code in this analysis is `26125`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `oakland_arrests`.
+# **Do these findings establish what the county caused?** No. These are ICE-recorded classifications and administrative sequences, not independent findings about local policy, legal validity, or causation. Other or missing detainer outcomes should not all be interpreted as honored or refused.
 #
-# **Why are the county arrest and named-jail counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-jail count is separate and requires the recorded arrest landmark to name the jail. A record naming neither jail can still belong to the city-based Oakland County cohort. A conflicting landmark does not replace the recorded city for county assignment.
+# **Where are the detailed definitions and calculation rules?** See the companion **{DATA_GUIDE_TITLE}**, organized under the same questions as this report.
+
+# %%
+report_faq = render_markdown_template('cafe-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+display(Markdown(report_faq))
+
+# %%
+# All six CAFE questions have completed report entries by this point.
+expected_report_keys = [f'question_{number}' for number in range(1, 7)]
+missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
+if missing_report_keys:
+    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
+for required_path in [*HANDOFF_PATHS.values(), Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
+    if not required_path.exists():
+        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
+
+report_data_table_lines = [
+    '## Data Tables',
+    '',
+    'The analysis is accompanied by four data sheets. Each has one row per event or candidate match at the grain described below. The paired documentation files provide the meaning of every field and how the field was derived. Names are shown without file extensions so they can be used as spreadsheet or document names.',
+    '',
+]
+for _table_name, _table_spec in handoff_table_specs.items():
+    report_data_table_lines.extend([
+        f'### {_table_name}',
+        '',
+        _table_spec.description,
+        '',
+        f'Data sheet: `{_table_name}`',
+        f'Column definitions: `{_table_name}_definitions`',
+        f'Column derivations: `{_table_name}_derivations`',
+        '', '#### Column definitions', '',
+        _table_spec.docs_to_output(template='* **{{column_name}}**: {{column_description}}'),
+        '', '#### Column derivations', '',
+        _table_spec.docs_to_output(template='* **{{column_name}}**: {{column_derivation}}'),
+        '',
+    ])
+report_data_tables = '\n'.join(report_data_table_lines).rstrip()
+
+report_text = (
+    report_intro.rstrip() + '\n\n'
+    + '\n\n'.join(report_sections[key].strip() for key in expected_report_keys)
+    + '\n\n## Frequently asked questions\n\n' + report_faq.strip()
+    + '\n'
+)
+REPORT_PATH.write_text(report_text, encoding='utf-8')
+print(f'Wrote {REPORT_PATH}')
+
+# %% [markdown] tags=["cafe-data-guide:01-introduction", "report_internal"]
+# # {DATA_GUIDE_TITLE}
+#
+# This guide accompanies the {REPORT_NAME} {COUNTY_NAME} report. It documents supporting data, selection rules, field definitions, and derivations for the six numbered questions. The main report presents findings and reader-facing limitations.
+
+# %% [markdown] tags=["cafe-data-guide:02-supporting-data", "report_internal"]
+# ## Supporting data by report question
+
+# %% [markdown] tags=["cafe-data-guide:20-methods", "report_internal"]
+# ## Methods and source records
+#
+# **What period does the report cover?** Detainer requests and arrests cover {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}. The end date is the last day of the latest complete month with {JAIL_NAME} detainer data. Requests are selected by detainer preparation date and arrests by arrest date within the same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_event_text}. Follow-up varies by arrest date; the latest observed event does not establish complete follow-up for every person.
+#
+# **How did we identify {JAIL_NAME} detainer requests?** The analysis selects detainer records with facility code `OAKLAMI` and excludes source rows marked by `duplicate_drop_row`. The request cohort is facility-based; the county arrest cohort is selected separately using apprehension cities. Review `detention_facility_code`, `detainer_prepare_date`, and source coordinates in `{DETAINER_REQUESTS_TABLE}`.
+#
+# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `{COUNTY_FIPS}`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
+#
+# **Why are the county arrest and named-jail counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-jail count is separate and requires the recorded arrest landmark to name the jail. A record naming neither jail can still belong to the city-based {COUNTY_NAME} cohort. A conflicting landmark does not replace the recorded city for county assignment.
 #
 # **What do detainer dispositions establish?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes the recorded reason a detainer was lifted. The field records ICE's disposition; it does not by itself establish local agency policy or every action taken by a jail.
 #
-# - **`Booked into Detention`** — {cafe_q2_booked_request_count:,} requests. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say this indicates ICE took custody of the person subject to the detainer.
-# - **`Detainer Declined by LEA`** — {cafe_q2_declined_requests:,} requests. The release notes say this indicates the local agency did not comply with the detainer.
-# - **`Missing / Unspecified`** — {cafe_faq_missing_count:,} requests have a blank reason. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record.
-# - **`Other`** — {cafe_faq_other_count:,} requests with these exact source labels:
-# {cafe_faq_other_reason_bullets}
-#   - These source labels are retained separately in the data sheets. The presentation group does not mean all of these requests were honored or refused.
+# - **`Booked into Detention`** — {q2_booked_request_count:,} requests. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say this indicates ICE took custody of the person subject to the detainer.
+# - **`Detainer Declined by LEA`** — {q2_declined_requests:,} requests. The release notes say this indicates the local agency did not comply with the detainer.
+# - **`Missing / Unspecified`** — {faq_missing_count:,} requests have a blank reason. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record.
+# - **`Other`** — {faq_other_count:,} requests with these exact source labels:
+# {faq_other_reason_bullets}
+#  - These source labels are retained separately in the data sheets. The presentation group does not mean all of these requests were honored or refused.
 #
-# Candidate arrest-detainer overlaps use recorded person identifiers and dates; they show association and timing, not that a detainer caused an arrest or that a county action enabled it. The exact disposition remains in `detainer_lift_reason` in `oakland_detainer_requests` and `oakland_arrest_detainer_matches`.
+# Candidate arrest-detainer overlaps use recorded person identifiers and dates; they show association and timing, not that a detainer caused an arrest or that a county action enabled it. The exact disposition remains in `detainer_lift_reason` in `{DETAINER_REQUESTS_TABLE}` and `{ARREST_DETAINER_MATCHES_TABLE}`.
 #
-# **How are requests, people, and duplicates counted?** The reporting window contains {cafe_q1_requests:,} retained requests identifying {cafe_q1_people:,} distinct people, including {cafe_q1_missing_person_id:,} requests without a person identifier. Request totals count retained records; person totals count distinct nonblank `unique_identifier` values. One person may have multiple requests or appear in multiple months or dispositions, so monthly or category-level person counts should not be added to obtain a period total. The source duplicate flag excludes {cafe_q1_duplicates:,} rows. A disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
+# **How are requests, people, and duplicates counted?** The reporting window contains {q1_requests:,} retained requests identifying {q1_people:,} distinct people, including {q1_requests_missing_person_id:,} requests without a person identifier. Request totals count retained records; person totals count distinct nonblank `unique_identifier` values. One person may have multiple requests or appear in multiple months or dispositions, so monthly or category-level person counts should not be added to obtain a period total. The source duplicate flag excludes {q1_duplicates:,} rows. A disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
 #
 # **What does the criminality classification show?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes the three source categories recorded in `detainer_prepared_criminality`:
 #
@@ -1630,71 +1733,71 @@ cafe_faq_other_reason_bullets = '\n'.join(
 # - **`3 Other Immigration Violator`** — no charges or convictions.
 # - **`Missing / Unknown`** — this report's group for blank values or values outside the three recognized source labels.
 #
-# These are ICE-recorded classifications at detainer preparation, not independent findings by this report. Counts describe requests with a recorded `Booked into Detention` outcome; they do not establish why ICE took custody or whether a charge led to detention. Review `detainer_prepared_criminality` and `criminality_group` in `oakland_detainer_requests`.
+# These are ICE-recorded classifications at detainer preparation, not independent findings by this report. Counts describe requests with a recorded `Booked into Detention` outcome; they do not establish why ICE took custody or whether a charge led to detention. Review `detainer_prepared_criminality` and `criminality_group` in `{DETAINER_REQUESTS_TABLE}`.
 #
-# **How were jail locations identified in the arrest chart?** The analysis labels a record Oakland County Jail when the arrest landmark contains `OAKLAND COUNTY JAIL`, and Other named jail when it contains `WAYNE COUNTY JAIL`. Remaining records whose apprehension method is `Custodial Arrest` form a separate category. Records meeting none of these conditions have `No explicit local-jail reference`; that label does not establish that an arrest occurred on the street. Review the original `event_landmark` and apprehension method fields in `oakland_arrests`.
+# **How were jail locations identified in the arrest chart?** The analysis labels a record {JAIL_NAME} when the arrest landmark contains `{JAIL_LANDMARK}`, and Other named jail when it contains `WAYNE COUNTY JAIL`. Remaining records whose apprehension method is `Custodial Arrest` form a separate category. Records meeting none of these conditions have `No explicit local-jail reference`; that label does not establish that an arrest occurred on the street. Review the original `event_landmark` and apprehension method fields in `{ARRESTS_TABLE}`.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Oakland County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [DDP codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates. Of {cafe_q4_records:,} arrest records, {cafe_q6_excluded_arrests:,} could not be included in journey construction; {cafe_q6_missing_person_ids:,} arrest records lack a person identifier. Excluded records remain included in arrest totals.
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use {JAIL_NAME} when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [DDP codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates. Of {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included in journey construction; {q6_missing_person_ids:,} arrest records lack a person identifier. Excluded records remain included in arrest totals.
 #
-# A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order. Source-flagged duplicates are excluded, but repeated facility visits remain. Later facilities may be outside Oakland County. The diagram shows at most three detention stints, while the outcome table follows complete recorded journeys, including outcomes beyond that limit. Outcomes use the recorded departure, open-record, and release/transfer fields, with an unknown ending when the fields do not support a clearer label. These are administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
+# A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order. Source-flagged duplicates are excluded, but repeated facility visits remain. Later facilities may be outside {COUNTY_NAME}. The diagram shows at most three detention stints, while the outcome table follows complete recorded journeys, including outcomes beyond that limit. Outcomes use the recorded departure, open-record, and release/transfer fields, with an unknown ending when the fields do not support a clearer label. These are administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
 #
-# **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `oakland_detainer_requests` for facility selection, criminality, and dispositions; `oakland_arrests` for county and jail classification and journey summaries; `oakland_detention_stints` for linked facility visits; and `oakland_arrest_detainer_matches` for candidate comparisons. The paired definitions and derivations documents explain each field. Counts describe recorded events and do not establish legal validity, intent, residence, or causation.
+# **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `{DETAINER_REQUESTS_TABLE}` for facility selection, criminality, and dispositions; `{ARRESTS_TABLE}` for county and jail classification and journey summaries; `{DETENTION_STINTS_TABLE}` for linked facility visits; and `{ARREST_DETAINER_MATCHES_TABLE}` for candidate comparisons. The paired definitions and derivations documents explain each field. Counts describe recorded events and do not establish legal validity, intent, residence, or causation.
+#
+#
+
+# %% [markdown] tags=["cafe-data-guide:25-source-sheet-references", "report_internal"]
+# ## Additional source-sheet references
+#
+# The four companion data sheets are `{DETAINER_REQUESTS_TABLE}`, `{ARRESTS_TABLE}`, `{DETENTION_STINTS_TABLE}`, and `{ARREST_DETAINER_MATCHES_TABLE}`; each is self-contained at its stated row grain.
+#
+# The accompanying data sheets retain month, distinct-person, and identifier-audit fields so the trends and denominators can be checked.
+#
+# The data sheet `{DETAINER_REQUESTS_TABLE}` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request.
+#
+# The data sheet `{ARRESTS_TABLE}` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.
+#
+# The same `{ARRESTS_TABLE}` data sheet retains the recorded landmark, apprehension method, and local-jail classification.
+#
+# The exact disposition remains in `detainer_lift_reason` in `{DETAINER_REQUESTS_TABLE}` and `{ARREST_DETAINER_MATCHES_TABLE}`.
+
+# %% [markdown] tags=["cafe-data-guide:30-data-tables", "report_internal"]
+# {report_data_tables}
 
 # %%
-cafe_report_faq = render_markdown_template('cafe-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(cafe_report_faq))
+from deportation.data_methods_export import write_data_and_methods_guide
+from deportation.report_templates import render_tagged_markdown_cells
 
-# %%
-# All six CAFE questions have completed report entries by this point.
-expected_cafe_report_keys = [f'question_{number}' for number in range(1, 7)]
-missing_cafe_report_keys = [key for key in expected_cafe_report_keys if key not in cafe_report_sections]
-if missing_cafe_report_keys:
-    raise RuntimeError(f'Missing CAFE report sections: {missing_cafe_report_keys}')
-for required_path in [*CAFE_HANDOFF_PATHS.values(), CAFE_Q1_FIGURE_PATH, CAFE_Q2_FIGURE_PATH, CAFE_Q3_FIGURE_PATH, CAFE_Q4_FIGURE_PATH, CAFE_Q5_FIGURE_PATH, CAFE_Q6_JOURNEY_FIGURE_PATH]:
-    if not required_path.exists():
-        raise FileNotFoundError(f'Missing CAFE handoff artifact: {required_path}')
+guide_values = dict(globals())
+for _question_number in range(1, 7):
+    guide_values[f'question_{_question_number}_heading'] = render_markdown_template(
+        f'cafe-question-{_question_number}-heading', globals(),
+        notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+    )
 
-cafe_report_data_table_lines = [
-    '## Data Tables',
-    '',
-    'The analysis is accompanied by four data sheets. Each has one row per event or candidate match at the grain described below. The paired documentation files provide the meaning of every field and how the field was derived. Names are shown without file extensions so they can be used as spreadsheet or document names.',
-    '',
-]
-for _table_name, _table_spec in cafe_handoff_table_specs.items():
-    cafe_report_data_table_lines.extend([
-        f'### {_table_name}',
-        '',
-        _table_spec.description,
-        '',
-        f'Data sheet: `{_table_name}`',
-        f'Column definitions: `{_table_name}_definitions`',
-        f'Column derivations: `{_table_name}_derivations`',
-        '',
-    ])
-cafe_report_data_tables = '\n'.join(cafe_report_data_table_lines).rstrip()
-
-cafe_report_text = (
-    cafe_report_intro.rstrip() + '\n\n'
-    + '\n\n'.join(cafe_report_sections[key].strip() for key in expected_cafe_report_keys)
-    + '\n\n## Frequently asked questions\n\n' + cafe_report_faq.strip()
-    + '\n\n' + cafe_report_data_tables + '\n'
+report_guide = '\n\n'.join(render_tagged_markdown_cells(
+    'cafe-data-guide', guide_values, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+))
+guide_path, guide_docx_path = write_data_and_methods_guide(
+    report_guide, ANALYSIS_DIR,
+    title=DATA_GUIDE_TITLE, stem=DATA_GUIDE_STEM,
 )
-CAFE_REPORT_PATH.write_text(cafe_report_text, encoding='utf-8')
-print(f'Wrote {CAFE_REPORT_PATH}')
+print(f'Wrote {guide_path}')
+print(f'Wrote {guide_docx_path}')
+
 
 # %%
 # Convert the current CAFE report to DOCX for handoff review.
 import shutil
 import subprocess
 
-CAFE_REPORT_DOCX_PATH = CAFE_ANALYSIS_DIR / 'ANALYSIS-CAFE.docx'
+REPORT_DOCX_PATH = ANALYSIS_DIR / 'ANALYSIS-CAFE.docx'
 pandoc_path = shutil.which('pandoc')
 if pandoc_path is None:
-    raise RuntimeError('Pandoc is required to create ANALYSIS-CAFE.docx; install it and rerun this cell.')
+    raise RuntimeError(f'Pandoc is required to create ANALYSIS-{REPORT_NAME}.docx; install it and rerun this cell.')
 conversion = subprocess.run(
-    [pandoc_path, str(CAFE_REPORT_PATH.name), '-o', str(CAFE_REPORT_DOCX_PATH.name), '-f', 'markdown-implicit_figures'],
-    capture_output=True, text=True, cwd=str(CAFE_ANALYSIS_DIR)
+    [pandoc_path, str(REPORT_PATH.name), '-o', str(REPORT_DOCX_PATH.name), '-f', 'markdown-implicit_figures'],
+    capture_output=True, text=True, cwd=str(ANALYSIS_DIR)
 )
 if conversion.returncode:
     raise RuntimeError(f'Pandoc conversion failed: {conversion.stderr}')
-print(f'Wrote {CAFE_REPORT_DOCX_PATH}')
+print(f'Wrote {REPORT_DOCX_PATH}')
