@@ -1376,32 +1376,25 @@ print(f"Wrote {GUIDE_DOCX_PATH}")
 # %%
 import nbformat
 from deportation.novi_report_export import write_novi_report
-
-REPORT_FIGURE_ALT = {
-    "willow_run_flights_by_month.png": "Monthly outbound ICE flight segments from Willow Run Airport in 2026, by next stop, and flight days by weekday",
-    "willow_run_michigan_transfers_and_flights.png": "Daily number of people leaving Michigan detention for distant states, stacked by facility, above a strip marking Willow Run flight days",
-    "willow_run_pipeline_map.png": "Map of transfers from Michigan facilities through Willow Run Airport to detention facilities in Louisiana, Mississippi and Texas, with a Michigan close-up",
-    "willow_run_pipeline_sankey.png": "Sankey diagram following transfers from Michigan facilities through Willow Run Airport to the next facility and the recorded destination country",
-    "willow_run_days_to_departure.png": "Distribution of days from leaving Michigan to a recorded departure from the United States, and the most common recorded destination countries",
-    "willow_run_origin_facilities.png": "Bar chart of people leaving each of the main Michigan detention facilities for distant states on flight days, with each facility's distance from Willow Run and the share of large-group days it took part in",
-    "willow_run_batch_calendar.png": "Calendar strip of days from January to early August 2026, showing which days had 20 or more people leaving Michigan detention for distant states, with a marker for listed Willow Run flights",
-    "willow_run_watch_window_chances.png": "For Sundays, Tuesdays, Wednesdays and Thursdays since May 1, the share of days on which at least five people were booked out of North Lake during a 2-hour or 4-hour watch, by start time",
-    "willow_run_book_out_times.png": "Dots showing the median book-out time on each day with a batch, for North Lake and Calhoun County since May 1 and for North Lake in earlier months",
-    "willow_run_match_rate.png": "Share of days with a Willow Run flight for all days, days with few transfers, and days with 20 or more people leaving Michigan",
-}
-_saved = nbformat.read(REPORT_TEMPLATE_NOTEBOOK_PATH, as_version=4)
-_saved_figures = {
-    output.get("metadata", {}).get("filename")
-    for cell in _saved.cells if cell.cell_type == "code" for output in cell.get("outputs", [])
-}
-if not set(REPORT_FIGURE_ALT) <= _saved_figures:
-    raise RuntimeError(
-        f"{REPORT_TEMPLATE_NOTEBOOK_PATH.name} on disk has no saved outputs for "
-        f"{sorted(set(REPORT_FIGURE_ALT) - _saved_figures)}. Save the executed notebook and re-run this cell."
+from deportation.willow_run_report import FIGURE_ALT as REPORT_FIGURE_ALT, REPORT_STEM
+if TEMPLATE_NOTEBOOK_PATH:
+    # Papermill and the notebook baseline pass the notebook path in. The input notebook has no saved outputs, so the
+    # baseline adapter renders the report from the executed notebook afterward (DeportationBaselineAdapter.export_report).
+    print("Baseline/Papermill run: the report is rendered from the executed notebook after execution; skipping.")
+else:
+    _saved = nbformat.read(REPORT_TEMPLATE_NOTEBOOK_PATH, as_version=4)
+    _saved_figures = {
+        output.get("metadata", {}).get("filename")
+        for cell in _saved.cells if cell.cell_type == "code" for output in cell.get("outputs", [])
+    }
+    if not set(REPORT_FIGURE_ALT) <= _saved_figures:
+        raise RuntimeError(
+            f"{REPORT_TEMPLATE_NOTEBOOK_PATH.name} on disk has no saved outputs for "
+            f"{sorted(set(REPORT_FIGURE_ALT) - _saved_figures)}. Save the executed notebook and re-run this cell."
+        )
+    REPORT_PATH, REPORT_DOCX_PATH = write_novi_report(
+        REPORT_TEMPLATE_NOTEBOOK_PATH, ANALYSIS_DIR,
+        report_stem=REPORT_STEM, figure_alt=REPORT_FIGURE_ALT,
     )
-REPORT_PATH, REPORT_DOCX_PATH = write_novi_report(
-    REPORT_TEMPLATE_NOTEBOOK_PATH, ANALYSIS_DIR,
-    report_stem="ANALYSIS-WILLOW-RUN", figure_alt=REPORT_FIGURE_ALT,
-)
-print(f"Wrote {REPORT_PATH}")
-print(f"Wrote {REPORT_DOCX_PATH}")
+    print(f"Wrote {REPORT_PATH}")
+    print(f"Wrote {REPORT_DOCX_PATH}")
