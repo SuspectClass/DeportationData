@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation), and two skip markers (see VENDORED_FEATURES.md).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_table_metadata.py
 """The published table contract must match both exports and documentation."""
 
 from io import StringIO
@@ -5,7 +7,7 @@ from io import StringIO
 import pandas as pd
 import pytest
 
-from notebook_project.table_metadata import Column, Table
+from deportation.table_metadata import Column, Table
 
 
 def make_table() -> Table:
@@ -111,11 +113,12 @@ def test_export_escapes_delimiters_quotes_and_newlines():
     assert back.equals(frame)
 
 
+@pytest.mark.skip(reason="needs the report display contract (template feature 4), not taken yet")
 def test_display_table_rejects_drift_before_emitting(monkeypatch):
-    from notebook_project.report_display import ReportDisplay
+    from deportation.report_display import ReportDisplay
 
     payloads = []
-    monkeypatch.setattr("notebook_project.report_display.emit", lambda p, **k: payloads.append(p))
+    monkeypatch.setattr("deportation.report_display.emit", lambda p, **k: payloads.append(p))
     table = make_table()
     good = pd.DataFrame({"request_id": ["a"], "month": ["2026-01"]})
     display = ReportDisplay()
@@ -127,6 +130,7 @@ def test_display_table_rejects_drift_before_emitting(monkeypatch):
     assert len(payloads) == emitted
 
 
+@pytest.mark.skip(reason="checks the template's example notebook, which this project does not have")
 def test_example_notebook_guide_comes_from_the_export_contract():
     from pathlib import Path
 
