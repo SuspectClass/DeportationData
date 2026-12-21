@@ -648,10 +648,8 @@ N_TRANSFERS_ON_FLIGHT_DAYS = len(flight_moves)
 N_PEOPLE_ON_FLIGHT_DAYS = flight_moves["uid"].nunique()
 SOURCE_INPUTS_DIR = ANALYSIS_DIR / "source_inputs"
 SOURCE_INPUTS_DIR.mkdir(exist_ok=True)
-for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md",
-              YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES_OLD.md"):  # the second notes file holds the full collection procedure
-    if _path.exists():
-        shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
+for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md"):
+    shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
 print(f"Copied the Willow Run flight inputs to {SOURCE_INPUTS_DIR}")
 
 TABLE_DOCS = {
@@ -762,7 +760,7 @@ report_data_tables = "\n\n".join(
 # * **Turning chains into rows.** Each chain was split at the arrows. A row was kept only when a city follows Ypsilanti, which gives `previous_city` and `next_city`; a chain that ends at Ypsilanti is an arrival and was excluded. Every row has a count of one in this extract. The daily calendar (with zeros for days without flights) and the monthly summary are derived from those rows.
 # * **Checks.** Before the files were accepted, the procedure required: valid fields in every row; route text that reproduces the previous and next city; one calendar row for every date; equal totals across the segment, daily and monthly files; destination groups that add up to each month; and two-flight days explained by the route rows. Monthly totals were also compared with Human Rights First's published reports, with differences recorded rather than adjusted away. The snapshot's control totals are 180 segments on 174 dates (six with two segments), 143 to Alexandria and 14 to Harlingen.
 # * **Separate cross-check.** The passenger comparison with BTS T-100 data was done afterward and was not used to decide which rows belong in the extract.
-# * **Provenance.** Each run is treated as a dated snapshot, since the dashboard can be revised after the fact; earlier snapshots are not overwritten. The full written procedure and suggested methods wording are in `YIP_OUTBOUND_FLIGHT_NOTES_OLD.md` (copied to `source_inputs/`).
+# * **Provenance.** Each run is treated as a dated snapshot, since the dashboard can be revised after the fact; earlier snapshots are not overwritten. The full written procedure and suggested methods wording are in `YIP_OUTBOUND_FLIGHT_NOTES.md` (copied to `source_inputs/`).
 #
 # **What this means for use.** The extract depends on a person or agent correctly reading an interactive dashboard, so transcription errors and stale filters are the main risks. The checks above catch internal inconsistencies, not misreadings that are consistent, and no second independent collection exists. The extract has no tail numbers, flight numbers or times because the dashboard view did not expose them.
 #
