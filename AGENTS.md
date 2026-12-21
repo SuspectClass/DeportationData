@@ -1,3 +1,4 @@
+<!-- Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header: https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/AGENTS.project.md -->
 # Agent instructions for this data notebook project
 
 Project: (project name).
