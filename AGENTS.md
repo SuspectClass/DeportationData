@@ -1,13 +1,27 @@
 <!-- Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header: https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/AGENTS.project.md -->
 # Agent instructions for this data notebook project
 
-Project: (project name).
+Project: DeportationData, ICE arrest, detainer and detention analyses for Michigan.
 
 ## Project context
 
-Describe this analysis in a few sentences: the question, its real input definitions and any
-applicable plans. Keep the reusable rules below, and update project-specific examples that no
-longer apply. See `docs/CLONING.md` for the adaptation checklist.
+Reports on ICE arrests, detainers and detention in Michigan, built from the Deportation Data
+Project's processed files (<https://deportationdata.org>). The inputs are not in this repository:
+the five core Parquet files are in `../parquet/`, reference data in `../data/` and the county jail
+files in `../County Jails/` (paths and sources are in `deportation/config.py` and the README).
+Each report is a Jupytext notebook at the repository root (`pax_report.py`, `oakland_cafe_report.py`,
+`macomb_county_report.py`) that writes to `../exports/<report id>/`; reusable code is the
+`deportation` package. The report registry is `config/reports.toml`.
+
+### Template adoption status
+
+This project is adopting the features of
+[ScottDataNotebookTemplate](https://github.com/SuspectClass/ScottDataNotebookTemplate) one at a
+time. `docs/VENDORED_FEATURES.md` lists those taken so far, and `docs/TEMPLATE_ADOPTION.md` compares
+the rest. The rules below describe the finished pattern: where one names a command or module the
+project does not have yet (`poe snapshot`, `InputFiles`, the figure manager, `poe publications`),
+that feature has not been taken; the project's own equivalent applies until it is (for baselines,
+`poe baseline` and `poe baseline-capture`). Do not change an output while adopting a feature.
 
 ## Purpose and scope
 
@@ -23,13 +37,13 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 ## Features from the template
 
-- Template features are copied, not installed. `docs/FEATURES.md` lists each feature's ID, files, tests, config and dependencies, and how to adopt or update it. Follow it; do not copy files from memory. The template is read-only: never edit it in place.
+- Template features are copied, not installed. `docs/TEMPLATE_FEATURES.md` explains how to take a feature, and the template's `docs/FEATURES.md` lists each feature's ID, files, tests, config and dependencies, and how to adopt or update it. Follow it; do not copy files from memory. The template is read-only: never edit it in place.
 - Copy first, customize after. First commit: a verbatim copy of the feature's files. Second commit: add a header to each copied file saying it was copied unchanged apart from that header, with the date and a GitHub link to the file at the template commit it came from (`<repository URL>/blob/<commit>/<path>`). Then customize it for this project (names, paths, settings, project-specific behavior) and add or adapt tests, as separate commits.
 - Preserve the feature's interface (commands, flags, outputs, config keys) and its behavior under default configuration, and ask before changing either. Prefer configuration, a subclass or an adapter to editing a copied file, so the next update from the template stays simple.
 - Every feature taken must end up kept or deliberately omitted with the owner's approval. Report gaps; never describe a partial copy as the whole feature, and do not drop features of a copied tool just to keep the project small.
 - Get things working in this project first. Where practical, make improvements so they could be contributed back to the template: small, general, tested, and separate from project-specific changes. This is a should, not a must. To reuse code from another project, prefer contributing it to the template first (where it is copied and generalized) and taking it from there.
 - Keep `docs/VENDORED_FEATURES.md`: for each template feature this project has taken, its ID, the template commit it came from, the date, and any local changes to its files. Create it when the first feature is taken. Update the row in the same commit that adopts or updates a feature.
-- When asked to "update the X feature", follow the "When asked to \"update the X feature\"" steps in `docs/FEATURES.md`: diff the template since the recorded commit, apply it without discarding local changes, ask before interface changes, run the checks, and update the record. Do not update unrelated features in the same change.
+- When asked to "update the X feature", follow the "When asked to \"update the X feature\"" steps in `docs/TEMPLATE_FEATURES.md`: diff the template since the recorded commit, apply it without discarding local changes, ask before interface changes, run the checks, and update the record. Do not update unrelated features in the same change.
 
 ## Start each task with context
 
@@ -85,7 +99,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 - Keep working files in `plans/`: plans, checklists, inventories, audits, scratch notes and drafts. It is git-ignored (or lives outside the repository, beside it) and discarded when the work is done. Tracked files must not link to `plans/`.
 - Put only durable project documentation in `docs/`: contracts, design decisions and instructions that stay true as the code changes. Do not commit history lessons: how or when something was done, parity or validation logs, dated results, diffs against a source, or the reasons for past decisions. Those belong in the commit message or PR description. Before adding a doc, name who will read it and what they would do differently without it.
-- Document each thing once, where its reader will look. Usage goes in the tool's `--help` plus a short README summary; contracts in `docs/DESIGN.md`; the reason for non-obvious code in a comment; feature file lists in `docs/FEATURES.md` once it exists. A new standalone document needs a reason none of those fit. Before discarding a plan, move any lasting fact to one of these places and drop the rest.
+- Document each thing once, where its reader will look. Usage goes in the tool's `--help` plus a short README summary; contracts in a document under `docs/`; the reason for non-obvious code in a comment; feature file lists in the template's `docs/FEATURES.md`. A new standalone document needs a reason none of those fit. Before discarding a plan, move any lasting fact to one of these places and drop the rest.
 - When a PR gets review feedback, rewrite its branch history so the changes read as if they were made that way from the start: fold fixes into the commits they belong to, keep one logical change per commit (a verbatim copy stays its own first commit), and update the PR with `git push --force-with-lease`. Do not append "address review feedback" commits. Rewrite history only on a PR branch or on local commits that have not been pushed; never rewrite `main` or any other pushed branch, and say when you have rewritten a PR branch.
 - Commit source, configuration, lockfiles, documentation, and explicitly safe synthetic fixtures. Keep private data, credentials, caches, executed notebooks, exports, run manifests, and local baselines out of Git by default.
 - Ignore rules do not untrack existing files and do not protect sensitive literals in source. Inspect staged/tracked files when changing data or artifact paths. Avoid printing private records or secrets into logs and test artifacts.
