@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/kernel.py
 """Project kernel entry point: report execution permits loopback connections only.
 
 This guard prevents accidental remote lookups; it is not a security sandbox for
