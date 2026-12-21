@@ -30,12 +30,3 @@ title = "Macomb County ICE Data Report"
 input_root = ".."
 output_root = "../exports"
 required_templates = []
-
-[[reports]]
-id = "analysis-novi"
-source = "novi_report.py"
-slug = "analysis-novi"
-title = "Novi ICE Data Report"
-input_root = ".."
-output_root = "../exports"
-required_templates = []
