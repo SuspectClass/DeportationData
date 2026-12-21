@@ -598,6 +598,7 @@ figman.render(fig, "willow_run_match_rate")
 # - **Segments, not people.** The flight extract counts outbound segments in chains the Human Rights First Monitor classified as domestic transfers. Federal passenger statistics (BTS T-100, summarized in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md`) report at least 5,902 outbound passenger segments on four routes from January to July 2026. That is more than the transfers counted here, which fits flights that also pick up people outside Michigan; it is not a count of unique people.
 # - **Undercounting.** Transfers require a linked person identifier and a recorded next facility within 12 hours. People without identifiers, or whose next book-in is recorded later, are missed.
 # - **Departure is not removal.** A recorded departure date means the stay ends with a departure from the United States. We have not separated formal removals from other departures, and the data say nothing about hearings, legal representation or outcomes.
+# - **How the flight list was collected.** There is no downloadable file: the flight list was transcribed by an AI agent from Human Rights First's interactive dashboard, one flight day at a time, keeping only legs that leave Willow Run, and then checked for internal consistency and against the Monitor's published monthly totals. It is a dated snapshot of what the dashboard displayed, and it has no tail numbers, flight numbers or times. The Data and Methods Guide describes the procedure.
 # - **Provisional sources.** The flight data come from a dashboard extract that Human Rights First may revise. The extract's monthly counts are close to, but not identical with, the Monitor's published tables (for example March 2026: 14 in the extract and 15 in the June 2026 report).
 
 # %%
@@ -647,8 +648,10 @@ N_TRANSFERS_ON_FLIGHT_DAYS = len(flight_moves)
 N_PEOPLE_ON_FLIGHT_DAYS = flight_moves["uid"].nunique()
 SOURCE_INPUTS_DIR = ANALYSIS_DIR / "source_inputs"
 SOURCE_INPUTS_DIR.mkdir(exist_ok=True)
-for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md"):
-    shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
+for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md",
+              YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES_OLD.md"):  # the second notes file holds the full collection procedure
+    if _path.exists():
+        shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
 print(f"Copied the Willow Run flight inputs to {SOURCE_INPUTS_DIR}")
 
 TABLE_DOCS = {
@@ -749,6 +752,19 @@ report_data_tables = "\n\n".join(
 # * `yip_outbound_monthly_summary_2026.csv`: monthly totals of the segments file, split by next stop (Alexandria, Harlingen, other).
 #
 # The files contain {seg_total} outbound segments from January 1 through {LAST_SEGMENT_DATE:%B %-d}, on {seg_dates} dates; {N_TWO_FLIGHT_DATES} dates have two outbound segments. The largest displayed next stop is Alexandria, Louisiana (143 of 180 segments), followed by Harlingen, Texas (14). The most common displayed chains are Milwaukee → Ypsilanti → Alexandria (62) and Alexandria → Ypsilanti → Alexandria (55).
+#
+# ### How the extract was collected
+#
+# The Flight Monitor dashboard is an embedded Power BI report, so there is no file to download; the extract is a transcription of what the dashboard displayed on the collection date. In outline:
+#
+# * **Scope.** The dashboard's `DOMESTIC TRANSFER | 2026` page, with the `Departure City` filter set to Ypsilanti, MI (Willow Run, YIP), for January 1 through November 30, 2026 (the dashboard showed “Data updated through” November 30, 2026). The other pages (total flights since 2020, deportation, forced third-country) were not used.
+# * **Reading the dashboard.** For each date with at least one flight, the agent selected that date so the other panels filtered to it, then recorded every full route chain shown in the `Route Segment` panel (for example Milwaukee → Ypsilanti → Alexandria) with its count. Filters were cleared between dates and the Ypsilanti selection rechecked each time, because selections in this kind of report persist and can silently narrow the results.
+# * **Turning chains into rows.** Each chain was split at the arrows. A row was kept only when a city follows Ypsilanti, which gives `previous_city` and `next_city`; a chain that ends at Ypsilanti is an arrival and was excluded. Every row has a count of one in this extract. The daily calendar (with zeros for days without flights) and the monthly summary are derived from those rows.
+# * **Checks.** Before the files were accepted, the procedure required: valid fields in every row; route text that reproduces the previous and next city; one calendar row for every date; equal totals across the segment, daily and monthly files; destination groups that add up to each month; and two-flight days explained by the route rows. Monthly totals were also compared with Human Rights First's published reports, with differences recorded rather than adjusted away. The snapshot's control totals are 180 segments on 174 dates (six with two segments), 143 to Alexandria and 14 to Harlingen.
+# * **Separate cross-check.** The passenger comparison with BTS T-100 data was done afterward and was not used to decide which rows belong in the extract.
+# * **Provenance.** Each run is treated as a dated snapshot, since the dashboard can be revised after the fact; earlier snapshots are not overwritten. The full written procedure and suggested methods wording are in `YIP_OUTBOUND_FLIGHT_NOTES_OLD.md` (copied to `source_inputs/`).
+#
+# **What this means for use.** The extract depends on a person or agent correctly reading an interactive dashboard, so transcription errors and stale filters are the main risks. The checks above catch internal inconsistencies, not misreadings that are consistent, and no second independent collection exists. The extract has no tail numbers, flight numbers or times because the dashboard view did not expose them.
 #
 # ### Counting rules
 #
