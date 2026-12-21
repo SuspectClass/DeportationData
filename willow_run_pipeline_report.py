@@ -85,6 +85,7 @@ WINDOW_START = pd.Timestamp("2026-01-01")        # the flight extract begins her
 NEAR_STATES = ("OH", "IN", "IL", "WI")           # neighboring states reachable by road; excluded from "far" transfers
 MAX_GAP_HOURS = 12                               # book-out to next book-in; short gaps imply air or long scheduled transport
 BATCH_MIN = 20                                   # people leaving Michigan in a day to call it a "batch day"
+CURRENT_START = pd.Timestamp("2026-05-01")      # start of the "current" batch pattern (Wednesday groups regular, Texas-bound groups ended)
 YIP_LAT_LON = (42.2379, -83.5304)                # Willow Run Airport (FAA, KYIP)
 OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
 ANALYSIS_DIR = OUTPUT_BASE_DIR / "analysis-willow-run"
@@ -593,6 +594,270 @@ ax.set_title("Large departures from Michigan detention nearly always fall on a f
 ax.spines[["top", "right"]].set_visible(False)
 figman.render(fig, "willow_run_match_rate")
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Predictability of batch days and book-out times
+#
+# Inputs to the "When do people leave Michigan facilities?" section. The *current* period starts at `CURRENT_START`; earlier months are history. Book-out times are record times in Eastern time, not observed loading times. Chances are shares of past days with 80% intervals from a Beta posterior (uniform prior).
+
+# %%
+from scipy.stats import beta as beta_dist
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+WATCH_MIN = 5                      # a watcher "sees a batch" if at least this many people are booked out of North Lake in the watch window
+WATCH_STARTS = np.arange(5.0, 13.01, 0.5)
+WATCH_LENGTHS = (2, 4)
+PERIOD_LABELS = {"current": f"{CURRENT_START:%B %-d} onward", "earlier": f"before {CURRENT_START:%B %-d}"}
+
+def share_interval(k: int, n: int, level: float = 0.8) -> tuple[float, float, float]:
+    """Share k/n with a Beta(1+k, 1+n-k) credible interval."""
+    if n == 0:
+        return float("nan"), float("nan"), float("nan")
+    lo, hi = beta_dist.ppf([(1 - level) / 2, 1 - (1 - level) / 2], 1 + k, 1 + n - k)
+    return k / n, float(lo), float(hi)
+
+def clock(hour: float) -> str:
+    h24 = int(hour) % 24
+    minutes = int(round((hour - int(hour)) * 60))
+    if minutes == 60:
+        h24, minutes = (h24 + 1) % 24, 0
+    return f"{(h24 % 12) or 12}:{minutes:02d} {'a.m.' if h24 < 12 else 'p.m.'}"
+
+cal = calendar.assign(weekday=calendar["date"].dt.day_name(), current=calendar["date"] >= CURRENT_START,
+                      month=calendar["date"].dt.to_period("M"))
+batch_dates = set(cal.loc[cal["batch_day"], "date"])
+period_masks = {"current": cal["current"], "earlier": ~cal["current"]}
+
+# Batch days by weekday and period
+_rows = []
+for _period, _mask in period_masks.items():
+    for _wd in WEEKDAYS:
+        _sub = cal[_mask & (cal["weekday"] == _wd)]
+        if _sub.empty:
+            continue
+        _k, _n = int(_sub["batch_day"].sum()), len(_sub)
+        _p, _lo, _hi = share_interval(_k, _n)
+        _rows.append(dict(period=PERIOD_LABELS[_period], weekday=_wd, days=_n, batch_days=_k, share=_p, share_low80=_lo, share_high80=_hi))
+batch_by_weekday = pd.DataFrame(_rows)
+OUTPUT_TABLES["willow_run_batch_days_by_weekday"] = batch_by_weekday.round(4)
+_cur_wd = batch_by_weekday[batch_by_weekday["period"] == PERIOD_LABELS["current"]].set_index("weekday")
+ACTIVE_WEEKDAYS = [d for d in WEEKDAYS if d in _cur_wd.index and _cur_wd.loc[d, "share"] >= 0.5]
+
+# Chance that a watch at North Lake sees a batch, current period
+_nl = moves[moves["origin_group"] == "NRLKCMI"]
+_nl_hours = {d: g["bo_hour"].to_numpy() for d, g in _nl.groupby("move_date")}
+
+def watch_event(day, start: float, length: float) -> bool:
+    hours = _nl_hours.get(day)
+    return hours is not None and int(((hours >= start) & (hours < start + length)).sum()) >= WATCH_MIN
+
+_cur_days = cal[cal["current"]]
+_rows = []
+for _label, _wds in [(wd, [wd]) for wd in ACTIVE_WEEKDAYS] + [("All active weekdays", ACTIVE_WEEKDAYS)]:
+    _days = _cur_days.loc[_cur_days["weekday"].isin(_wds), "date"].tolist()
+    for _length in WATCH_LENGTHS:
+        for _start in WATCH_STARTS:
+            _k = sum(watch_event(d, _start, _length) for d in _days)
+            _p, _lo, _hi = share_interval(_k, len(_days))
+            _rows.append(dict(weekday=_label, window_hours=_length, start_hour=_start, start_time=clock(_start), days=len(_days),
+                              days_with_batch=_k, share=_p, share_low80=_lo, share_high80=_hi))
+watch_chances = pd.DataFrame(_rows)
+OUTPUT_TABLES["willow_run_watch_window_chances"] = watch_chances.round(4)
+_pooled = watch_chances[watch_chances["weekday"] == "All active weekdays"]
+_best2 = _pooled[_pooled["window_hours"] == 2].sort_values(["share", "start_hour"], ascending=[False, True]).iloc[0]
+_best4 = _pooled[_pooled["window_hours"] == 4].sort_values(["share", "start_hour"], ascending=[False, True]).iloc[0]
+
+# Book-out times on batch days by origin and period
+def book_out_days(origin: str, period: str) -> pd.DataFrame:
+    mask = period_masks[period]
+    dates = set(cal.loc[mask & cal["batch_day"], "date"])
+    sub = moves[moves["move_date"].isin(dates) & (moves["origin_group"] == origin)]
+    per_day = sub.groupby("move_date")["bo_hour"].agg(transfers="size", median_hour="median",
+                                                      q25=lambda x: x.quantile(0.25), q75=lambda x: x.quantile(0.75)).reset_index()
+    return per_day[per_day["transfers"] >= WATCH_MIN]
+
+def window_share(frame: pd.DataFrame, lo: float, hi: float) -> float:
+    return float(((frame["median_hour"] >= lo) & (frame["median_hour"] < hi)).mean())
+
+_rows = []
+for _period in ("current", "earlier"):
+    for _origin in ("NRLKCMI", "CALHOMI"):
+        _f = book_out_days(_origin, _period)
+        if len(_f) < 5:
+            continue
+        _rows.append(dict(period=PERIOD_LABELS[_period], origin_group=_origin, batch_days=len(_f), median_book_out_hour=_f["median_hour"].median(),
+                          share_7_to_10=window_share(_f, 7, 10), share_6_to_12=window_share(_f, 6, 12), share_5_to_14=window_share(_f, 5, 14),
+                          middle_half_width_minutes=((_f["q75"] - _f["q25"]).median() * 60)))
+batch_book_out_times = pd.DataFrame(_rows)
+OUTPUT_TABLES["willow_run_batch_book_out_times"] = batch_book_out_times.round(4)
+
+# Month-by-month pattern
+_bt = moves[moves["move_date"].isin(batch_dates)].assign(month=lambda d: d["move_date"].dt.to_period("M"))
+_rows = []
+for _month, _g in cal.groupby("month"):
+    _b = _bt[_bt["month"] == _month]
+    _wed = _g[_g["weekday"] == "Wednesday"]
+    _rows.append(dict(month=str(_month), days=len(_g), batch_days=int(_g["batch_day"].sum()), people_on_batch_days=int(_g.loc[_g["batch_day"], "moves"].sum()),
+                      median_batch_size=_g.loc[_g["batch_day"], "moves"].median() if _g["batch_day"].any() else np.nan,
+                      wednesday_batch_share=_wed["batch_day"].mean() if len(_wed) else np.nan,
+                      texas_share_of_transfers=float((_b["to_state"] == "TX").mean()) if len(_b) else np.nan,
+                      north_lake_share_of_transfers=float((_b["origin_group"] == "NRLKCMI").mean()) if len(_b) else np.nan,
+                      median_book_out_hour=_b.groupby("move_date")["bo_hour"].median().median() if len(_b) else np.nan))
+pattern_by_month = pd.DataFrame(_rows)
+OUTPUT_TABLES["willow_run_batch_pattern_by_month"] = pattern_by_month.round(4)
+
+# Summary values for the text
+_cur_b = cal[cal["current"] & cal["batch_day"]]; _old_b = cal[~cal["current"] & cal["batch_day"]]
+_cur_bt = _bt[_bt["move_date"] >= CURRENT_START]; _old_bt = _bt[_bt["move_date"] < CURRENT_START]
+_nl_cur = batch_book_out_times[(batch_book_out_times["period"] == PERIOD_LABELS["current"]) & (batch_book_out_times["origin_group"] == "NRLKCMI")].iloc[0]
+_gaps = pd.Series(sorted(_cur_b["date"])).diff().dt.days.dropna()
+_seg_after = segments[segments["date"] > WINDOW_END].assign(weekday=lambda d: d["date"].dt.day_name())
+_seg_recent_off = segments[(segments["date"] >= "2026-07-01") & segments["date"].dt.day_name().isin(["Monday", "Friday", "Saturday"])]
+_wd_text = lambda d: f"{int(_cur_wd.loc[d, 'batch_days'])} of {int(_cur_wd.loc[d, 'days'])} {d}s"
+CUR = dict(
+    cur_start=CURRENT_START, cur_end=WINDOW_END, cur_days=int(cal["current"].sum()), cur_batch=len(_cur_b), cur_pct=len(_cur_b) / int(cal["current"].sum()),
+    cur_people=int(_cur_b["moves"].sum()), cur_size=float(_cur_b["moves"].median()), cur_max=int(_cur_b["moves"].max()),
+    active_text=_join_names([d + "s" for d in ACTIVE_WEEKDAYS]), counts_text=_join_names([_wd_text(d) for d in ACTIVE_WEEKDAYS]),
+    cur_off_days=int(cal[cal["current"] & ~cal["weekday"].isin(ACTIVE_WEEKDAYS)].shape[0]),
+    cur_off_batch=int(cal[cal["current"] & ~cal["weekday"].isin(ACTIVE_WEEKDAYS)]["batch_day"].sum()),
+    cur_median=clock(float(_cur_bt.groupby("move_date")["bo_hour"].median().median())),
+    nl_share=float((_cur_bt["origin_group"] == "NRLKCMI").mean()), cal_share=float((_cur_bt["origin_group"] == "CALHOMI").mean()),
+    nl_6_12=float(_nl_cur["share_6_to_12"]), nl_7_10=float(_nl_cur["share_7_to_10"]), nl_5_14=float(_nl_cur["share_5_to_14"]),
+    nl_width=float(_nl_cur["middle_half_width_minutes"]),
+    best2_start=clock(float(_best2["start_hour"])), best2_end=clock(float(_best2["start_hour"]) + 2), best2_p=float(_best2["share"]), best2_lo=float(_best2["share_low80"]), best2_hi=float(_best2["share_high80"]),
+    best4_start=clock(float(_best4["start_hour"])), best4_end=clock(float(_best4["start_hour"]) + 4), best4_p=float(_best4["share"]), best4_lo=float(_best4["share_low80"]), best4_hi=float(_best4["share_high80"]),
+    gap_max=int(_gaps.max()), gap_le2=float((_gaps <= 2).mean()),
+    old_days=int((~cal["current"]).sum()), old_batch=len(_old_b), old_size=float(_old_b["moves"].median()),
+    old_wed=float(_old_b["weekday"].eq("Wednesday").sum() / max(1, int((cal[~cal["current"]]["weekday"] == "Wednesday").sum()))),
+    cur_wed=float(_cur_wd.loc["Wednesday", "share"]) if "Wednesday" in _cur_wd.index else float("nan"),
+    old_tx=float((_old_bt["to_state"] == "TX").mean()), cur_tx=float((_cur_bt["to_state"] == "TX").mean()),
+    old_per_month=len(_old_b) / (int((~cal["current"]).sum()) / 30.4), cur_per_month=len(_cur_b) / (int(cal["current"].sum()) / 30.4),
+    old_median=clock(float(_old_bt.groupby("move_date")["bo_hour"].median().median())),
+    after_n=len(_seg_after), after_first=_seg_after["date"].min(), after_last=_seg_after["date"].max(),
+    after_four=float(_seg_after["weekday"].isin(["Sunday", "Tuesday", "Wednesday", "Thursday"]).mean()) if len(_seg_after) else float("nan"),
+    recent_off=len(_seg_recent_off),
+)
+globals().update(CUR)  # the report and guide text read these names from the notebook namespace
+print({k: (round(v, 2) if isinstance(v, float) else v) for k, v in CUR.items()})
+display(batch_by_weekday.round(2)); display(batch_book_out_times.round(2)); display(pattern_by_month.round(2))
+
+# %% [markdown] tags=["markdown-template:wr-when-current"]
+# ## When do people leave Michigan facilities?
+#
+# **Since {cur_start:%B %-d}, large groups have left Michigan detention for distant states on {cur_batch} of {cur_days} days ({cur_pct:.0%}), and only on {active_text}.** A "large group" here means {batch_min} or more people booked out on the same day; the typical group is about {cur_size:.0f} people. In that period a group left on {counts_text}. None left on any of the other {cur_off_days} days, the Mondays, Fridays and Saturdays. Groups followed each other closely: {gap_le2:.0%} of the gaps between group days were two days or less, and the longest was {gap_max} days.
+#
+# **Nearly all of it is in the morning, and most of it is from North Lake.** The typical day's book-out time was around {cur_median} (Eastern time). North Lake in Baldwin supplied {nl_share:.0%} of the people on these days and Calhoun County in Battle Creek {cal_share:.0%}. At North Lake the day's typical book-out fell between 7 and 10 a.m. on {nl_7_10:.0%} of group days and between 6 a.m. and noon on {nl_6_12:.0%}. Within a day the group moves together: the middle half of North Lake book-outs happen within about {nl_width:.0f} minutes of each other.
+#
+# **What that means for a watch.** On {active_text} since {cur_start:%B %-d}, a two-hour watch at North Lake starting at {best2_start} (until {best2_end}) saw at least five people booked out on {best2_p:.0%} of days (plausible range {best2_lo:.0%} to {best2_hi:.0%}). A four-hour watch from {best4_start} to {best4_end} saw it on {best4_p:.0%} ({best4_lo:.0%} to {best4_hi:.0%}). Those windows were picked because they did best on these same days, so a future watch will probably do somewhat worse. Longer is worth more than starting at exactly the right moment.
+
+# %%
+display(Markdown(render_markdown_template("wr-when-current", dict(CUR, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+# Figure: one cell per day, weeks across, weekdays down. Batch days are shaded by number of people; earlier months are faded.
+from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.patches import Rectangle
+
+_monday0 = WINDOW_START - pd.Timedelta(days=WINDOW_START.weekday())
+_cmap = LinearSegmentedColormap.from_list("batch", ["#bfe0e6", TEAL, "#00404d"])
+_norm = Normalize(vmin=BATCH_MIN, vmax=60, clip=True)
+fig, ax = plt.subplots(figsize=(11, 3.5))
+for _row in cal.itertuples():
+    _w, _d = (_row.date - _monday0).days // 7, _row.date.weekday()
+    _faded = 0.5 if not _row.current else 1.0
+    _color = _cmap(_norm(_row.moves)) if _row.batch_day else "#ececec"
+    ax.add_patch(Rectangle((_w + 0.04, _d + 0.04), 0.92, 0.92, facecolor=_color, alpha=_faded, edgecolor="none"))
+    if _row.flight_day:
+        ax.plot(_w + 0.5, _d + 0.5, "o", color="white" if _row.batch_day else DARK, markersize=2.6, alpha=_faded)
+_n_weeks = (WINDOW_END - _monday0).days // 7 + 1
+_cur_week = (CURRENT_START - _monday0).days // 7
+ax.axvline(_cur_week + (CURRENT_START.weekday() / 7), color=DARK, lw=1.2, ls="--")
+ax.text(_cur_week + CURRENT_START.weekday() / 7 + 0.3, -0.35, "Current pattern", fontsize=10, fontweight="bold", color=DARK, va="bottom")
+ax.text(_cur_week + CURRENT_START.weekday() / 7 - 0.3, -0.35, "Earlier months", fontsize=10, color="#666", ha="right", va="bottom")
+ax.set_xlim(0, _n_weeks); ax.set_ylim(7, -0.9)
+ax.set_yticks([i + 0.5 for i in range(7)], [d[:3] for d in WEEKDAYS])
+_firsts = [(d, (d - _monday0).days // 7) for d in pd.date_range(WINDOW_START, WINDOW_END, freq="MS")]
+ax.set_xticks([w + 0.5 for _, w in _firsts], [f"{d:%b}" for d, _ in _firsts])
+ax.tick_params(length=0); ax.spines[:].set_visible(False)
+ax.set_title("Large groups leave on Sundays, Tuesdays, Wednesdays and Thursdays", loc="left", fontweight="bold", fontsize=12, pad=14)
+_cax = fig.add_axes([0.80, 0.90, 0.13, 0.03])
+_cax.imshow(np.linspace(0, 1, 100)[None, :], aspect="auto", cmap=_cmap); _cax.set_yticks([])
+_cax.set_xticks([0, 99], [f"{BATCH_MIN}", "60+"]); _cax.tick_params(labelsize=8, length=0)
+fig.text(0.80, 0.955, "People leaving Michigan that day", fontsize=8.5, color="#444")
+fig.text(0.01, -0.04, "Gray: fewer than 20 people. Dot: a Willow Run flight is listed that day. Sources: ICE detention records; Human Rights First extract.", fontsize=8.5, color="#555")
+figman.render(fig, "willow_run_batch_calendar")
+
+# %%
+# Figure: chance of seeing a batch leave North Lake during a watch, current period
+fig, axes = plt.subplots(1, len(ACTIVE_WEEKDAYS), figsize=(11, 3.7), sharey=True)
+for ax, _wd in zip(np.atleast_1d(axes), ACTIVE_WEEKDAYS):
+    _w2 = watch_chances[(watch_chances["weekday"] == _wd) & (watch_chances["window_hours"] == 2)]
+    _w4 = watch_chances[(watch_chances["weekday"] == _wd) & (watch_chances["window_hours"] == 4)]
+    ax.fill_between(_w2["start_hour"], _w2["share_low80"] * 100, _w2["share_high80"] * 100, color=TEAL, alpha=0.2, lw=0)
+    ax.plot(_w2["start_hour"], _w2["share"] * 100, color=TEAL, lw=2.2, label="2-hour watch")
+    ax.plot(_w4["start_hour"], _w4["share"] * 100, color=DARK, lw=1.6, ls="--", label="4-hour watch")
+    ax.set_title(f"{_wd}s (n = {int(_w2['days'].iloc[0])} days)", loc="left", fontsize=11, fontweight="bold")
+    ax.set_xticks([6, 8, 10, 12], ["6 a.m.", "8", "10", "noon"])
+    ax.set_xlim(5, 13); ax.set_ylim(0, 100); ax.spines[["top", "right"]].set_visible(False)
+np.atleast_1d(axes)[0].set_ylabel("Share of days with a batch\nbooked out during the watch (%)")
+np.atleast_1d(axes)[0].legend(frameon=False, loc="upper left", fontsize=9)
+fig.supxlabel("Time the watch starts", fontsize=10)
+fig.suptitle(f"Chance of seeing at least {WATCH_MIN} people booked out of North Lake, {CURRENT_START:%B %-d} onward", x=0.01, ha="left", fontweight="bold", fontsize=12)
+fig.text(0.01, -0.04, "Shaded band: 80% plausible range for the 2-hour watch. Past days only; book-out is a record time, not observed loading.", fontsize=8.5, color="#555")
+fig.tight_layout()
+figman.render(fig, "willow_run_watch_window_chances")
+
+# %%
+# Figure: when book-outs happen, one dot per batch day
+fig, ax = plt.subplots(figsize=(11, 3.4))
+_rows = [("North Lake, current", "NRLKCMI", "current", TEAL), ("Calhoun County, current", "CALHOMI", "current", "#edae49"),
+         ("North Lake, earlier months", "NRLKCMI", "earlier", GRAY)]
+_rng = np.random.default_rng(0)
+ax.axvspan(6, 12, color="#f2f2f2", zorder=0)
+for _i, (_label, _origin, _period, _color) in enumerate(_rows):
+    _f = book_out_days(_origin, _period)
+    ax.scatter(_f["median_hour"], _i + _rng.uniform(-0.18, 0.18, len(_f)), s=28, color=_color, alpha=0.75, edgecolor="none", zorder=3)
+    ax.plot([_f["median_hour"].quantile(0.25), _f["median_hour"].quantile(0.75)], [_i + 0.34, _i + 0.34], color=DARK, lw=3, solid_capstyle="butt")
+    ax.plot([_f["median_hour"].median()] * 2, [_i + 0.27, _i + 0.41], color=DARK, lw=2)
+    ax.text(15.1, _i, f"{len(_f)} days", va="center", fontsize=9, color="#555")
+ax.set_yticks(range(len(_rows)), [r[0] for r in _rows]); ax.set_ylim(len(_rows) - 0.4, -0.55)
+ax.set_xlim(5, 15); ax.set_xticks(range(5, 16), ["5 a.m." if h == 5 else "noon" if h == 12 else "1 p.m." if h == 13 else str(h if h <= 12 else h - 12) for h in range(5, 16)])
+ax.set_xlabel("Median book-out time on the day (Eastern)")
+ax.spines[["top", "right", "left"]].set_visible(False); ax.tick_params(axis="y", length=0)
+ax.set_title("Most groups are booked out between 7 and 10 a.m.", loc="left", fontweight="bold", fontsize=12)
+fig.text(0.01, -0.07, "One dot per day with a batch. Bar: middle half of days; tick: median. Shaded: 6 a.m. to noon.", fontsize=8.5, color="#555")
+figman.render(fig, "willow_run_book_out_times")
+
+# %% [markdown] tags=["markdown-template:wr-when-history"]
+# ### How this has changed
+#
+# The pattern above is the one since {cur_start:%B %-d}. Earlier it was different, and it is worth treating the two periods separately.
+#
+# | | Before {cur_start:%B %-d} | {cur_start:%B %-d} onward |
+# | --- | ---: | ---: |
+# | Days with a group of {batch_min}+ | {old_batch} of {old_days} | {cur_batch} of {cur_days} |
+# | Group days per month | {old_per_month:.0f} | {cur_per_month:.0f} |
+# | Typical size of a group | {old_size:.0f} | {cur_size:.0f} |
+# | Wednesdays with a group | {old_wed:.0%} | {cur_wed:.0%} |
+# | Share of people sent to Texas | {old_tx:.0%} | {cur_tx:.0%} |
+# | Typical book-out time | {old_median} | {cur_median} |
+#
+# Sundays, Tuesdays and Thursdays were regular all year. Wednesdays were rare before April and regular from May. Groups have become smaller and more frequent, and Texas-bound groups, which left later in the morning, stopped appearing after April. North Lake supplied about three-quarters or more of the people in every month.
+#
+# The detention records used here end in early August. Human Rights First's flight list continues: from {after_first:%B %-d} through {after_last:%B %-d} it shows {after_n} flights from Willow Run, {after_four:.0%} of them on Sundays, Tuesdays, Wednesdays and Thursdays. It also lists {recent_off} flights since July on Mondays, Fridays or Saturdays, which did not occur in the detention-based pattern above. We cannot say who was moved on those later flights, and any watch plan should be checked against what observers actually see.
+
+# %%
+display(Markdown(render_markdown_template("wr-when-history", dict(CUR, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %% [markdown] tags=["markdown-template:wr-when-limits"]
+# ### What to keep in mind
+#
+# - **Book-out is a record time.** It is when the detention record says the person left the facility. It is not an observation of a bus being loaded, and we do not know how those differ. Logging what observers see, with date, time and facility, would show how closely they match.
+# - **These are past days.** The numbers say how often a group left in a given window, not that one will. The pattern changed within the year and may have changed again since early August.
+# - **Counts are of records,** not of vehicles or people confirmed on a flight.
+
+# %%
+display(Markdown(render_markdown_template("wr-when-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
 # %% [markdown] tags=["markdown-template:wr-limits"]
 # ## What this does and does not show
 #
@@ -619,74 +884,6 @@ display(Markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_
 
 # %%
 display(Markdown(render_markdown_template("wr-tracking", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
-
-# %% [markdown] tags=["report_internal"]
-# ## Internal: Predictability of batch days and book-out times
-#
-# Inputs to the guide section on predicting when people leave Michigan facilities. Book-out times are record times in Eastern time; they are not observed loading times.
-
-# %%
-WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-HALF_SPLIT = WINDOW_START + (WINDOW_END - WINDOW_START) / 2
-_cal = calendar.assign(weekday=calendar["date"].dt.day_name(), second_half=calendar["date"] > HALF_SPLIT)
-batch_by_weekday = (_cal.groupby("weekday").agg(days=("date", "size"), batch_days=("batch_day", "sum")).reindex(WEEKDAYS))
-batch_by_weekday["share_of_days"] = batch_by_weekday["batch_days"] / batch_by_weekday["days"]
-for _name, _mask in (("first_half", ~_cal["second_half"]), ("second_half", _cal["second_half"])):
-    _sub = _cal[_mask].groupby("weekday")["batch_day"].mean().reindex(WEEKDAYS)
-    batch_by_weekday[f"share_{_name}"] = _sub
-OUTPUT_TABLES["willow_run_batch_days_by_weekday"] = batch_by_weekday.rename_axis("weekday").reset_index().round(4)
-
-_batch_dates = set(calendar.loc[calendar["batch_day"], "date"])
-_bt = moves[moves["move_date"].isin(_batch_dates)]
-_fd = (_bt.groupby(["move_date", "origin_group"])["bo_hour"]
-       .agg(transfers="size", median_hour="median", q25=lambda x: x.quantile(0.25), q75=lambda x: x.quantile(0.75)).reset_index())
-_fd = _fd[_fd["transfers"] >= 5]
-_all_days = _bt.groupby("move_date")["bo_hour"].median().rename("median_hour").reset_index().assign(origin_group="all origins", q25=np.nan, q75=np.nan)
-def _window_share(frame, lo, hi):
-    return float(((frame["median_hour"] >= lo) & (frame["median_hour"] < hi)).mean())
-_rows = []
-for _group, _frame in list(_fd.groupby("origin_group")) + [("all origins", _all_days)]:
-    if len(_frame) < 5:
-        continue
-    _rows.append(dict(origin_group=_group, batch_days=len(_frame), median_book_out_hour=_frame["median_hour"].median(),
-                      share_7_to_10=_window_share(_frame, 7, 10), share_6_to_12=_window_share(_frame, 6, 12), share_5_to_14=_window_share(_frame, 5, 14),
-                      middle_half_width_hours=(_frame["q75"] - _frame["q25"]).median()))
-batch_book_out_times = pd.DataFrame(_rows)
-OUTPUT_TABLES["willow_run_batch_book_out_times"] = batch_book_out_times.round(4)
-
-def clock(hour: float) -> str:
-    h24 = int(hour) % 24
-    minutes = int(round((hour - int(hour)) * 60))
-    if minutes == 60:
-        h24, minutes = (h24 + 1) % 24, 0
-    return f"{(h24 % 12) or 12}:{minutes:02d} {'a.m.' if h24 < 12 else 'p.m.'}"
-
-_main = batch_book_out_times.set_index("origin_group")
-_all_row = _main.loc["all origins"]
-_north = _main.loc["NRLKCMI"]
-_day_dest = _bt.groupby("move_date").agg(hour=("bo_hour", "median"), dest=("to_state", lambda s: s.value_counts().index[0]))
-_rule_days = _cal["weekday"].isin(["Sunday", "Tuesday", "Wednesday", "Thursday"])
-_rule_hit = float(_cal.loc[_rule_days, "batch_day"].mean())
-PRED = dict(
-    n_window_days=len(calendar), n_batch_days=int(calendar["batch_day"].sum()), pct_batch=float(calendar["batch_day"].mean()),
-    n_off_days=int(batch_by_weekday.loc[["Monday", "Friday", "Saturday"], "days"].sum()),
-    n_off_batch=int(batch_by_weekday.loc[["Monday", "Friday", "Saturday"], "batch_days"].sum()),
-    **{f"wd_{d.lower()}": float(batch_by_weekday.loc[d, "share_of_days"]) for d in WEEKDAYS},
-    wed_first=float(batch_by_weekday.loc["Wednesday", "share_first_half"]), wed_second=float(batch_by_weekday.loc["Wednesday", "share_second_half"]),
-    half_split=HALF_SPLIT,
-    rule_flag=float(_rule_days.mean()), rule_hit=_rule_hit,
-    median_all=clock(_all_row["median_book_out_hour"]), s7_10=float(_north["share_7_to_10"]), s6_12=float(_north["share_6_to_12"]), s5_14=float(_north["share_5_to_14"]),
-    share_all_6_11=float(((_bt["bo_hour"] >= 6) & (_bt["bo_hour"] < 11)).mean()),
-    n_bt=len(_bt), north_width_min=float(_north["middle_half_width_hours"]) * 60,
-    tx_hour=clock(_day_dest.loc[_day_dest["dest"] == "TX", "hour"].median()), tx_days=int((_day_dest["dest"] == "TX").sum()),
-    other_hour=clock(_day_dest.loc[_day_dest["dest"] != "TX", "hour"].median()),
-    est_cover_6_12=_rule_hit * float(_north["share_6_to_12"]),
-    est_cover_7_10=_rule_hit * float(_north["share_7_to_10"]),
-)
-globals().update(PRED)  # the guide section reads these names from the notebook namespace
-print({k: (round(v, 2) if isinstance(v, float) else v) for k, v in PRED.items()})
-display(batch_by_weekday.round(2))
-display(batch_book_out_times.round(2))
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Exports
@@ -734,22 +931,46 @@ TABLE_DOCS = {
         "Number of dates with at least one outbound segment, by weekday, January through November 2026 (Question 1).",
         {"weekday": "Day of the week.", "flight_days": "Dates in the flight extract with at least one outbound segment on that weekday."}),
     "willow_run_batch_days_by_weekday": (
-        "Share of days that were batch days, by weekday, over the analysis window (guide section on predictability).",
-        {"weekday": "Day of the week of the Michigan book-out date (Eastern time).",
-         "days": "Days of that weekday in the analysis window.",
+        "Share of days that were batch days, by weekday and period (report section \"When do people leave Michigan facilities?\").",
+        {"period": "`May 1 onward` (current) or `before May 1` (earlier).",
+         "weekday": "Day of the week of the Michigan book-out date (Eastern time).",
+         "days": "Days of that weekday in the period.",
          "batch_days": "Of those, days on which the batch-day threshold of people left Michigan for distant states.",
-         "share_of_days": "`batch_days` divided by `days`.",
-         "share_first_half": "Share of that weekday's days that were batch days in the first half of the window.",
-         "share_second_half": "The same for the second half of the window."}),
+         "share": "`batch_days` divided by `days`.",
+         "share_low80": "Lower end of the 80% credible interval for the share (Beta posterior, uniform prior).",
+         "share_high80": "Upper end of the same interval."}),
+    "willow_run_watch_window_chances": (
+        "Past chance that a watch at North Lake sees a batch booked out, by weekday and watch window, current period.",
+        {"weekday": "A weekday that was active in the current period, or `All active weekdays` pooled.",
+         "window_hours": "Length of the watch window in hours.",
+         "start_hour": "Start of the window in hours after midnight (Eastern; 8.5 is 8:30 a.m.).",
+         "start_time": "The same start time as a clock time.",
+         "days": "Days of that weekday in the current period (including days without a batch).",
+         "days_with_batch": "Days on which at least five people were booked out of North Lake during the window.",
+         "share": "`days_with_batch` divided by `days`.",
+         "share_low80": "Lower end of the 80% credible interval (Beta posterior, uniform prior).",
+         "share_high80": "Upper end of the same interval."}),
     "willow_run_batch_book_out_times": (
-        "When people were booked out of Michigan facilities on batch days (record times, Eastern; guide section on predictability).",
-        {"origin_group": "Michigan origin facility code, or `all origins` (the day's median across all transfers).",
-         "batch_days": "Batch days with at least five transfers from that origin (all batch days for `all origins`).",
+        "When people were booked out of Michigan facilities on batch days, by origin and period (record times, Eastern).",
+        {"period": "`May 1 onward` (current) or `before May 1` (earlier).",
+         "origin_group": "Michigan origin facility code (NRLKCMI North Lake, CALHOMI Calhoun).",
+         "batch_days": "Batch days with at least five transfers from that origin.",
          "median_book_out_hour": "Median over those days of the day's median book-out time, in hours after midnight (8.5 is 8:30 a.m.).",
          "share_7_to_10": "Share of those days whose median book-out fell from 7:00 to 10:00 a.m.",
          "share_6_to_12": "Share from 6:00 a.m. to noon.",
          "share_5_to_14": "Share from 5:00 a.m. to 2:00 p.m.",
-         "middle_half_width_hours": "Median over days of the spread between the 25th and 75th percentile book-out times within the day (blank for `all origins`)."}),
+         "middle_half_width_minutes": "Median over days of the spread between the 25th and 75th percentile book-out times within the day, in minutes."}),
+    "willow_run_batch_pattern_by_month": (
+        "Month-by-month batch pattern (report section \"How this has changed\").",
+        {"month": "Calendar month (`YYYY-MM`); the last month is partial.",
+         "days": "Days of the month in the analysis window.",
+         "batch_days": "Days with a batch.",
+         "people_on_batch_days": "People leaving Michigan on those days (far-state transfers).",
+         "median_batch_size": "Median number of people on a batch day.",
+         "wednesday_batch_share": "Share of the month's Wednesdays that were batch days.",
+         "texas_share_of_transfers": "Share of batch-day transfers whose next facility is in Texas.",
+         "north_lake_share_of_transfers": "Share of batch-day transfers from North Lake.",
+         "median_book_out_hour": "Median over batch days of the day's median book-out time, in hours after midnight."}),
     "willow_run_daily_transfers": (
         "People leaving Michigan facilities for distant states, per day, by origin facility (Question 2).",
         {"date": "Eastern-time date of the Michigan facility book-out.",
@@ -943,24 +1164,28 @@ report_data_tables = "\n\n".join(
 # **What the data cannot show.** Who was on which aircraft, whether a transfer date is the takeoff date, whether a flight carried people from other states, hearings or legal representation, or whether a recorded departure was a formal removal. People without a person identifier, or whose next book-in is recorded more than {MAX_GAP_HOURS} hours later, are missed.
 
 # %% [markdown] tags=["wr-data-guide:05-predicting-loading", "report_internal"]
-# ## How predictable are departures from Michigan facilities?
+# ## When do people leave Michigan facilities? (method)
 #
-# This section asks how well the detention records predict when a group of people leaves a Michigan facility, for example so that observers could be at the facility when a vehicle is loaded. It uses {n_window_days} days of detention data and the {n_batch_days} batch days among them ({pct_batch:.0%} of days). It is a retrospective description, not a validated forecast.
+# This section documents the analysis behind the report section of the same name. It asks how regularly groups leave Michigan facilities and at what times, so that observers could plan. It is a retrospective description, not a forecast.
 #
-# **Which days.** Batch days fall only on some weekdays. Of the {n_off_days} Mondays, Fridays and Saturdays in the window, {n_off_batch} were batch days. The share of days that were batch days was {wd_sunday:.0%} on Sundays, {wd_tuesday:.0%} on Tuesdays, {wd_thursday:.0%} on Thursdays and {wd_wednesday:.0%} on Wednesdays. The Wednesday figure hides a change: it was {wed_first:.0%} in the first half of the window and {wed_second:.0%} in the second (the halves split at {half_split:%B %-d}), so a weekday rule fitted on early data would have missed it. "Sunday, Tuesday, Wednesday or Thursday" flags {rule_flag:.0%} of days and {rule_hit:.0%} of the flagged days were batch days.
+# **Periods.** The *current* period is {CURRENT_START:%B %-d} through {WINDOW_END:%B %-d, %Y} ({cur_days} days, {cur_batch} batch days); the *earlier* period is {WINDOW_START:%B %-d} through the day before ({old_days} days, {old_batch} batch days). The split follows the month in which Wednesday batches became regular and the Texas-bound groups stopped; it is a judgment, and the month-by-month data sheet lets a reader see the transition. A *batch day* is a day with {BATCH_MIN} or more far-state transfers, as elsewhere.
 #
-# **What time.** On batch days, the median day's book-out time was about {median_all}, and {share_all_6_11:.0%} of the {n_bt:,} transfers were booked out between 6 and 11 in the morning. At North Lake (Baldwin), the main origin, the day's median book-out fell between 7 and 10 a.m. on {s7_10:.0%} of batch days, between 6 a.m. and noon on {s6_12:.0%}, and between 5 a.m. and 2 p.m. on {s5_14:.0%}. Within a day the group moves together: the middle half of North Lake book-outs spans a median of about {north_width_min:.0f} minutes. Batches bound for Texas ({tx_days} days) were booked out later, with a median around {tx_hour}, against about {other_hour} for the others. The Data sheets list the weekday and time tables.
+# **Times.** A transfer's book-out time is the Michigan stint's `book_out_date_time`, converted to Eastern time. Book-out is a record time; nothing in the data says when a person was loaded onto a vehicle. Within a facility and day, the *day's book-out time* is the median over that facility's transfers, and facility-days with fewer than {WATCH_MIN} transfers are excluded from the time summaries. The "middle half" is the 25th to 75th percentile range of book-out times within a facility-day, summarized as a median across days.
 #
-# **Rough chance of catching a batch.** For a Sunday-to-Thursday morning, combining the two rates gives about {est_cover_6_12:.0%} for a watcher covering 6 a.m. to noon and about {est_cover_7_10:.0%} for 7 to 10 a.m. This multiplies two retrospective rates and assumes they are independent; it has not been tested on later dates.
+# **Chance of seeing a batch.** A *watch* is a window of 2 or 4 hours starting at half-hour grid points from 5:00 to 13:00. A watch at North Lake "sees a batch" on a day when at least {WATCH_MIN} people are booked out of North Lake during the window. For each weekday active in the current period (at least half its days were batch days), the share of days on which that happens is computed over all days of that weekday in the current period, including days with no batch. Intervals are 80% credible intervals from a Beta posterior with a uniform prior, `Beta(1 + k, 1 + n - k)` for `k` events in `n` days. The pooled figure in the report combines the active weekdays; it quotes the start time that did best, which is chosen on the same days and is therefore optimistic. Starts and window lengths are not otherwise tuned. North Lake is used because it supplied {nl_share:.0%} of batch-day transfers in the current period and had book-outs on every batch day.
 #
-# **Why this is not a forecast.**
+# **Weekday table.** Shares of days that were batch days, by period and weekday, with the same intervals. The Wednesday share is the clearest change (from the earlier to the current period); Monday, Friday and Saturday had no batch days in either period.
 #
-# * The book-out is a record time. We do not know whether it comes before or after a vehicle is loaded, or how long the vehicle takes to reach Willow Run (North Lake is a long drive away). The earlier comparison of book-out, takeoff and book-in times did not reconcile (see Appendix A), so the timing should not be read literally.
-# * The weekday pattern changed within the window, and the detention data end in early August. Later months may differ.
-# * Nothing in these data predicts a particular day. A batch happened on about two days in five, and the gaps between batch days are one to three days in most cases.
-# * The group is a count of records on one day; it does not say how many vehicles were used.
+# **What changed over time.** The month-by-month data sheet gives batch days, people on batch days, median batch size, the Wednesday batch share, the Texas and North Lake shares of transfers, and the median book-out time. Group days became more frequent and smaller; Texas-bound transfers fell to zero after April; North Lake's share stayed at about 74% to 82%; the median book-out time moved by up to about an hour between months.
 #
-# A forward test would need observers' logs of loading dates, times, facility and number of vehicles, which would show how book-out relates to loading and whether the weekday pattern holds.
+# **Beyond the detention data.** The detention records end in early August. The flight extract runs through November: {after_n} segments from {after_first:%B %-d}, {after_four:.0%} on Sundays, Tuesdays, Wednesdays or Thursdays. {recent_off} segments since July fell on a Monday, Friday or Saturday, days with no batch in the detention data. Flight days and batch days are matched only by date, and those flights have no detention counterpart in this analysis.
+#
+# **Limits.**
+#
+# * Book-out times may differ from loading times in an unknown way. The earlier comparison of book-out, takeoff and book-in times did not reconcile (Appendix A), so the times should not be read literally.
+# * About {cur_days} days in the current period give roughly 13 to 14 days per weekday; the intervals are wide and should be read that way.
+# * The chances are in-sample and have not been tested on later dates. A forward test needs observer logs of loading date, time, facility and number of vehicles.
+# * Counts are of detention records, not vehicles, and do not say who was on any flight.
 
 # %% [markdown] tags=["wr-data-guide:06-data-tables-heading", "report_internal"]
 # ## Data sheets
@@ -1063,6 +1288,9 @@ REPORT_FIGURE_ALT = {
     "willow_run_pipeline_map.png": "Map of transfers from Michigan facilities through Willow Run Airport to detention facilities in Louisiana, Mississippi and Texas, with a Michigan close-up",
     "willow_run_pipeline_sankey.png": "Sankey diagram following transfers from Michigan facilities through Willow Run Airport to the next facility and the recorded destination country",
     "willow_run_days_to_departure.png": "Distribution of days from leaving Michigan to a recorded departure from the United States, and the most common recorded destination countries",
+    "willow_run_batch_calendar.png": "Calendar strip of days from January to early August 2026, showing which days had 20 or more people leaving Michigan detention for distant states, with a marker for listed Willow Run flights",
+    "willow_run_watch_window_chances.png": "For Sundays, Tuesdays, Wednesdays and Thursdays since May 1, the share of days on which at least five people were booked out of North Lake during a 2-hour or 4-hour watch, by start time",
+    "willow_run_book_out_times.png": "Dots showing the median book-out time on each day with a batch, for North Lake and Calhoun County since May 1 and for North Lake in earlier months",
     "willow_run_match_rate.png": "Share of days with a Willow Run flight for all days, days with few transfers, and days with 20 or more people leaving Michigan",
 }
 _saved = nbformat.read(REPORT_TEMPLATE_NOTEBOOK_PATH, as_version=4)
