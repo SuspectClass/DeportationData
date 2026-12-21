@@ -603,6 +603,20 @@ figman.render(fig, "willow_run_match_rate")
 # %%
 display(Markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
 
+# %% [markdown] tags=["markdown-template:wr-tracking"]
+# ## Can aircraft tracking tell us more?
+#
+# Not yet. We tried to link the detention records to public aircraft-tracking data (ADS-B and the federal aircraft registry) to say which plane carried a batch of transfers and when it left. Three things came out of that work:
+#
+# - **The tracking data do not identify the aircraft reliably.** Free sources cover the field unevenly, and the planes used for these flights change owners and rotate between tail numbers. A timing rule that looked promising on the days we built it on found nothing better than chance on days it had not seen.
+# - **The day-level checks do hold up.** Texas-bound batches fall on days with a listed Harlingen flight (all 10 such days), and no batch exceeded the seats on the aircraft present. These support the date match above; they do not add precision to it.
+# - **Timing from book-out to book-in is tightly clustered within a day**, but its length is hard to reconcile with the takeoff times in the tracking data, so we draw no conclusion from it.
+#
+# The Data and Methods Guide (Appendices A and B) records what was tried and what to try next. The most useful next step is an independent record of which aircraft left on known dates, such as the tail numbers and times observed by the group photographing flights at Willow Run.
+
+# %%
+display(Markdown(render_markdown_template("wr-tracking", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Exports
 #
@@ -832,6 +846,71 @@ report_data_tables = "\n\n".join(
 
 # %% [markdown] tags=["wr-data-guide:06-data-tables", "report_internal"]
 # {report_data_tables}
+
+# %% [markdown] tags=["wr-data-guide:07-appendix-tried", "report_internal"]
+# ## Appendix A: Aircraft-tracking work and why it fell short
+#
+# **Question.** Can public aircraft-tracking data tell us which aircraft left Willow Run (KYIP) on a flight day, and so tie a batch of Michigan transfers to a particular flight (and, through the aircraft, to a time of departure)? The date match in the main report needs only the flight extract. This appendix covers the attempt to go beyond the date. **Result: not established.** Day-level checks pass; aircraft identification and timing do not. Nothing here changes the main report's findings.
+#
+# **Join key.** The ICAO 24-bit hex address (`icao24`) that every ADS-B source reports is the same value as `MODE S CODE HEX` in the FAA registry file `MASTER.txt` (348 of 348 spot-checked aircraft agreed; compare in lowercase). The FAA file gives registered owner and aircraft model (`ACFTREF.txt`, seats). Caveats: the registered owner is often a lessor or trustee; the file is a current snapshot, so owners change (Air Wisconsin CRJ-200s were re-registered to CSI Aviation on 2026-05-02 and 05-06); ADS-B Exchange's `ownop` field is date-correct but only available in its samples.
+#
+# ### Sources tried
+#
+# | Source | What it gave | Limits found |
+# | --- | --- | --- |
+# | **adsb.lol via the Root Geospatial GeoParquet mirror** (Source Cooperative) | Daily flight tracks. The KYIP tile is `quadkey_z8=03022320`; files are at `https://data.source.coop/root-geospatial/flight-tracks/quadkey_z8=03022320/year=YYYY/month=M/day=D/flights-YYYY-MM-DD.parquet` (about 12.5 MB a day). Columns: `geometry` (x, y), `icao`, `r` (registration), `aircraft_type`, `desc`, `start_t`, `end_t`, `start_height_agl_ft`, `end_height_agl_ft`. Query with DuckDB and `httpfs` (column-pruned reads; no full download). ODbL license. | Misses some flights (N808TJ absent on 2026-08-01; about 5% on the days checked); no file for 2026-05-05 and 05-06; no low-altitude coverage near Alexandria, Louisiana. The raw alternative, daily adsb.lol `globe_history` release tarballs, is about 3.5 GB a day with no index. |
+# | **OpenSky Network REST API** | Per-airport arrivals and departures with estimated origin and destination airports. OAuth2 client credentials. Fetcher: `scripts/fetch_opensky_flights.py` and `deportation/opensky.py`; cache in `data/yip/opensky/` (131 day-files, about 2.2 MB). | About 30 credits per call and about 4,000 credits a day; windows of at most 2 days. Estimated origins matched the extract's previous city on about 35 of 66 days. The fetch is incomplete: the quota was exhausted, and three no-listed-flight days (2026-01-09, 07-16, 07-19) and the control days were not fetched. The Trino historical interface needs separate approval. |
+# | **ADS-B Exchange** | Free samples (`samples.adsbexchange.com`, operations and flights CSVs) for the 1st of each month, including date-correct owner/operator and a `faa_ladd` flag. | Only the 1st of each month; the paid historical archive is sold to enterprises on an annual basis. |
+# | **FAA aircraft registry** | Owner, model, seats by `icao24` (see above). | Not a source of flights; snapshot, lessor names. |
+# | **BTS T-100** | Monthly passengers by route. | Monthly route totals only; cannot be matched to days. Used in the main report only as a size check. |
+# | **airplanes.live, adsb.fi** | None used. | airplanes.live needs a key and its plans are live-only; adsb.fi is live-only with non-commercial terms. |
+#
+# **LADD.** The FAA's Limiting Aircraft Data Displayed program lets owners ask that tracking sites hide an aircraft. ADS-B Exchange and adsb.lol do not honor it (the ADS-B Exchange samples carry the flag in `faa_ladd`), so LADD does not explain missing aircraft. Human Rights First does not say how it treats LADD aircraft.
+#
+# ### Experiments and results
+#
+# All experiments detect an aircraft "at KYIP" as position rows within 0.04 degrees of 42.2379 N, 83.5304 W, at or below 100 feet above ground, with at least 5 rows. "Takeoff" below means the aircraft's last such row, converted from UTC to Eastern; it is a proxy and was not validated against known takeoffs. "Airliner" means 40 or more seats in the FAA model table. Book-out is the median Michigan book-out time among that day's transfers.
+#
+# 1. **Owner-based presence.** Aircraft registered to the contractors' known owners (CSI Aviation, Eastern Air Express, CBG, UMB Bank trustee CRJs) were at KYIP on about 92 to 95 percent of flight days, but also on about 67 percent of 30 sampled days with no listed flight. Presence is not diagnostic. A broader owner pattern ("UMB BANK") matched 726 aircraft nationwide and was narrowed, but remained non-specific.
+# 2. **Day-level checks (these hold up).**
+#    * *Destination against next city.* On the 88 days with 10 or more transfers where the extract lists only Alexandria or Harlingen, the main destination state (Texas versus Louisiana or Mississippi) agrees with the listed next city on 99 percent of days, but a shuffled baseline gives 79 percent (99th percentile 85), so the headline number is mostly the base rate. The informative part: all 10 Texas-majority days list Harlingen, and none of the 77 Alexandria days is Texas-majority. Four days list another next city (Indianapolis on 2026-03-18 and 06-17, State College on 04-08, Richmond on 07-30) while every transfer went to Louisiana or Mississippi, which may be an unlisted flight or a connection.
+#    * *Capacity.* On the 60 batch days with exactly one candidate aircraft, no batch exceeded the aircraft's seats (CRJ-200 and similar, 55 seats: median 30 transfers, maximum 41; 737, 149 seats: median 50, maximum 75). This is a necessary condition only.
+#    * *Batch days without a listed flight.* 2026-01-09 (11 transfers), 07-16 (25) and 07-19 (24). Only cargo and charter airliners (USA Jet MD-88s and a 727, a Kalitta 737) appear at KYIP in the adsb.lol data. Possible explanations: a flight missing from the extract, a flight the tracking data missed, or another airport or road transport. Not resolved; OpenSky would help (fetch these days first).
+# 3. **Book-out to takeoff lag, first look (circular).** Using an aircraft list I chose from outside knowledge of the contractors, on the 60 single-candidate batch days the median lag from book-out to takeoff was 3.8 hours, with 77 percent of days between 3 and 5 hours against 43 percent for shuffled pairings (the shuffle pairs each day's book-out with another day's takeoff). Spread within destination facility was as tight as 0.3 to 0.5 hours. Because the list was hand-built and the window chosen after seeing the days, **this is exploratory and should not be cited as a finding.**
+# 4. **Hold-out test (fails).** The rule was fixed before looking at test days: fit the lag per destination facility (pooled median if fewer than 5 days) on batch days before 2026-05-01 with exactly one candidate (38 days); a test day passes if exactly one candidate took off within 1 hour of book-out plus that lag. Test days: batch days from 2026-05-01 (42) and days with 8 to 19 transfers (6). With the hand-built list, 18 of 42 batch days passed, and the shuffled baseline passed about as often (42 percent in both), so the rule carried no information beyond chance. On 20 of the 42 days no listed aircraft was found at KYIP at all, because the fleet changed (owner names, tail numbers, and the CRJ re-registration; other airliners were present on those days).
+# 5. **Owner-free versions (also fail).** Learning the operators from training days (at least 5 days in window and at least 60 percent of days present) found only two (Eastern Air Express, UMB Bank trustee), present on 3 of the 48 test days. Relaxing the thresholds after seeing the training table (not a clean test) gave exactly one match on 27 percent of days; among the 16 days where an operator aircraft was present, 81 percent matched against 62 percent in a shuffle. Learning individual tail numbers found none on 47 of 48 test days.
+# 6. **Book-out to book-in timing (unresolved conflict).** On the 86 batch flight days, within a day the book-out to book-in gap is tight (middle half spans about 0.3 hours) and book-ins cluster within about an hour. The median gap is 2.5 hours for Louisiana and Mississippi and 4.5 hours for Texas, with large variation between days (standard deviation about 1.4 hours). A 2.5-hour median gap cannot be reconciled with a takeoff 3.8 hours after book-out followed by a flight of about 2.5 hours. At least one of these is wrong: the takeoff proxy or the aircraft chosen, the meaning of the book-out time (it may be a record time, not the departure from the facility), or the time zone of the book-in time (not documented). We do not know which.
+# 7. **OpenSky route check.** Estimated origin airports confirmed the extract's previous city on about 35 of 66 days. Not usable as an answer key: an early comparison that treated OpenSky as the truth for the extract was circular and has been discarded, and no false-positive rate was measured because the control-day fetch did not run.
+#
+# ### Why it fell short
+#
+# 1. **Aircraft identity is the bottleneck.** The tracking data show many aircraft; nothing in them says which one carried the batch. Owner names are the only handle and they are unstable (lessors, trustees, re-registration), and the fleet rotates tail numbers.
+# 2. **Coverage is uneven.** The free aggregator data miss some flights and some days, and are poor at low altitude away from the Michigan receivers.
+# 3. **The timestamps are not calibrated.** We do not know what book-out and book-in times mean operationally or the time zone convention of book-in times, and we have no ground-truth flight times to calibrate against.
+# 4. **No ground truth.** The only known-answer checks were the extract itself (a curated list with an undocumented date convention) and OpenSky's estimates. Early results used both as answer keys, which overstated the matches.
+#
+# ### Method lessons for the next attempt
+#
+# * Fix the rule on training days, then test on days it has not seen, with a shuffled baseline and control days with no listed flight.
+# * Do not select aircraft by outside knowledge of the operators; learn them from the data or take them from an independent record (see Appendix B).
+# * Report each result with its chance baseline next to it.
+# * The exploratory scripts used here (candidate matcher, lag extraction, hold-out test) were written in a temporary working folder and are not saved in the repository. The approach is fully described above; the OpenSky fetcher is the only part in the repository.
+
+# %% [markdown] tags=["wr-data-guide:08-appendix-next", "report_internal"]
+# ## Appendix B: What to try next
+#
+# Ordered by how much each is expected to help. Items 1 to 3 need little or no new data.
+#
+# 1. **An independent record of which aircraft left on known days.** The group photographing flights at Willow Run (CSC) may keep dates, tail numbers, and landing and takeoff times. Even 20 to 30 dates spread over January to August, including after May, would let us (a) check which aircraft the tracking data shows against which was photographed, (b) calibrate the book-out to takeoff lag on known aircraft, and (c) see how the fleet rotates. Photos with a visible tail number are enough; times are valuable.
+# 2. **Ask Human Rights First** how it dates a flight (departure or arrival date, local or UTC), whether it publishes tail numbers, how it treats LADD aircraft, how its extract differs from the published monthly tables, and whether the dashboard covers segments that picked up people outside Michigan.
+# 3. **Resolve the time-zone and meaning of the detention timestamps.** Check the ICE codebook and documentation, and test against dates with a known flight, before reusing any timing result.
+# 4. **Finish the OpenSky fetch** after the daily quota resets: the three no-listed-flight days first (2026-01-09, 07-16, 07-19), then `OPENSKY_CREDENTIALS=<path> PYTHONPATH=. python scripts/fetch_opensky_flights.py --arrivals-only --controls 12` (about 3,560 credits). Then score a route-based rule (the aircraft arrived from the listed previous city) on flight days against control days and report the false-positive rate. Do not treat OpenSky's route estimates as ground truth.
+# 5. **Fill coverage gaps.** An ADS-B receiver near the field (about $300) would give low-altitude and ground coverage for future dates only; check first whether a feeder already covers the airport. Historical days remain limited to the sources above.
+# 6. **Join removals data by day and destination country**, if the ICE removals records include a departure date, to tie Alexandria and Harlingen batch days to removal days. This is a coarse, independent day-level join.
+# 7. **Public-records requests** (later, outside current scope): Wayne County Airport Authority operations, ramp and landing fees, fuel sales and ground-handling records, and any noise-monitoring or flight-tracking system data. The Authority has said it does not have contracts with ICE and that agreements are between carriers and ICE, so records naming the carriers would matter more than airport contracts.
+# 8. **Cross-check against other flight-count trackers** (for example Witness at the Border's monthly ICE Air statistics) as an independent check on the extract's monthly counts.
+#
+# **Open questions to carry forward:** why the three large batch days without a listed flight happened; whether the four days listing a next city other than Alexandria or Harlingen had a second flight; what book-out and book-in times mean; and whether the takeoff proxy is valid.
 
 # %%
 from deportation.data_methods_export import write_data_and_methods_guide
