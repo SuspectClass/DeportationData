@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/git_provenance.py
 """Git provenance for a run: the commit it starts from, whether the tree is clean, what differs.
 
 Shared by ``poe execute`` and the snapshot tool; imports nothing else from this package.

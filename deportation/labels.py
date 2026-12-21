@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/labels.py
 """The closing lines every command prints: `Label: value`, aligned, folders as absolute paths.
 
 The same nouns mean the same thing everywhere. A *run* is the folder one execution makes; its *exports* are the

@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/run_manifest.py
 """The manifest that says how trustworthy a report output directory is.
 
 A report's outputs live in ``<output_root>/<report id>/`` and are overwritten in place.
