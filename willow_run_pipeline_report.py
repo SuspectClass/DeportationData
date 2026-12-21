@@ -740,7 +740,7 @@ report_data_tables = "\n\n".join(
 #
 # * A **segment** is one outbound leg from Willow Run inside a flight chain that the ICE Flight Monitor classified as a domestic transfer flight. Segments are not counts of people, and they do not by themselves prove that detainees were aboard the leg leaving YIP.
 # * Bureau of Transportation Statistics (BTS) T-100 data report zero passengers on both YIP → Milwaukee segments in the twelve months through July 2026, and zero on the April 2026 YIP → Denver segment. These appear to be ferry or repositioning legs even though the broader chain was classified as an ICE transfer flight.
-# * The extract requires a displayed segment *after* YIP, so it can omit an arrival whose route ends at YIP. Its 162 segments for January–October are three fewer than the 165 domestic transfer flights publicly reported “at Willow Run” for the same period. Scope is the likeliest explanation (the public number counts flight movements or chains associated with YIP), and it remains a working explanation until the underlying dashboard export is checked directly.
+# * The extract requires a displayed segment *after* YIP, so it can omit an arrival whose route ends at YIP. Its 162 segments for January–October are three fewer than the 165 flights publicly reported “at Willow Run” for the same period. Two explanations are plausible and neither has been checked against the dashboard: that segment rule, and category scope. Human Rights First's headline counts cover three categories (domestic transfers, removals, and removal-related legs such as fuel stops and connections), counted as outbound legs, so the 165 may include legs the extract's “domestic transfer” label does not suggest, or the extract may itself hold all three categories.
 # * This analysis counts a **flight day** as any date with at least one outbound segment.
 # * Three measures stay separate in every output: flight chains involving YIP, outbound segments from YIP, and passenger segments reported from YIP. None is automatically a count of unique detainees.
 #
@@ -763,7 +763,26 @@ report_data_tables = "\n\n".join(
 #
 # ### Comparison with the Flight Monitor's published reports
 #
-# The February 2026 report counts 88 flights departing Ypsilanti and 79 arriving in 2025. Its June 2026 report lists Ypsilanti at 12, 13, 15, 15 and 17 flights for January through May 2026; the extract has 12, 13, 14, 15 and 17, so March differs by one. The cause has not been investigated.
+# The February 2026 report's origin-city and destination-city tables list Ypsilanti at 88 outbound and 79 inbound legs for all of 2025; these totals cover domestic transfers, removals and removal-related legs together. Its May-data report (the cover says June 2026) lists Ypsilanti at 12, 13, 15, 15 and 17 for January through May 2026; the extract has 12, 13, 14, 15 and 17, so March differs by one. Because the published figures cover all three categories and match the extract this closely, the extract may contain all three categories despite its file names. The cause of the March difference has not been investigated.
+#
+# ### How Human Rights First identifies and counts flights
+#
+# Human Rights First publishes only a short methodology ([ICE Flight Monitor](https://humanrightsfirst.org/ice-flight-monitor/), [interactive dashboard](https://www.humanrightsfirst.org/ice-flight-monitor-interactive-dashboard), and the methodology page at the end of each monthly report). Its February 2026 report says: “Identifying flights as ICE-related or otherwise associated with immigration enforcement requires a multi-layered process. ICE Flight Monitor analyzes aircraft registration numbers, recurring flight routes, patterns of operation, and known ICE detention center and destination locations,” and cross-references flight data with public records, media reports and observations from partner organizations. It collects data from “several open-source flight tracking platforms” without naming them, and notes that ICE carries out a small number of additional removals on commercial flights that the Monitor cannot see. It makes retroactive corrections after each report.
+#
+# Definitions given in the report: a *domestic transfer* (“shuffle”) is transport on ICE-chartered, military and Coast Guard aircraft “to and between immigration detention centers and deportation staging facilities”; a *removal flight* is “a single removal stop”; *removal-related* flights are connections, fuel stops and returns around international removals. City tables count outbound legs.
+#
+# **Not published:** the list of tail numbers or contractors treated as ICE flights, the tracking platforms, how blocked (LADD) registrations are handled, whether dates are UTC or local and departure or arrival, whether a chain of legs is one flight or several, and any downloadable per-flight data or citation terms. Reports from November 2026 say efforts to block flight information have made later months harder to compile; that is secondary reporting that has not been checked against Human Rights First's own text.
+#
+# ### Exploratory cross-check with aircraft tracking data
+#
+# Free aircraft-tracking data were used only to check whether the extract's flights correspond to real aircraft, not as a source for any figure in the report. Results are preliminary and the analysis is not part of this notebook.
+#
+# * **ADS-B Exchange free samples** (the first day of each month, 2026), compared with the extract's route chains: on seven of eight sampled flight days an aircraft arrived from the extract's previous city, operated by a contractor named in press reports (Air Wisconsin or CSI Aviation CRJ-200s, Eastern Air Express or Eastern 737s, CBG LLC E145s). The eighth day (February 1) did not match, and the next stop matched on only one of two days where it could be checked. The three sampled days with no listed flight showed none of these aircraft.
+# * **Aircraft on days with no listed flight.** With the owner rule alone, a contractor-owned aircraft was near Willow Run on about 92–95% of listed flight days but also on about two-thirds of 30 randomly chosen days with no listed flight. The owners also fly other work, so aircraft presence does not by itself confirm an extract flight.
+# * **Source coverage differs.** Free adsb.lol-derived data and OpenSky each missed some flight-day aircraft the other had (for example, an Eastern 737 on August 1 is in OpenSky and ADS-B Exchange but not in adsb.lol), and no source has ground-level coverage at Alexandria, Louisiana.
+# * **Timing against detention records.** On four days the Michigan book-out and next-facility book-in times were compared with aircraft takeoff times. One day (March 1) fits a single aircraft; on three days the detention times and the aircraft do not agree. The time zone and lag conventions of the detention timestamps are not established.
+#
+# Questions for Human Rights First: what a “flight” is in the dashboard (one leg or a chain); the date and time zone convention; whether airport counts include arrivals and removal-related legs, and what the 165 counts; which tail numbers and contractors are classified as ICE and how non-ICE or empty legs by the same carriers are treated; how flights were counted after the November 2026 blocking; and whether a per-flight dataset, data dictionary and citation wording exist.
 #
 # ### Source inventory and best use
 #
@@ -780,7 +799,7 @@ report_data_tables = "\n\n".join(
 #
 # ### Known gaps and next steps
 #
-# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes. The notes record how the extract is classified and checked, but not the scraper's individual steps (pages visited, selections, parsing). A scrape is also only as complete as what the site displayed; the raw rows would replace it.
+# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes, and ask the questions listed above. The notes record how the extract is classified and checked, but not the scraper's individual steps (pages visited, selections, parsing). A scrape is also only as complete as what the site displayed; the raw rows would replace it.
 # 2. Download the BTS T-100 Segment records for YIP for 2025–2026 and keep the raw carrier-reported rows, replacing the route-page arithmetic with a reproducible extract and extending the passenger analysis to the latest month.
 # 3. Match each Flight Monitor row to ADS-B history by date, time, call sign and tail number, keeping a match-confidence field and retaining unmatched flights.
 # 4. Add observer-confirmation fields: people seen boarding, people seen exiting, vehicle count and type, photo or video reference, and uncertainty.
