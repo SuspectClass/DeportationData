@@ -305,7 +305,12 @@ class BaselineRunner(ABC):
                 for notebook_source, notebook_name in self.notebook_sources:
                     notebook_path = mirror / "code" / notebook_name
                     notebook_path.parent.mkdir(parents=True, exist_ok=True)
-                    jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
+                    notebook = jupytext.read(str(notebook_source))
+                    # The tracked source carries no kernelspec (jupytext.toml filters it out, since it
+                    # differs between machines), and Papermill needs the language.
+                    notebook.metadata.setdefault(
+                        "kernelspec", {"name": "python3", "display_name": "Python 3", "language": "python"})
+                    jupytext.write(notebook, str(notebook_path), fmt="ipynb")
                     executed = temp_root / f"{label}-executed" / notebook_name
                     executed.parent.mkdir(parents=True, exist_ok=True)
                     pythonpath_key = "PYTHONPATH"
