@@ -72,7 +72,7 @@ County Jails/Detention Utilization /michigan.csv
 That utilization file is an external local input and cannot be regenerated
 from the Deportation Data Project files. The notebook validates every required
 path before opening DuckDB and raises an error listing the missing paths and
-the download location. The TSV spreadsheet extracts and `exports/EXPORTS.docx`
+the download location. The TSV spreadsheet extracts and `exports/analysis-1/EXPORTS.docx`
 are generated outputs; rerun the notebook's export cells to recreate them.
 
 
@@ -100,7 +100,7 @@ poetry run python -m ipykernel install --user \
 ```
 
 Pandoc is a system dependency used by the notebook to convert
-[`EXPORTS.md`](EXPORTS.md) into `exports/EXPORTS.docx`. It is not installed by
+[`EXPORTS.md`](EXPORTS.md) into `exports/analysis-1/EXPORTS.docx`. It is not installed by
 pip; on macOS with Homebrew, install it with:
 
 ```bash
@@ -144,8 +144,7 @@ Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### 4. Headless notebook execution
 
-The integration test and baseline tool execute both report notebooks in fresh
-kernels. To run one notebook manually, first materialize its `.ipynb` and use:
+The snapshot and baseline tools execute the report notebooks in fresh kernels. To run one notebook manually, first materialize its `.ipynb` and use:
 
 ```bash
 poetry run jupyter nbconvert --to notebook --execute \
@@ -154,8 +153,8 @@ poetry run jupyter nbconvert --to notebook --execute \
   --ExecutePreprocessor.timeout=300
 ```
 
-This writes that report's TSVs and figures to the project-level `exports/`
-directory. The CAFE notebook uses the same output root for its companion files.
+This writes that report's TSVs and figures to `exports/analysis-1/`. The CAFE
+notebook writes to `exports/analysis-cafe/`.
 Jupyter starts a local kernel using a loopback socket;
 restricted execution environments may need permission to create that socket.
 
@@ -381,8 +380,8 @@ arrest-address geocoding.
 
 ## Spreadsheet Exports
 
-The Pax notebook writes the common tab-separated extracts to the project-level
-`exports/` directory for review in spreadsheet software. The Oakland report
+The Pax notebook writes the common tab-separated extracts to `exports/analysis-1/`
+for review in spreadsheet software. The Oakland report
 writes its report-specific artifacts under `exports/analysis-cafe/`; the Macomb
 report writes to `exports/analysis-macomb/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
@@ -408,13 +407,6 @@ unit tests, and then repeats the notebook baseline. The baseline step needs the
 local report inputs, creates a timestamped capture, and updates `.latest`; it
 does not promote that run to `.current`. The static-only task is useful when
 you want a quick check without executing the reports.
-
-The full notebook execution test uses [Papermill](https://papermill.readthedocs.io/)
-and is marked as an integration test because it requires the local source data:
-
-```bash
-poetry run poe integration
-```
 
 ### Ruff
 
