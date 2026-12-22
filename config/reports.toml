@@ -16,8 +16,9 @@ required_templates = []
 [[reports]]
 id = "analysis-cafe"
 source = "oakland_cafe_report.py"
-slug = "analysis-cafe"
+slug = "ANALYSIS-CAFE"
 title = "Oakland County: CAFE"
+guide_sections = ["introduction", "supporting-data", "question-1", "question-2", "question-3", "question-4", "question-5", "question-6", "methods", "source-sheet-references", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
