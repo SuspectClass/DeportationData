@@ -63,3 +63,7 @@ def main(argv=None):
         return snapshot_cli.main(argv)
     finally:
         snapshot_cli.SnapshotAdapter = original
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
