@@ -609,7 +609,7 @@ plt.show()
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Pax handoff artifact setup
 #
-# These constants and the ordered narrative map are shared by the five question subsections. Each question replaces its own entry when its cells are rerun; the final report-generation cells assemble the entries in Pax's original order and write all outputs under `exports/analysis-1/`.
+# These constants are shared by the five question subsections. Each question emits its report text with `markdown()` as its cells run, in Pax's original order; the final cell writes the report, its DOCX and the guide under `exports/analysis-1/`. To preview a partial run in JupyterLab, run that cell with `allow_partial=True`.
 
 # %%
 # Initialize Pax handoff artifact paths.
@@ -1969,7 +1969,7 @@ markdown(q5_data_sheet_note, 'pax-question-5-data-sheet-note')
 # %% [markdown] tags=["report_internal"]
 # #### Generate Pax handoff artifacts
 #
-# Assemble the Pax report, convert it to DOCX, and write its companion data files and reference document.
+# Write the companion data files and reference documents. The report and guide are written by the final cell.
 
 # %% tags=["pax_table_metadata"]
 # Register the Pax data sheets with the shared metadata-aware export boundary.
