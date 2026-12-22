@@ -8,6 +8,8 @@ always have been:
 - the Markdown ends with exactly one newline;
 - the report files are named from the slug as given (`ANALYSIS-1.md`, upper case allowed);
 - the Data and Methods Guide keeps this project's file names (`guide_stem`), when one is given;
+- the PNG files keep matplotlib's own `Software` text (the template's figure manager sets it to
+  `notebook-report`), so the pictures are byte for byte what this project's reports always had;
 - the `tables/` TSV files the template writes are left out (they are taken later).
 
 The Word files are the template's, made from its Markdown (the same images and alt text; only the
@@ -16,20 +18,56 @@ link text differs from what is written here).
 
 from __future__ import annotations
 
+import base64
 import re
 import shutil
+import struct
 import tempfile
+import zlib
+from copy import deepcopy
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import matplotlib
 import nbformat
 
 from . import interactive_report
 from .config import Report
+from .report_display import MIME
 from .report_export import export_notebook
 
 _MEDIA_LINK = re.compile(r"\]\(media/([^)/]+)\)")
+
+
+_TEMPLATE_SOFTWARE = b"Software\x00notebook-report"
+
+
+def _with_matplotlib_software(png: bytes) -> bytes:
+    """``png`` with its `Software` text chunk set to what matplotlib writes by default."""
+    software = f"Software\x00Matplotlib version{matplotlib.__version__}, https://matplotlib.org/".encode("latin-1")
+    out, position = [png[:8]], 8
+    while position < len(png):
+        (length,) = struct.unpack(">I", png[position:position + 4])
+        kind, data = png[position + 4:position + 8], png[position + 8:position + 8 + length]
+        if kind == b"tEXt" and data == _TEMPLATE_SOFTWARE:
+            data = software
+            out.append(struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data)))
+        else:
+            out.append(png[position:position + 12 + length])
+        position += 12 + length
+    return b"".join(out)
+
+
+def _figures_as_matplotlib_wrote_them(notebook: nbformat.NotebookNode) -> nbformat.NotebookNode:
+    notebook = deepcopy(notebook)
+    for cell in notebook.cells:
+        for output in cell.get("outputs", []):
+            payload = output.get("data", {}).get(MIME)
+            if payload and payload.get("kind") == "figure":
+                payload["png"] = base64.b64encode(
+                    _with_matplotlib_software(base64.b64decode(payload["png"]))).decode("ascii")
+    return notebook
 
 
 def _replace(source: Path, target: Path) -> None:
@@ -49,7 +87,7 @@ def export_project_layout(notebook: nbformat.NotebookNode, destination: Path, re
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".report-export-", dir=destination) as name:
         produced = Path(name)
-        missing = export_notebook(notebook, produced, report, partial=partial)
+        missing = export_notebook(_figures_as_matplotlib_wrote_them(notebook), produced, report, partial=partial)
         markdown = (produced / f"{report.slug}.md").read_text(encoding="utf-8")
         markdown = _MEDIA_LINK.sub(r"](\1)", markdown).rstrip() + "\n"
         (produced / f"{report.slug}.md").write_text(markdown, encoding="utf-8")
