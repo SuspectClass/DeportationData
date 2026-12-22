@@ -36,13 +36,11 @@ def test_the_registry_lists_the_reports_whose_notebooks_are_tracked():
 
 
 def test_each_report_writes_to_the_folder_its_notebook_already_uses():
-    # The notebooks write ../exports/<id> themselves (OUTPUT_BASE_DIR / 'analysis-1' ...).
+    # Each notebook names its report id (REPORT_ID) and writes to that report's own folder.
     for report in load_reports(ROOT):
         source = (ROOT / report.source).read_text()
-        if report.id in ("analysis-macomb", "analysis-cafe"):  # on the runner contract: OUTPUT_ROOT is the report's own folder
-            assert f'REPORT_ID = "{report.id}"' in source
-        else:
-            assert f"'{report.id}'" in source
+        # on the runner contract: OUTPUT_ROOT is the report's own folder
+        assert f'REPORT_ID = "{report.id}"' in source
         assert output_directory(ROOT, report).parts[-2:] == ("exports", report.id)
 
 
