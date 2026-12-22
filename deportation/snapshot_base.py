@@ -1,5 +1,5 @@
 # Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/snapshot_base.py
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/deportation/snapshot_base.py
 """Project-independent snapshot behavior on top of the copied BaselineRunner.
 
 A project subclasses SnapshotBase in its own snapshot_adapter.py, reads its own
@@ -50,7 +50,7 @@ KNOWN_FORMATS = frozenset({FORMAT_PROJECT_DIR, FORMAT_SAVED_DIR, FORMAT_PRESERVE
 # We write that file into the capture (JUPYTER_DIR) and point JUPYTER_PATH at it
 # (https://docs.jupyter.org/en/latest/use/jupyter-directories.html), so nothing is
 # installed globally and the capture records the interpreter and environment it ran with.
-KERNEL_MODULE = "notebook_project.kernel"  # entry point of the network-guarded kernel
+KERNEL_MODULE = "deportation.kernel"  # entry point of the network-guarded kernel
 KERNEL_DISPLAY_NAME = "Snapshot project environment"
 KERNEL_LANGUAGE = "python"
 KERNEL_ENVIRONMENT = {

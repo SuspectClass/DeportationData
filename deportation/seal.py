@@ -1,5 +1,5 @@
 # Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/seal.py
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/deportation/seal.py
 """Seal a run's exports: write the manifest that says what is in them and what made them.
 
 `execute_run` calls `seal_exports` through the adapter's `finalize_exports` hook, so every run of
@@ -95,7 +95,7 @@ def _recorded_inputs(exports: Path) -> dict[str, str]:
     recorded = partial.get("inputs") if partial and partial.get("status") == UNSEALED else None
     if not recorded:
         raise RuntimeError("The notebook recorded no input files. Read them through InputFiles "
-                           "(notebook_project.input_files), so the manifest can say what the run used.")
+                           "(deportation.input_files), so the manifest can say what the run used.")
     if not isinstance(recorded, dict) or not all(isinstance(digest, str) and len(digest) == 64 for digest in recorded.values()):
         raise ValueError("The notebook's record of its inputs is malformed")
     for name in recorded:
