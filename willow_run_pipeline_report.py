@@ -12,6 +12,16 @@
 #     display_name: .venv
 #     language: python
 #     name: python3
+#   language_info:
+#     codemirror_mode:
+#       name: ipython
+#       version: 3
+#     file_extension: .py
+#     mimetype: text/x-python
+#     name: python
+#     nbconvert_exporter: python
+#     pygments_lexer: ipython3
+#     version: 3.14.7
 # ---
 
 # %% [markdown] tags=["report_internal"]
@@ -1292,7 +1302,7 @@ figman.render(fig, "willow_run_operators")
 display(Markdown(render_markdown_template("wr-owners", dict(ARC, **OP), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
 
 # %% [markdown] tags=["markdown-template:wr-aircraft-limits"]
-# ### 7.1 What to keep in mind
+# ### What to keep in mind
 #
 # - **After early August we cannot see who was moved or how many,** because the detention records end then. The flight and aircraft records show when and where planes went, not who was on them.
 # - **These are aircraft, not passengers.** The records do not say who was on board or which visits carried detainees.
@@ -1348,9 +1358,7 @@ display(Markdown(render_markdown_template("wr-airport", dict(CUR, **TAKE, **ARC,
 # - **Dates, not passengers.** The match is by day. It shows that large transfers out of Michigan coincide with listed flights; it does not identify who was on which plane. Several flights can leave on one day, and a transfer date is the facility book-out, not the takeoff.
 # - **Segments, not people.** The flight extract counts outbound segments in chains the Human Rights First Monitor classified as domestic transfers. Federal passenger statistics (BTS T-100, summarized in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md`) report at least 5,902 outbound passenger segments on four routes from January to July 2026. That is more than the transfers counted here, which fits flights that also pick up people outside Michigan; it is not a count of unique people.
 # - **Undercounting.** Transfers require a linked person identifier and a recorded next facility within 12 hours. People without identifiers, or whose next book-in is recorded later, are missed.
-# - **Departure is not removal.** A recorded departure date means the stay ends with a departure from the United States. We have not separated formal removals from other departures, and the data say nothing about hearings, legal representation or outcomes.
-# - **How the flight list was collected.** There is no downloadable file: the flight list was transcribed by an AI agent from Human Rights First's interactive dashboard, one flight day at a time, keeping only legs that leave Willow Run, and then checked for internal consistency and against the Monitor's published monthly totals. It is a dated snapshot of what the dashboard displayed, and it has no tail numbers, flight numbers or times. The Data and Methods Guide describes the procedure.
-# - **Provisional sources.** The flight data come from a dashboard extract that Human Rights First may revise. The extract's monthly counts are close to, but not identical with, the Monitor's published tables (for example March 2026: 14 in the extract and 15 in the June 2026 report).
+#
 
 # %%
 display(Markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
