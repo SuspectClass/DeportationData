@@ -39,7 +39,7 @@ def test_each_report_writes_to_the_folder_its_notebook_already_uses():
     # The notebooks write ../exports/<id> themselves (OUTPUT_BASE_DIR / 'analysis-1' ...).
     for report in load_reports(ROOT):
         source = (ROOT / report.source).read_text()
-        if report.id == "analysis-macomb":  # on the runner contract: OUTPUT_ROOT is the report's own folder
+        if report.id in ("analysis-macomb", "analysis-cafe"):  # on the runner contract: OUTPUT_ROOT is the report's own folder
             assert f'REPORT_ID = "{report.id}"' in source
         else:
             assert f"'{report.id}'" in source

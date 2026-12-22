@@ -23,11 +23,15 @@
 # ## Internal: Setup
 
 # %% tags=["parameters"]
-# Papermill may override this with a temporary output directory during tests.
-# Leave it as None for normal interactive runs, which write to ../exports.
-OUTPUT_ROOT = None
-# Papermill overrides this with the path to the input .ipynb it is executing.
-TEMPLATE_NOTEBOOK_PATH = None
+# A snapshot or automated run injects every value here. Interactively the defaults apply:
+# inputs come from the registry's input_root, the report goes to ../exports/analysis-cafe.
+PROJECT_ROOT = ".."
+INPUT_ROOT = None
+OUTPUT_ROOT = None  # the report's own folder, used when AUTOMATED_RUN is True
+TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
+REPORT_CONFIG = "config/reports.toml"
+REPORT_ID = "analysis-cafe"
+AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
 
 
 # %%
@@ -63,15 +67,17 @@ REPORT_TEMPLATE_NOTEBOOK_PATH = (
 
 # Import project utilities
 from deportation.config import (
-    BASE_DIR,
     PARQUET_DIR,
-    DATASET_FILES,
-    REFERENCE_FILES,
-    validate_required_files,
+    DATASET_INPUTS,
+    REFERENCE_INPUTS,
+    SOURCE_DATA_URL,
+    load_report,
+    location_base,
+    output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.config import load_report
 from deportation.figures import FigureManager
+from deportation.input_files import InputFiles
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -81,13 +87,6 @@ from deportation.analysis import (
     fmt_table,
 )
 
-# Fail early with paths and setup instructions instead of a later missing-view or
-# missing-file error. The reference inputs include the County Jails utilization
-# file used by the Pax population analysis.
-validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
-validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
-
-# Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
 REPORT_NAME = 'CAFE'
 LOCALITY_NAME = "Oakland"
 COUNTY_FIPS = "26125"
@@ -96,7 +95,36 @@ JAIL_NAME = f"{COUNTY_NAME} Jail"
 JAIL_LANDMARK = "OAKLAND COUNTY JAIL"
 DATA_GUIDE_TITLE = f"{COUNTY_NAME} Data and Methods Guide"
 DATA_GUIDE_STEM = DATA_GUIDE_TITLE.replace(" ", "_")
-OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
+
+# Resolve the registry entry, the input root and the report's own folder explicitly. A snapshot
+# injects absolute PROJECT_ROOT, INPUT_ROOT and OUTPUT_ROOT; interactively the project root is
+# the directory found above and the report goes to the registry's output location.
+project_root = Path(PROJECT_ROOT).resolve() if AUTOMATED_RUN else Path(NOTEBOOK_DIR)
+report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
+input_location = INPUT_ROOT or report.input_root
+input_root = location_base(project_root, input_location) / input_location
+if AUTOMATED_RUN:
+    if not OUTPUT_ROOT:
+        raise ValueError("An automated run needs OUTPUT_ROOT, the report's own folder.")
+    OUTPUT_DIRECTORY = Path(OUTPUT_ROOT)
+else:
+    OUTPUT_DIRECTORY = output_directory(project_root, report)
+
+# Read every input through InputFiles: an automated run records the files named here in the
+# manifest (and only these). Each name is resolved once, because every call hashes the file.
+# A missing file fails with its name and the folder searched.
+inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+try:
+    dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
+    mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
+    michigan_aliases_path = inputs.file(REFERENCE_INPUTS['michigan_place_aliases'])
+    offense_codebook_path = inputs.file(REFERENCE_INPUTS['offense_codebook'])
+except FileNotFoundError as error:
+    raise FileNotFoundError(
+        f"{error}\nDownload the Deportation Data Project ICE files from {SOURCE_DATA_URL} "
+        "and place the five core Parquet files in parquet/ beside this repository; the reference "
+        "files go under data/ (see the README), then rerun the notebook."
+    ) from error
 
 # Plotting & Display Configuration
 warnings.filterwarnings('ignore')
@@ -109,7 +137,7 @@ plt.rcParams['font.size'] = 11
 
 # %%
 # Initialize DuckDB connection with views registered over all source Parquet files
-con = get_default_con()
+con = get_default_con(dataset_paths)
 print("DuckDB virtual views registered successfully:")
 print(f"Source data directory: {PARQUET_DIR}")
 for row in con.execute("SHOW TABLES").fetchall():
@@ -122,7 +150,7 @@ for row in con.execute("SHOW TABLES").fetchall():
 # High-level summary of the five core tables: row counts, unique individuals (`unique_identifier`), date ranges, and on-disk file sizes.
 
 # %%
-inventory_df = get_dataset_inventory(con=con)
+inventory_df = get_dataset_inventory(con=con, files=dataset_paths)
 fmt_table(inventory_df, title="Core Parquet Datasets Inventory")
 
 display(inventory_df[[
@@ -152,7 +180,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mcdc_place_counties AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['mcdc_place_county_crosswalk']}',
+    '{mcdc_crosswalk_path}',
     header=true, all_varchar=true, encoding='latin-1'
 )
 """)
@@ -161,7 +189,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mi_place_aliases AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['michigan_place_aliases']}',
+    '{michigan_aliases_path}',
     header=true, all_varchar=true
 )
 """)
@@ -206,7 +234,6 @@ query("""
 
 # %%
 # Load and preview the locally converted ICE offense-code crosswalk.
-offense_codebook_path = os.path.join(BASE_DIR, 'data', 'ice_criminal_offense_levels_business_rules.tsv')
 offense_codebook = pd.read_csv(offense_codebook_path, sep='\t', dtype=str).fillna('')
 offense_codebook.columns = [column.strip() for column in offense_codebook.columns]
 display(offense_codebook.head(10))
@@ -352,7 +379,7 @@ ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
 DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
 ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
 
-ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-cafe'
+ANALYSIS_DIR = OUTPUT_DIRECTORY
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 TABLE_DOCS_DIR = ANALYSIS_DIR
 TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
@@ -381,7 +408,6 @@ HANDOFF_PATHS = OrderedDict([
 ])
 
 figman = FigureManager(number_figures=False)
-report = load_report(Path(NOTEBOOK_DIR), "config/reports.toml", "analysis-cafe")
 # Record what each cell displays, so the last cell can write the report.
 session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 
