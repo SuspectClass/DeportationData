@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/seal.py
 """Seal a run's exports: write the manifest that says what is in them and what made them.
 
 `execute_run` calls `seal_exports` through the adapter's `finalize_exports` hook, so every run of

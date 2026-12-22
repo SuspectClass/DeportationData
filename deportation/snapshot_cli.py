@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/snapshot_cli.py
 """snapshot: capture, review and explicitly accept reproducible report snapshots."""
 import argparse
 from datetime import datetime, timezone
