@@ -7,6 +7,23 @@ from string import Formatter
 from typing import Mapping, cast
 
 
+def templates_from_notebook(notebook) -> dict[str, str]:
+    """Return the notebook's ``markdown-template:<name>`` cells as {name: source}.
+
+    Same function as the template's, so the template's exporter can use this module until
+    ``report_templates.py`` itself is taken.
+    """
+    templates: dict[str, str] = {}
+    for cell in notebook.cells:
+        for tag in cell.metadata.get("tags", []):
+            if tag.startswith("markdown-template:"):
+                name = tag.split(":", 1)[1]
+                if not name or name in templates or cell.cell_type != "markdown":
+                    raise ValueError(f"Expected unique Markdown template: {name!r}")
+                templates[name] = cell.source
+    return templates
+
+
 def render_markdown_template(
     tag: str,
     values: Mapping[str, object] | None = None,

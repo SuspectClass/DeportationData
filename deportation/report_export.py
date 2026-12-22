@@ -1,205 +1,121 @@
-"""Export the rendered story notebook to Markdown and Word."""
-import re
-import shutil
-import subprocess
-from html.parser import HTMLParser
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/report_export.py
+"""Write a report from a notebook (its cells with their outputs), using only explicitly identified outputs."""
+import base64
+from copy import deepcopy
 from pathlib import Path
-
 import nbformat
 from nbconvert import MarkdownExporter
-from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor
-
-DEFERRED_MARKDOWN_MIME = "application/vnd.flock.deferred-markdown+json"
-
-
-def preview_deferred_markdown(key, text):
-    """Display a final preview and persist its text for saved-notebook export."""
-    from IPython.display import display
-
-    data = {DEFERRED_MARKDOWN_MIME: {key: text}, "text/plain": ""}
-    if text:
-        data["text/markdown"] = text
-    display(data, raw=True)
+from . import deferred_markdown
+from .config import Report, safe_name
+from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
+from .report_display import MIME
+from .report_templates import templates_from_notebook
 
 
-def resolve_deferred_markdown(notebook, values=None):
-    """Resolve the executive-summary template in its original Markdown cell.
+def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: Report, *,
+                    partial: bool = False) -> list[str]:
+    """Write the report files for ``notebook`` (cells with their outputs) into ``destination``, replacing files of the same names.
 
-    Final previews persist only the resolved text, so CLI export does not need
-    analytical globals. Interactive export can supply the current text directly.
-    An empty string deliberately omits a block (for example, commentary off).
-    Missing or duplicate slots/values fail rather than using an old preview.
+    The report's required templates and guide sections must be present, or the export fails. Figures and
+    tables are written where the notebook renders them; none is listed in advance. With ``partial=True`` the
+    missing pieces are returned (and skipped) instead, so work in progress can be previewed; an empty list
+    means the export was complete.
     """
-    resolved = {}
-    if values is None:
-        for cell in notebook.cells:
-            for output in cell.get("outputs", []):
-                for key, text in output.get("data", {}).get(DEFERRED_MARKDOWN_MIME, {}).items():
-                    if key in resolved:
-                        raise ValueError(f"Duplicate deferred Markdown value: {key}")
-                    resolved[key] = text
-    else:
-        resolved.update(values)
-    seen = set()
-    excluded = set()
+    templates = templates_from_notebook(notebook)
+    if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
+        raise ValueError("Required template sources are missing")
+    pandoc = find_pandoc("for DOCX export; install it and retry")
+    destination.mkdir(parents=True, exist_ok=True)
+    filtered = deepcopy(notebook)
+    filtered.cells = []
+    guide: dict[str, str] = {}
+    descriptions: dict[str, str] = {}  # figure file name -> the alt text its cell gave
+    seen: set[tuple[str, str]] = set()
+    missing: list[str] = []
+    deferred = deferred_markdown.resolve(notebook, partial=partial)  # slot name -> text, validated
     for cell in notebook.cells:
         tags = cell.metadata.get("tags", [])
-        keys = [tag.split(":", 1)[1] for tag in tags
-                if tag == "markdown-template:executive-summary"]
-        if "report_internal" in tags:
-            excluded.update(keys)
+        slot = deferred_markdown.slot_name(cell)
+        if slot is not None:  # replaced, in place, by text produced later in the run
+            if slot not in deferred:  # partial export, and the cell that fills it has not run
+                missing.append(f"deferred text for {slot!r}")
+                continue
+            seen.add(("markdown", slot))
+            if deferred[slot]:
+                filtered.cells.append(nbformat.v4.new_markdown_cell(deferred[slot]))
             continue
-        if not keys:
+        if (set(tags) & {"report_internal", "parameters", "injected-parameters"}
+                or any(t.startswith(("markdown-template:", "data-guide:", "guide-slot:")) for t in tags)):
             continue
-        if cell.cell_type != "markdown" or len(keys) != 1 or keys[0] in seen:
-            raise ValueError("The executive-summary template must be a unique Markdown cell")
-        key = keys[0]
-        seen.add(key)
-        if key not in resolved or not isinstance(resolved[key], str):
-            raise ValueError(f"Missing final Markdown for {key}; run notebook finalization first")
-        cell.source = resolved[key]
-        cell.metadata["tags"] = [tag for tag in tags if tag != f"markdown-template:{key}"]
-    if set(resolved) - seen - excluded:
-        raise ValueError(f"Deferred Markdown has no source slot: {sorted(set(resolved) - seen - excluded)}")
-    return notebook
-
-
-class _RemoveMarkdownTemplatePreprocessor(Preprocessor):
-    """Keep editable Markdown templates in the notebook, not the report."""
-
-    def preprocess(self, nb, resources):
-        nb.cells = [
-            cell for cell in nb.cells
-            if not any(
-                tag.startswith("markdown-template:")
-                for tag in cell.get("metadata", {}).get("tags", [])
-            )
-        ]
-        return nb, resources
-
-
-class _TableParser(HTMLParser):
-    """Read the simple row, cell, and caption structure emitted by Styler."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.rows = []
-        self.caption = ""
-        self._row = None
-        self._cell = None
-        self._in_caption = False
-
-    def handle_starttag(self, tag, attrs):
-        tag = tag.lower()
-        if tag == "tr":
-            self._row = []
-        elif tag in {"th", "td"} and self._row is not None:
-            self._cell = []
-        elif tag == "caption":
-            self._in_caption = True
-        elif tag == "br" and self._cell is not None:
-            self._cell.append(" ")
-
-    def handle_endtag(self, tag):
-        tag = tag.lower()
-        if tag in {"th", "td"} and self._cell is not None and self._row is not None:
-            self._row.append("".join(self._cell))
-            self._cell = None
-        elif tag == "tr" and self._row is not None:
-            if self._row:
-                self.rows.append(self._row)
-            self._row = None
-        elif tag == "caption":
-            self._in_caption = False
-
-    def handle_data(self, data):
-        if self._cell is not None:
-            self._cell.append(data)
-        elif self._in_caption:
-            self.caption += data
-
-
-def _html_table_to_markdown(table_html):
-    parser = _TableParser()
-    parser.feed(table_html)
-    if not parser.rows:
-        return table_html
-    width = max(map(len, parser.rows))
-    rows = [row + [""] * (width - len(row)) for row in parser.rows]
-
-    def cell(value):
-        return re.sub(r"\s+", " ", value).strip().replace("|", r"\|")
-
-    header, *body = rows
-    lines = [
-        "| " + " | ".join(cell(value) for value in header) + " |",
-        "| " + " | ".join("---" for _ in header) + " |",
-    ]
-    lines.extend("| " + " | ".join(cell(value) for value in row) + " |" for row in body)
-    if parser.caption.strip():
-        lines.append(": " + re.sub(r"\s+", " ", parser.caption).strip())
-    return "\n".join(lines)
-
-
-def write_report(notebook_path, output_dir, *, deferred_markdown=None):
-    """Write a portable Markdown report and make the DOCX from that Markdown."""
-    notebook_path = Path(notebook_path)
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    exporter = MarkdownExporter()
-    exporter.exclude_input = True
-    remove_internal_cells = TagRemovePreprocessor()
-    remove_internal_cells.remove_cell_tags = {"report_internal"}
-    exporter.register_preprocessor(remove_internal_cells, enabled=True)
-    exporter.register_preprocessor(_RemoveMarkdownTemplatePreprocessor(), enabled=True)
-    notebook = nbformat.read(notebook_path, as_version=4)
-    resolve_deferred_markdown(notebook, deferred_markdown)
-    markdown, resources = exporter.from_notebook_node(notebook)
-
-    media_dir_name = "Novi_Flock_Analysis_files"
-    media_dir = output_dir / media_dir_name
-    media_dir.mkdir(parents=True, exist_ok=True)
-    for name, data in resources.get("outputs", {}).items():
-        (media_dir / Path(name).name).write_bytes(data)
-
-    # Notebook plot outputs use the generic alt text "png". Since each chart
-    # already carries its own figure title, make the image decorative here so
-    # Pandoc does not turn "png" into a visible figure caption in Word.
-    markdown = re.sub(
-        r"!\[png\]\(([^)]+)\)",
-        lambda match: f"![]({media_dir_name}/{Path(match.group(1)).name})",
-        markdown,
-    )
-    # HTML table styling is notebook-specific and otherwise bloats the Markdown.
-    markdown = re.sub(r"(?is)<style\b[^>]*>.*?</style\s*>", "", markdown)
-    # Convert rendered Styler tables to pipe tables so Markdown readers show
-    # them natively and Pandoc creates real, captioned Word tables.
-    markdown = re.sub(
-        r"(?is)<table\b[^>]*>.*?</table\s*>",
-        lambda match: _html_table_to_markdown(match.group(0)),
-        markdown,
-    )
-
-    markdown_path = output_dir / "Novi_Flock_Analysis.md"
+        if cell.cell_type == "markdown":
+            filtered.cells.append(deepcopy(cell))
+        elif cell.cell_type == "code":
+            for output in cell.outputs:
+                payload = output.get("data", {}).get(MIME)
+                if not payload or payload["kind"] == deferred_markdown.KIND:  # used by its slot above
+                    continue
+                if payload["kind"] == "guide":
+                    name = payload["name"]
+                    if name not in report.guide_sections or name in guide:
+                        raise ValueError(f"Unknown or duplicate guide section: {name}")
+                    if not isinstance(payload["text"], str) or not payload["text"].strip():
+                        raise ValueError(f"Empty guide section: {name}")
+                    guide[name] = payload["text"]
+                    continue
+                kind, name = payload["kind"], safe_name(payload["name"])
+                if (kind, name) in seen:
+                    raise ValueError(f"Duplicate report output: {kind}/{name}")
+                seen.add((kind, name))
+                if kind == "figure":
+                    if not isinstance(payload.get("alt"), str) or not payload["alt"].strip():
+                        raise ValueError(f"Figure without alt text: {name}")
+                    descriptions[f"{name}.png"] = payload["alt"]
+                    image = destination / "media" / f"{name}.png"
+                    image.parent.mkdir(exist_ok=True)
+                    image.write_bytes(base64.b64decode(payload["png"], validate=True))
+                    alt = payload["alt"].replace("[", "\\[").replace("]", "\\]").replace("\n", " ")
+                    text = f"![{alt}](media/{name}.png)"
+                elif kind in {"markdown", "table"}:
+                    text = payload["text"]
+                    if kind == "table":
+                        table_path = destination / "tables" / f"{name}.tsv"
+                        table_path.parent.mkdir(exist_ok=True)
+                        table_path.write_text(payload["tsv"], encoding="utf-8")
+                else:
+                    raise ValueError(f"Unknown report output kind: {kind}")
+                filtered.cells.append(nbformat.v4.new_markdown_cell(text))
+    expected = {("markdown", name) for name in report.required_templates}
+    unfinished = {name for _, name in expected - seen}  # what a partial report still lacks, for its banner
+    if not expected.issubset(seen):
+        if not partial:
+            raise ValueError(f"Missing required rendered content: {sorted(expected - seen)}")
+        missing.append(f"rendered content {sorted(expected - seen)}")
+    guide_complete = set(guide) == set(report.guide_sections)
+    if not guide_complete:
+        if not partial:
+            raise ValueError(f"Missing required guide sections: {sorted(set(report.guide_sections) - set(guide))}")
+        missing.append(f"guide sections {sorted(set(report.guide_sections) - set(guide))}")
+        unfinished.add("the Data and Methods Guide")
+    markdown, _ = MarkdownExporter().from_notebook_node(filtered)
+    if missing:  # so a partial report cannot pass for a finished one when its files are shared
+        markdown = ("> **Partial preview, not a finished report.** Not yet produced: "
+                    + (", ".join(sorted(unfinished)) or "required files") + ".\n\n" + markdown)
+    markdown_path = destination / f"{report.slug}.md"
     markdown_path.write_text(markdown, encoding="utf-8")
-    docx_path = output_dir / "Novi_Flock_Analysis.docx"
-    pandoc = shutil.which("pandoc")
-    if pandoc is None:
-        raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")
-    subprocess.run(
-        [
-            pandoc,
-            str(markdown_path),
-            "--from=markdown+raw_html+pipe_tables+table_captions",
-            "--to=docx",
-            "--resource-path",
-            str(output_dir),
-            "--output",
-            str(docx_path),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return markdown_path, docx_path
+    markdown_to_docx(pandoc, markdown, markdown_path.with_suffix(".docx"), resource_path=destination)
+    finish_docx(markdown_path.with_suffix(".docx"),
+                figure_descriptions=descriptions)
+    if report.guide_sections and guide_complete:
+        text = "\n\n".join(guide.values()) + "\n"  # in the order the notebook rendered them
+        title, _, _ = text.partition("\n")
+        if not title.startswith("# "):
+            raise ValueError("The first guide section must begin with a '# ' document title")
+        write_data_and_methods_guide(text, destination, title=title[2:], stem=f"{report.slug}-data-and-methods")
+    absent_files = [name for name in report.report_files
+                    if not (destination / name).is_file() or not (destination / name).stat().st_size]
+    if absent_files:
+        if not partial:
+            raise ValueError(f"Missing or empty report files: {', '.join(absent_files)}")
+        missing.append(f"files not written: {', '.join(absent_files)}")
+    return missing

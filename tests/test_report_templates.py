@@ -60,3 +60,16 @@ def test_render_markdown_template_fails_for_duplicate_tag(tmp_path):
         render_markdown_template(
             "example", {"name": "Oakland"}, notebook_path=notebook_path
         )
+
+
+def test_templates_from_notebook_returns_unique_markdown_templates():
+    from deportation.report_templates import templates_from_notebook
+
+    notebook = nbformat.v4.new_notebook(cells=[
+        markdown_template("One", "markdown-template:a"),
+        markdown_template("Two", "markdown-template:b"),
+    ])
+    assert templates_from_notebook(notebook) == {"a": "One", "b": "Two"}
+    notebook.cells.append(markdown_template("Again", "markdown-template:a"))
+    with pytest.raises(ValueError, match="unique"):
+        templates_from_notebook(notebook)
