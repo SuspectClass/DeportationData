@@ -141,6 +141,13 @@ def safe_name(value: str) -> str:
     return value
 
 
+def safe_slug(value: str) -> str:
+    """Like `safe_name`, but letters may be upper case: a slug names a report's files (ANALYSIS-1.md)."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", value):
+        raise ValueError(f"Unsafe report slug: {value!r}")
+    return value
+
+
 def relative_path(value: str) -> Path:
     path = Path(value)
     if not value or path.is_absolute() or ".." in path.parts or "\\" in value:
@@ -266,7 +273,7 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         # Earlier registries (a past run's saved copy included) listed the run's outputs; they are the notebook's now.
         report = Report(**{key: value for key, value in entry.items() if key not in UNUSED_KEYS})
         safe_name(report.id)
-        safe_name(report.slug)
+        safe_slug(report.slug)
         if report.id in seen_ids or report.slug in seen_slugs:
             raise ValueError("Duplicate report ID or output slug")
         seen_ids.add(report.id)
