@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation), except the session attribute name string, which is the module's.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_interactive_report.py
 import json
 import nbformat
@@ -19,7 +19,7 @@ INTRO = 'markdown("Hello **world**", "intro")'
 def shell():
     shell = InteractiveShell.instance()
     yield shell
-    previous = getattr(shell, "_deportation_report_capture", None)
+    previous = getattr(shell, "_notebook_project_report_capture", None)
     if previous is not None:
         previous.close()
 

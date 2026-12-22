@@ -2,11 +2,9 @@
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/conftest.py
 import matplotlib
 matplotlib.use("Agg")
-from pathlib import Path
-import shutil
 import nbformat
 import pytest
-from deportation.config import load_report
+from deportation.config import Report
 from deportation.report_display import MIME
 
 # What the fixture notebook renders (nothing declares them: the exporter writes each where it is rendered).
@@ -14,28 +12,14 @@ TABLES = ("election_summary", "precinct_summary")
 FIGURES = ("election_participation", "precinct_participation")
 
 
-@pytest.fixture(autouse=True)
-def _no_inherited_guide_location(monkeypatch):
-    """A run looks up the guide's publication in the checkout's config, which may name a Google Drive folder; tests
-    that run the report give it themselves (or test the lookup directly)."""
-    monkeypatch.setattr("deportation.runner.guide_publication", lambda *args: "")
-
-
 @pytest.fixture
-def root():
-    return Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def inputs(root, tmp_path):
-    destination = tmp_path / "input snapshot"
-    shutil.copytree(root / "examples/data", destination)
-    return destination
-
-
-@pytest.fixture
-def report(root):
-    return load_report(root)
+def report():
+    """A report built in code, with the required templates and guide sections of the template's example config."""
+    return Report(
+        id="synthetic-voting", source="notebooks/example_report.py", slug="synthetic-voting",
+        title="Synthetic voting participation", input_root="examples/data",
+        required_templates=["summary", "overview", "precincts", "conclusion"],
+        guide_sections=["introduction", "inputs", "elections", "precincts", "reproduction"])
 
 
 @pytest.fixture
@@ -74,14 +58,3 @@ def executed(tmp_path, report):
     nbformat.write(nbformat.v4.new_notebook(cells=cells), path)
     return path
 
-
-@pytest.fixture
-def adapter(tmp_path):
-    """A snapshot adapter for a small throwaway project with one report, "demo"."""
-    from deportation.snapshot_adapter import SnapshotAdapter
-    from tests.demo_project import CONFIG
-
-    root = tmp_path / "code"
-    (root / "config").mkdir(parents=True)
-    (root / "config" / "reports.toml").write_text(CONFIG)
-    return SnapshotAdapter(root, "config/reports.toml", "demo", read_defaults=False)
