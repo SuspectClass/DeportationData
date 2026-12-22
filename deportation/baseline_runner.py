@@ -99,9 +99,6 @@ class BaselineRunner(ABC):
     def make_mirror(self, root: Path) -> Path: ...
 
     @abstractmethod
-    def export_report(self, executed: Path, mirror: Path) -> None: ...
-
-    @abstractmethod
     def exports_directory(self, mirror: Path) -> Path: ...
 
     @abstractmethod
@@ -344,7 +341,6 @@ class BaselineRunner(ABC):
 
                     # Keep both executed notebooks; their report artifacts share
                     # the clean mirror export tree and are copied after both runs.
-                    self.export_report(executed, mirror)
                     notebook_data = json.loads(executed.read_text(encoding="utf-8"))
                     recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
                     if any(recorded_parameters.get(key) != value for key, value in parameters.items()):

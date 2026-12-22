@@ -121,14 +121,6 @@ class DeportationBaselineAdapter(BaselineRunner):
     def exports_directory(self, mirror: Path) -> Path:
         return mirror / "exports"
 
-    def export_report(self, executed: Path, mirror: Path) -> None:
-        """Re-render Macomb from its executed cells after Papermill finishes."""
-        if executed.name != "macomb_county_report.ipynb":
-            return
-        from .macomb_report_export import write_macomb_report
-
-        write_macomb_report(executed, self.exports_directory(mirror) / "analysis-macomb")
-
     def linked_report_images(self, run: Path) -> set[str]:
         """Keep all generated PNGs in comparisons, including report figures."""
         return {
