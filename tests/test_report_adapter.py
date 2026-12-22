@@ -103,3 +103,13 @@ def test_an_interactive_session_writes_the_same_layout(tmp_path, upper):
     finally:
         session.close()
     assert (tmp_path / "out" / "ANALYSIS-1.md").read_text(encoding="utf-8").strip() == "Hello"
+
+
+def test_figures_keep_matplotlibs_software_text_chunk(executed, upper, tmp_path):
+    import matplotlib
+
+    export(executed, tmp_path / "out", upper)
+    for name in FIGURES:
+        data = (tmp_path / "out" / f"{name}.png").read_bytes()
+        assert f"Software\x00Matplotlib version{matplotlib.__version__}, https://matplotlib.org/".encode() in data
+        assert b"notebook-report" not in data

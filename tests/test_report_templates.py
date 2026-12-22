@@ -73,3 +73,28 @@ def test_templates_from_notebook_returns_unique_markdown_templates():
     notebook.cells.append(markdown_template("Again", "markdown-template:a"))
     with pytest.raises(ValueError, match="unique"):
         templates_from_notebook(notebook)
+
+
+def test_render_guide_sections_follow_notebook_order_and_place_slots(tmp_path):
+    from deportation.report_templates import render_guide_sections
+
+    def guide(name, source, prefix="data-guide"):
+        return nbformat.v4.new_markdown_cell(source, metadata={"tags": [f"{prefix}:{name}"]})
+
+    notebook_path = write_notebook(tmp_path, [
+        guide("second", "Second {count:,}"), guide("first", "First"), guide("late", "Late", "guide-slot"),
+        guide("late", "Placed after first", "data-guide"),
+    ])
+    sections = render_guide_sections("data-guide", {"count": 1234}, notebook_path=notebook_path)
+    assert [name for name, _ in sections] == ["second", "first", "late"]
+    assert sections[0][1] == "Second 1,234"
+
+
+def test_render_guide_sections_reject_duplicates_and_unsupported_placeholders(tmp_path):
+    from deportation.report_templates import render_guide_sections
+
+    cell = lambda name, source: nbformat.v4.new_markdown_cell(source, metadata={"tags": [f"data-guide:{name}"]})  # noqa: E731
+    with pytest.raises(ValueError, match="Duplicate guide section"):
+        render_guide_sections("data-guide", {}, notebook_path=write_notebook(tmp_path, [cell("a", "x"), cell("a", "y")]))
+    with pytest.raises(ValueError, match="unsupported placeholder"):
+        render_guide_sections("data-guide", {"x": 1}, notebook_path=write_notebook(tmp_path, [cell("a", "{x.__class__}")]))

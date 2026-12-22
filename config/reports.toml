@@ -25,8 +25,9 @@ required_templates = []
 [[reports]]
 id = "analysis-macomb"
 source = "macomb_county_report.py"
-slug = "analysis-macomb"
+slug = "ANALYSIS-MACOMB"
 title = "Macomb County ICE Data Report"
+guide_sections = ["introduction", "supporting-data", "detainers", "arrests", "locations", "journeys", "methods", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
