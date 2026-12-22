@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_bootstrap_script.py
 """The standalone script that reproduces a published run from nothing (`bootstrap_script`)."""
 
 import importlib.util
@@ -13,10 +15,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from notebook_project.storage import LocalStorage, publish
-from notebook_project.storage.base import sha256_hex
-from notebook_project.storage.bootstrap import REPOSITORY
-from notebook_project.storage.data import plan_data, publish_data
+from deportation.storage import LocalStorage, publish
+from deportation.storage.base import sha256_hex
+from deportation.storage.bootstrap import REPOSITORY
+from deportation.storage.data import plan_data, publish_data
 from tests.test_storage_publication import make_folder
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "bootstrap.py"
@@ -43,9 +45,9 @@ HELP = f"https://github.com/{REPOSITORY}/blob/main/README.md#a-folder-that-is-no
 def world(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m notebook_project.reproduce run"\n')
-    (repo / "src" / "notebook_project").mkdir(parents=True)
-    (repo / "src" / "notebook_project" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
+    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m deportation.reproduce run"\n')
+    (repo / "src" / "deportation").mkdir(parents=True)
+    (repo / "src" / "deportation" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
     git(repo, "init", "-q")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the code")
@@ -207,7 +209,7 @@ def test_an_unsafe_path_in_a_publication_is_refused(world, capsys):
 
 
 def test_code_whose_reproduce_does_not_print_its_own_result_is_set_up_but_not_rerun(world, capsys):
-    git(world.repo, "rm", "-q", "src/notebook_project/labels.py")
+    git(world.repo, "rm", "-q", "src/deportation/labels.py")
     git(world.repo, "commit", "-q", "-m", "before labelled output")
     manifest = json.loads(world.drive["manifest.json"])
     manifest["git"]["commit"] = git(world.repo, "rev-parse", "HEAD")
@@ -343,7 +345,7 @@ def test_a_publication_whose_data_has_no_download_address_says_what_to_do(world,
 
 
 def test_the_script_and_the_tool_agree_about_where_the_code_lives():
-    from notebook_project.storage.publication import SCHEMA
+    from deportation.storage.publication import SCHEMA
 
     assert bootstrap_script.REPOSITORY == f"https://github.com/{REPOSITORY}.git"
     assert bootstrap_script.SCHEMA == SCHEMA
