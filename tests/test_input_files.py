@@ -1,8 +1,10 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_input_files.py
 """The notebook says which input files it read; the manifest takes that from it."""
 import json
 import pytest
-from notebook_project.input_files import InputFiles
-from notebook_project.run_manifest import COMPLETE, file_digest
+from deportation.input_files import InputFiles
+from deportation.run_manifest import COMPLETE, file_digest
 
 
 @pytest.fixture

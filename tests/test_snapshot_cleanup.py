@@ -1,10 +1,12 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot_cleanup.py
 """Retention checks for destructive snapshot cleanup."""
 
 import json
 import os
 from pathlib import Path
 
-from notebook_project.snapshot_adapter import SnapshotAdapter
+from deportation.snapshot_adapter import SnapshotAdapter
 
 
 class LocalRunner(SnapshotAdapter):

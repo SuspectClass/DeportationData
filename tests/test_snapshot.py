@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot.py
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
 import io
 import json
@@ -12,11 +14,11 @@ import nbformat
 import pytest
 from PIL import Image, PngImagePlugin
 
-from notebook_project.input_files import InputFiles
-from notebook_project.snapshot_adapter import SnapshotAdapter
-from notebook_project.snapshot_cli import main
-from notebook_project.baseline_runner import BaselineRunner
-from notebook_project.config import load_reports, effective_parameters
+from deportation.input_files import InputFiles
+from deportation.snapshot_adapter import SnapshotAdapter
+from deportation.snapshot_cli import main
+from deportation.baseline_runner import BaselineRunner
+from deportation.config import load_reports, effective_parameters
 
 CONFIG = '''[[reports]]
 id = "example"
@@ -63,8 +65,8 @@ def project(tmp_path, monkeypatch):
         with zipfile.ZipFile(dest/f'{report.slug}.docx','w') as archive:
             archive.writestr('word/document.xml','<document>count</document>')
             archive.writestr('docProps/core.xml','<date>now</date>')
-    monkeypatch.setattr('notebook_project.baseline_runner.pm.execute_notebook', execute)
-    monkeypatch.setattr('notebook_project.seal.require_locked_environment', lambda root: None)  # the fixture's lock is a placeholder
+    monkeypatch.setattr('deportation.baseline_runner.pm.execute_notebook', execute)
+    monkeypatch.setattr('deportation.seal.require_locked_environment', lambda root: None)  # the fixture's lock is a placeholder
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export)
     return tmp_path
 
@@ -228,7 +230,7 @@ def test_capture_immutable_and_failure_preserved(project,monkeypatch):
         adapter.capture(run,adapter.default_kernel_name)
     def fail(*args,**kwargs):
         raise RuntimeError('intentional kernel failure')
-    monkeypatch.setattr('notebook_project.baseline_runner.pm.execute_notebook',fail)
+    monkeypatch.setattr('deportation.baseline_runner.pm.execute_notebook',fail)
     failed=project/'.snapshots/failed'
     with pytest.raises(RuntimeError):
         adapter.capture(failed,adapter.default_kernel_name)
@@ -359,7 +361,7 @@ def test_default_alias_not_moved_by_failed_capture(project,monkeypatch):
     latest=(project/'.snapshots/latest').resolve()
     def fail(*args,**kwargs):
         raise RuntimeError('intentional failure')
-    monkeypatch.setattr('notebook_project.baseline_runner.pm.execute_notebook',fail)
+    monkeypatch.setattr('deportation.baseline_runner.pm.execute_notebook',fail)
     assert main(prefix+['capture'])==2
     assert (project/'.snapshots/latest').resolve()==latest
     assert not (project/'.snapshots/accepted').exists()
@@ -412,7 +414,7 @@ def core(title='T', created='2026-01-01', modified='2026-01-02'):
 
 
 def changes(tmp_path, left, right, ignored=None):
-    from notebook_project.baseline_runner import IGNORED_ZIP_XML_FIELDS, _zip_changes
+    from deportation.baseline_runner import IGNORED_ZIP_XML_FIELDS, _zip_changes
     a = package(tmp_path / 'a.pkg', left)
     b = package(tmp_path / 'b.pkg', right)
     return _zip_changes(a, b, IGNORED_ZIP_XML_FIELDS if ignored is None else ignored)
@@ -653,7 +655,7 @@ def test_base_tsv_columns_can_be_excluded_by_adapter_hook(tmp_path):
 
 
 def test_help_documents_exit_codes_lock_and_command_details(capsys):
-    from notebook_project.snapshot_cli import main
+    from deportation.snapshot_cli import main
     assert main(['help']) == 0
     out = capsys.readouterr().out
     assert 'Exit codes' in out and '.operation-lock' in out and '$SNAPSHOT_KERNEL' in out
@@ -778,7 +780,7 @@ def test_capture_runs_in_the_real_project_and_copies_no_code(project):
 def test_kernel_spec_is_kept_in_the_capture_and_used_for_the_run(project):
     adapter,run=capture(project)
     spec=json.loads((run/'jupyter/kernels/snapshot-project/kernel.json').read_text())
-    assert spec['argv'][1:3]==['-m','notebook_project.kernel'] and spec['env']['MPLBACKEND']=='Agg'
+    assert spec['argv'][1:3]==['-m','deportation.kernel'] and spec['env']['MPLBACKEND']=='Agg'
     assert set(spec['env'])=={'MPLBACKEND','PYTHONDONTWRITEBYTECODE'}  # no temp-directory paths
     runs=[json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines()]
     assert all(r['jupyter_path'].endswith('/jupyter') for r in runs)
@@ -1113,13 +1115,13 @@ def test_a_capture_refuses_when_the_environment_has_drifted_from_the_lock(projec
     def drifted(root):
         raise RuntimeError('The installed environment does not match poetry.lock (run `poetry sync`)')
 
-    monkeypatch.setattr('notebook_project.seal.require_locked_environment',drifted)
+    monkeypatch.setattr('deportation.seal.require_locked_environment',drifted)
     with pytest.raises(RuntimeError,match='poetry sync'):
         capture(project)
 
 
 def test_a_manifest_that_would_record_an_absolute_path_is_refused(project, tmp_path, monkeypatch):
-    from notebook_project import seal
+    from deportation import seal
     adapter=SnapshotAdapter(project)
     exports=tmp_path/'exports'
     exports.mkdir()
@@ -1131,7 +1133,7 @@ def test_a_manifest_that_would_record_an_absolute_path_is_refused(project, tmp_p
 
 
 def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
-    from notebook_project.seal import compare_folder, produced_files
+    from deportation.seal import compare_folder, produced_files
     (tmp_path/'sub').mkdir()
     (tmp_path/'report.md').write_text('one')
     (tmp_path/'sub'/'t.tsv').write_text('t')
@@ -1178,7 +1180,7 @@ def test_a_notebook_that_recorded_no_inputs_is_refused(project,monkeypatch):
 
 
 def test_the_seal_takes_only_the_inputs_from_the_notebooks_partial_manifest(project,tmp_path):
-    from notebook_project import seal
+    from deportation import seal
     adapter=SnapshotAdapter(project)
     exports=tmp_path/'exports'
     exports.mkdir()
@@ -1195,7 +1197,7 @@ def test_the_seal_takes_only_the_inputs_from_the_notebooks_partial_manifest(proj
 
 @pytest.mark.parametrize('bad',[{'../x':'0'*64},{'/etc/passwd':'0'*64},{'data.csv':'short'},['data.csv']])
 def test_a_malformed_record_of_inputs_is_refused(project,tmp_path,bad):
-    from notebook_project import seal
+    from deportation import seal
     exports=tmp_path/'exports'
     exports.mkdir()
     (exports/'manifest.json').write_text(json.dumps({'status':'unsealed','inputs':bad}))

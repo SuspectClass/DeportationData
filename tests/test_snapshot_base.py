@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot_base.py
 """The project-independent snapshot behavior must not depend on the report registry."""
 import ast
 from pathlib import Path
@@ -5,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from notebook_project import snapshot_base
-from notebook_project.snapshot_base import (
+from deportation import snapshot_base
+from deportation.snapshot_base import (
     SnapshotBase,
     RESERVED_CAPTURE_NAMES, check_report_ids, describe_input_changes, parse_snapshot_settings, relative_name)
 
