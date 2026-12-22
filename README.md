@@ -192,7 +192,7 @@ restricted execution environments may need permission to create that socket.
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
     │   ├── pax.py                    # Pax Questions facility cohorts and paths
-    │   ├── baseline_runner.py        # Shared notebook capture and comparison workflow
+    │   ├── legacy_baseline_runner.py # Shared notebook capture and comparison workflow
     │   └── baseline_adapter.py      # DeportationData paths and mirror behavior
     ├── scripts/
     │   └── notebook_baseline.py      # Compatibility entry point

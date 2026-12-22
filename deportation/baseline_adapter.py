@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .baseline_runner import BaselineRunner
+from .legacy_baseline_runner import BaselineRunner
 
 
 class DeportationBaselineAdapter(BaselineRunner):
