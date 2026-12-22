@@ -73,7 +73,7 @@ from deportation.config import load_report
 from deportation.figures import FigureManager
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
-from deportation.report_templates import render_guide_sections, render_markdown_template
+from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.analysis import (
     get_dataset_inventory,
     fmt_table,
@@ -1713,7 +1713,7 @@ for _table_name, _table_spec in handoff_table_specs.items():
 
 # %%
 # Render after all calculations; the exporter writes the companion guide from these sections.
-for section_name, section_text in render_guide_sections(
+for section_name, section_text in render_tagged_markdown_cells(
     'data-guide', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
 ):
     emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})

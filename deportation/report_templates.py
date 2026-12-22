@@ -69,54 +69,6 @@ def render_markdown_template(
     return cast(str, template.format_map(supplied))
 
 
-def render_tagged_markdown_cells(
-    tag_prefix: str,
-    values: Mapping[str, object] | None = None,
-    *,
-    notebook_path: str | Path,
-) -> list[str]:
-    """Render Markdown cells tagged ``<tag_prefix>:<order>-<name>``.
-
-    Cells are sorted by their numeric order so guide sections can live beside
-    the analysis they describe while exporting as one ordered document.
-    """
-    notebook_path = Path(notebook_path)
-    if notebook_path.suffix != ".ipynb":
-        raise ValueError(f"Template source must be an executed notebook: {notebook_path}")
-    import nbformat
-
-    notebook = nbformat.read(notebook_path, as_version=4)
-    tagged = []
-    for cell in notebook.cells:
-        tags = [tag for tag in cell.metadata.get("tags", []) if tag.startswith(f"{tag_prefix}:")]
-        if not tags:
-            continue
-        if cell.cell_type != "markdown" or len(tags) != 1:
-            raise ValueError(f"Each {tag_prefix!r} tag must identify one Markdown cell")
-        order = tags[0].split(":", 1)[1].split("-", 1)[0]
-        if not order.isdigit():
-            raise ValueError(f"Invalid {tag_prefix!r} tag order: {tags[0]}")
-        tagged.append((int(order), tags[0], cell.source))
-
-    if not tagged:
-        raise ValueError(f"No Markdown cells tagged with {tag_prefix!r} in {notebook_path}")
-    if len({order for order, _, _ in tagged}) != len(tagged):
-        raise ValueError(f"Duplicate section order in {tag_prefix!r} tags")
-    supplied = dict(values or {})
-    rendered = []
-    for _, tag, template in sorted(tagged):
-        required = {
-            field_name
-            for _, field_name, _, _ in Formatter().parse(template)
-            if field_name is not None
-        }
-        missing = required.difference(supplied)
-        if missing:
-            raise KeyError(f"Template {tag!r} is missing values: {sorted(missing)}")
-        rendered.append(cast(str, template.format_map(supplied)))
-    return rendered
-
-
 # The template's guide rendering (`render_tagged_markdown_cells` in the template's
 # `report_templates.py` at 2b60bbf), copied under another name because the function of that
 # name above (sections ordered by a numeric tag prefix) is still used by two notebooks.
@@ -154,7 +106,7 @@ def _named_tags(cell, prefix: str) -> list[str]:
     return [tag.split(":", 1)[1] for tag in cell.metadata.get("tags", []) if tag.startswith(f"{prefix}:")]
 
 
-def render_guide_sections(tag_prefix: str, values: Mapping[str, object], *,
+def render_tagged_markdown_cells(tag_prefix: str, values: Mapping[str, object], *,
                           notebook_path: str | Path,
                           slot_prefix: str = "guide-slot") -> list[tuple[str, str]]:
     """Render the Markdown cells tagged ``<tag_prefix>:<name>`` as guide sections.
