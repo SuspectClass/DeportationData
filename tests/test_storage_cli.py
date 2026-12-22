@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_cli.py
 """The publications commands: named locations, history, rollback, errors."""
 
 import io
@@ -8,9 +10,9 @@ from email.message import Message
 
 import pytest
 
-from notebook_project.storage import cli, locations
-from notebook_project.storage.bootstrap import REPOSITORY
-from notebook_project.storage.locations import LocationError, load_locations, resolve
+from deportation.storage import cli, locations
+from deportation.storage.bootstrap import REPOSITORY
+from deportation.storage.locations import LocationError, load_locations, resolve
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
 CONFIG = """
@@ -298,8 +300,8 @@ def not_found(request):
 
 def test_a_push_prints_the_one_line_that_reproduces_it_and_writes_no_script_beside_it(
         project, capsys, tmp_path, monkeypatch):
-    monkeypatch.setattr("notebook_project.storage.cli.head_commit", lambda code_dir: "c0ffee1")
-    monkeypatch.setattr("notebook_project.storage.preflight.open_url", readable)
+    monkeypatch.setattr("deportation.storage.cli.head_commit", lambda code_dir: "c0ffee1")
+    monkeypatch.setattr("deportation.storage.preflight.open_url", readable)
     assert run(project, "push") == 0
     out = capsys.readouterr().out
     published = tmp_path / "published" / "official"
@@ -318,8 +320,8 @@ def test_a_push_without_a_git_checkout_prints_no_line(project, capsys):
 
 def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others(
         project, capsys, tmp_path, monkeypatch):
-    monkeypatch.setattr("notebook_project.storage.cli.head_commit", lambda code_dir: "c0ffee1")
-    monkeypatch.setattr("notebook_project.storage.preflight.open_url", not_found)
+    monkeypatch.setattr("deportation.storage.cli.head_commit", lambda code_dir: "c0ffee1")
+    monkeypatch.setattr("deportation.storage.preflight.open_url", not_found)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out.rstrip().splitlines()
     assert ("Warning:  The script cannot be fetched from GitHub (HTTP 404); the repository must be public "
@@ -327,7 +329,7 @@ def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others
     assert out[-1].startswith("Warning:  The run read input files but no data is published")  # the demo has no data
     assert any(line.startswith("  curl -fsSL") for line in out[:-1])
     assert any(line.startswith("Warning:  Commit c0ffee1") for line in out)  # not on a remote branch of this repository
-    monkeypatch.setattr("notebook_project.storage.preflight.open_url", readable)
+    monkeypatch.setattr("deportation.storage.preflight.open_url", readable)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out
     assert "(HTTP 404)" not in out and "Warning:  Commit abc123" in out  # the demo run's commit is not here either

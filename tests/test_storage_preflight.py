@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_preflight.py
 """What a publisher is told about whether the line that reproduces a run from nothing will work for others."""
 
 import io
@@ -5,8 +7,8 @@ import subprocess
 import urllib.error
 from email.message import Message
 
-from notebook_project.storage.cli import reproduce_warnings
-from notebook_project.storage.preflight import (commit_not_pushed, data_differences, head_commit, not_readable_anonymously,
+from deportation.storage.cli import reproduce_warnings
+from deportation.storage.preflight import (commit_not_pushed, data_differences, head_commit, not_readable_anonymously,
                                      script_not_fetchable)
 
 
@@ -65,10 +67,10 @@ def test_a_file_that_comes_back_as_a_web_page_or_an_error_is_not_readable_anonym
 
 
 def test_the_warnings_for_a_run_say_which_of_its_inputs_the_published_data_lacks(tmp_path):
-    from notebook_project.run_manifest import MANIFEST_FILE
-    from notebook_project.storage import LocalStorage
-    from notebook_project.storage.data import DATA_PUBLICATION
-    from notebook_project.storage.locations import Location
+    from deportation.run_manifest import MANIFEST_FILE
+    from deportation.storage import LocalStorage
+    from deportation.storage.data import DATA_PUBLICATION
+    from deportation.storage.locations import Location
 
     (tmp_path / MANIFEST_FILE).write_text('{"git": {"commit": ""}, "inputs": {"a.csv": "1", "b.csv": "2"}}')
     store = LocalStorage(tmp_path / "data")
@@ -103,7 +105,7 @@ def test_the_head_commit_is_the_checked_out_one_and_none_outside_a_repository(tm
 
 
 def test_the_warnings_for_a_run_with_inputs_but_no_published_data_say_so(tmp_path):
-    from notebook_project.run_manifest import MANIFEST_FILE
+    from deportation.run_manifest import MANIFEST_FILE
 
     ok = lambda request: Page(b"ok", "text/plain")  # noqa: E731
     (tmp_path / MANIFEST_FILE).write_text('{"git": {"commit": ""}, "inputs": {"a.csv": "1"}}')

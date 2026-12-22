@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_gdrive.py
 """A Drive folder as storage (read and write), against an in-memory stand-in for the Drive API."""
 
 import hashlib
@@ -8,13 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from notebook_project.storage import LocalStorage, NotFound, StorageError, publish
-from notebook_project.storage.base import md5_hex, sha256_hex
-from notebook_project.storage import local
-from notebook_project.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, parse_url
-from notebook_project.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
-from notebook_project.storage.publication import history, publish as publish_to, read_publication, rollback, verify
-from notebook_project.storage.pull import pull
+from deportation.storage import LocalStorage, NotFound, StorageError, publish
+from deportation.storage.base import md5_hex, sha256_hex
+from deportation.storage import local
+from deportation.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, parse_url
+from deportation.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
+from deportation.storage.publication import history, publish as publish_to, read_publication, rollback, verify
+from deportation.storage.pull import pull
 from tests.test_storage_cli import run
 from tests.test_storage_cli import project  # noqa: F401  (a fixture)
 from tests.test_storage_publication import REPORT, TABLE, Clock, make_folder
@@ -266,7 +268,7 @@ def test_publishing_to_drive_creates_no_revisions_for_unchanged_files_and_can_ro
 
 
 def test_a_reserved_place_is_not_a_version_of_the_publication(tmp_path, drive):
-    from notebook_project.storage.publication import reserve, resolve_version
+    from deportation.storage.publication import reserve, resolve_version
 
     storage = GDriveStorage(drive, drive.folder("", "official"))
     assert reserve(storage) is not None and history(storage) == []
@@ -309,7 +311,7 @@ def test_a_publication_pulls_from_drive_and_is_checked_against_its_sha256(tmp_pa
 
 def test_drive_locations(monkeypatch, tmp_path, drive):
     top = drive.folder("", "releases")
-    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
     update = Location("gdrive:" + top, "update")
     with pytest.raises(LocationError, match="Nothing has been published"):
         open_for_pull(update, tmp_path, "demo")
@@ -332,7 +334,7 @@ def test_drive_locations(monkeypatch, tmp_path, drive):
 
 def test_drive_snapshots_are_listed_newest_first_and_opened_by_name(monkeypatch, tmp_path, drive):
     top = drive.folder("", "releases")
-    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
     for stamp in ("20261128T120000Z", "20261129T120000Z", "20261130T120000Z"):
         folder = drive.folder(top, f"demo-{stamp}")
         if stamp != "20261130T120000Z":  # the newest one is not finished: no publication.json
@@ -362,7 +364,7 @@ def test_poe_pull_reads_a_drive_location(project, monkeypatch, capsys, tmp_path,
     run(project, "push")  # a local publication to mirror into the fake Drive
     top = drive.folder("", "official")
     mirror(tmp_path / "published" / "official", drive, top)
-    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
     capsys.readouterr()
     assert run(project, "pull", "--from", f"gdrive:{top}", "--to", str(tmp_path / "pulled")) == 0
     out = capsys.readouterr().out
@@ -372,7 +374,7 @@ def test_poe_pull_reads_a_drive_location(project, monkeypatch, capsys, tmp_path,
 
 def test_poe_push_versions_verify_and_rollback_work_on_a_drive_location(project, monkeypatch, capsys, drive):  # noqa: F811
     asked = []
-    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: asked.append(write) or drive)
+    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: asked.append(write) or drive)
     top = drive.folder("", "official")
     target = f"gdrive:{top}"
     assert run(project, "push", "--to", target) == 0
@@ -418,7 +420,7 @@ class FakeService:
 
 def test_the_google_adapter_follows_pages_and_asks_for_the_fields_it_needs():
     pytest.importorskip("googleapiclient")
-    from notebook_project.storage.gdrive_google import GDriveClient
+    from deportation.storage.gdrive_google import GDriveClient
 
     service = FakeService(pages=[{"files": [{"id": "a"}], "nextPageToken": "t"}, {"files": [{"id": "b"}]}])
     assert GDriveClient(service).list_children("folder-1_x") == [{"id": "a"}, {"id": "b"}]
@@ -432,7 +434,7 @@ def test_the_google_adapter_follows_pages_and_asks_for_the_fields_it_needs():
 
 def test_the_google_adapter_refuses_a_folder_id_that_could_alter_the_query():
     pytest.importorskip("googleapiclient")
-    from notebook_project.storage.gdrive_google import GDriveClient
+    from deportation.storage.gdrive_google import GDriveClient
 
     with pytest.raises(StorageError, match="Not a Drive folder id"):
         GDriveClient(FakeService()).list_children("x' or 'y' in parents or 'z")
@@ -443,7 +445,7 @@ def test_the_google_adapter_turns_http_errors_into_storage_errors():
     import httplib2
     from googleapiclient.errors import HttpError
 
-    from notebook_project.storage.gdrive_google import GDriveClient
+    from deportation.storage.gdrive_google import GDriveClient
 
     missing = HttpError(httplib2.Response({"status": 404}), b"gone")
     with pytest.raises(NotFound):
@@ -455,8 +457,8 @@ def test_the_google_adapter_turns_http_errors_into_storage_errors():
 
 def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
     pytest.importorskip("googleapiclient")
-    from notebook_project.storage.base import StorageAuthError
-    from notebook_project.storage.gdrive_google import credentials, login
+    from deportation.storage.base import StorageAuthError
+    from deportation.storage.gdrive_google import credentials, login
 
     with pytest.raises(StorageAuthError, match="poe gdrive-login"):
         credentials(tmp_path / "no_token.json")
@@ -466,8 +468,8 @@ def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
 
 
 def test_missing_google_libraries_say_how_to_install_them(monkeypatch):
-    from notebook_project.storage import gdrive_google
-    from notebook_project.storage.base import StorageAuthError
+    from deportation.storage import gdrive_google
+    from deportation.storage.base import StorageAuthError
 
     monkeypatch.setitem(sys.modules, "googleapiclient", None)  # an import of None raises ImportError
     with pytest.raises(StorageAuthError, match="poetry install --with storage.*github.com/"):
@@ -478,8 +480,8 @@ def test_print_token_prints_only_the_access_token_or_says_to_sign_in(monkeypatch
     pytest.importorskip("googleapiclient")
     from types import SimpleNamespace
 
-    from notebook_project.storage import gdrive_google
-    from notebook_project.storage.base import StorageAuthError
+    from deportation.storage import gdrive_google
+    from deportation.storage.base import StorageAuthError
 
     monkeypatch.setattr(gdrive_google, "credentials", lambda *args, **kwargs: SimpleNamespace(token="ya29.test"))
     assert gdrive_google.main(["--print-token"]) == 0
@@ -496,7 +498,7 @@ def test_print_token_prints_only_the_access_token_or_says_to_sign_in(monkeypatch
 
 def test_the_google_adapter_uploads_updates_pins_and_trashes():
     pytest.importorskip("googleapiclient")
-    from notebook_project.storage.gdrive_google import GDriveClient
+    from deportation.storage.gdrive_google import GDriveClient
 
     class Writer(FakeService):
         def create(self, **kwargs):
@@ -532,8 +534,8 @@ def test_publishing_needs_a_sign_in_made_with_write_access(tmp_path):
     pytest.importorskip("googleapiclient")
     from google.oauth2.credentials import Credentials
 
-    from notebook_project.storage.base import StorageAuthError
-    from notebook_project.storage.gdrive_google import READ_SCOPES, WRITE_SCOPES, credentials
+    from deportation.storage.base import StorageAuthError
+    from deportation.storage.gdrive_google import READ_SCOPES, WRITE_SCOPES, credentials
 
     def sign_in(scopes):
         token = tmp_path / "token.json"

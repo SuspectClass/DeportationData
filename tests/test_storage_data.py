@@ -1,14 +1,16 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_data.py
 """`poe data`: publish the report's input data and fetch it back, checked."""
 
 import json
 
 import pytest
 
-from notebook_project.storage import LocalStorage
-from notebook_project.storage.data import DATA_PUBLICATION, plan_data, publish_data, pull_data
-from notebook_project.storage.data_cli import main
-from notebook_project.storage.base import sha256_hex
-from notebook_project.storage.publication import PublishError
+from deportation.storage import LocalStorage
+from deportation.storage.data import DATA_PUBLICATION, plan_data, publish_data, pull_data
+from deportation.storage.data_cli import main
+from deportation.storage.base import sha256_hex
+from deportation.storage.publication import PublishError
 from tests.test_storage_cli import CONFIG
 from tests.test_storage_publication import make_folder
 

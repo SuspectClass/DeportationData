@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_publication.py
 """Publishing a sealed export folder, history, rollback and verification."""
 
 import json
@@ -5,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from notebook_project.storage import (
+from deportation.storage import (
     MANIFEST,
     PUBLICATION,
     InvalidPath,
@@ -18,7 +20,7 @@ from notebook_project.storage import (
     rollback,
     verify,
 )
-from notebook_project.storage.base import sha256_hex
+from deportation.storage.base import sha256_hex
 
 REPORT, TABLE = "report.md", "tables/a.tsv"
 
@@ -33,7 +35,7 @@ class Clock:
 
 
 def make_folder(root, files=None, *, status="complete", clean=True, unredacted_inputs=(), manifest_extra=None):
-    """A folder shaped like `notebook_project.seal` output: the artifacts plus manifest.json."""
+    """A folder shaped like `deportation.seal` output: the artifacts plus manifest.json."""
     files = files if files is not None else {REPORT: b"report", TABLE: b"a\t1\n"}
     root.mkdir(parents=True, exist_ok=True)
     for relative, data in files.items():

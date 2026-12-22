@@ -1,11 +1,13 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_local.py
 """LocalStorage: the reference implementation of the storage interface."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from notebook_project.storage import InvalidPath, LocalStorage, NotFound, VersioningUnsupported
-from notebook_project.storage.base import Entry, sha256_hex
+from deportation.storage import InvalidPath, LocalStorage, NotFound, VersioningUnsupported
+from deportation.storage.base import Entry, sha256_hex
 
 
 class Clock:

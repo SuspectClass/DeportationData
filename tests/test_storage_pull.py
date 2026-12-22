@@ -1,9 +1,11 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_pull.py
 """Pulling a publication back into a local directory."""
 
 import pytest
 
-from notebook_project.storage import LocalStorage, PublishError, publish, rollback
-from notebook_project.storage.pull import pull
+from deportation.storage import LocalStorage, PublishError, publish, rollback
+from deportation.storage.pull import pull
 from tests.test_storage_publication import MANIFEST, REPORT, TABLE, Clock, make_folder
 
 

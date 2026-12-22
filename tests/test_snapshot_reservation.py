@@ -1,13 +1,15 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot_reservation.py
 """Reserving the folder of a snapshot, so the snapshot's own guide can name it: on this computer and on Google Drive."""
 
 import json
 
 import pytest
 
-from notebook_project.storage import guide, reservations
-from notebook_project.storage.base import LocationError
-from notebook_project.storage.gdrive import GDriveStorage
-from notebook_project.storage.publication import PUBLICATION, is_reserved
+from deportation.storage import guide, reservations
+from deportation.storage.base import LocationError
+from deportation.storage.gdrive import GDriveStorage
+from deportation.storage.publication import PUBLICATION, is_reserved
 from tests.test_guide_publication import name_guide_location
 from tests.test_storage_cli import CONFIG, project, run  # noqa: F401  (project is a fixture)
 from tests.test_storage_gdrive import FakeDrive
@@ -52,7 +54,7 @@ def test_reserving_needs_somewhere_to_record_it(project, capsys):  # noqa: F811
 def test_a_snapshot_on_this_computer_is_reserved_named_by_the_guide_and_published_into(project, capsys, tmp_path, monkeypatch):  # noqa: F811
     config = keep_reservations(project)
     times = iter(f"20261215T0000{n:02d}Z" for n in range(60))
-    monkeypatch.setattr("notebook_project.storage.locations.stamp", lambda now=None: next(times))
+    monkeypatch.setattr("deportation.storage.locations.stamp", lambda now=None: next(times))
     assert run(project, "reserve", "--to", "releases") == 0
     reference = reference_printed(capsys)
     folder = next((tmp_path / "published" / "releases").iterdir())
@@ -82,7 +84,7 @@ def test_a_snapshot_on_this_computer_is_reserved_named_by_the_guide_and_publishe
 def test_a_run_whose_guide_names_no_reservation_is_published_to_a_new_folder_as_before(project, capsys, tmp_path, monkeypatch):  # noqa: F811
     keep_reservations(project)
     times = iter(f"20261215T0000{n:02d}Z" for n in range(60))
-    monkeypatch.setattr("notebook_project.storage.locations.stamp", lambda now=None: next(times))
+    monkeypatch.setattr("deportation.storage.locations.stamp", lambda now=None: next(times))
     assert run(project, "reserve", "--to", "releases") == 0
     reference = reference_printed(capsys)
     assert run(project, "push", "--to", "releases", "--from", str(link(tmp_path, "other", "somewhere-else"))) == 0
@@ -106,7 +108,7 @@ def test_a_guide_location_that_makes_snapshots_needs_a_reservation_first(project
 
 def test_a_snapshot_on_drive_keeps_the_reserved_address_when_the_folder_is_renamed(project, capsys, tmp_path, monkeypatch):  # noqa: F811
     drive = FakeDrive()
-    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
     top = drive.folder("", "snapshots")
     config = project / "config" / "reports.toml"
     config.write_text(CONFIG.replace('url = "../published/releases"', f'url = "gdrive:{top}"').replace(
@@ -129,7 +131,7 @@ def test_a_snapshot_on_drive_keeps_the_reserved_address_when_the_folder_is_renam
     assert not is_reserved(drive.download_bytes(reference))
     folder, = GDriveStorage(drive, top).subfolders()
     assert folder.startswith("demo-") and reserved_name != folder  # renamed for the snapshot
-    from notebook_project.storage.locations import load_locations, snapshot_names
+    from deportation.storage.locations import load_locations, snapshot_names
     locations, _ = load_locations(config)
     assert snapshot_names(locations["releases"], project, "demo") == [folder]
 
@@ -137,7 +139,7 @@ def test_a_snapshot_on_drive_keeps_the_reserved_address_when_the_folder_is_renam
 def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_traceback(project, monkeypatch, capsys):  # noqa: F811
     import sys
 
-    from notebook_project import cli
+    from deportation import cli
 
     def refuse(*args, **kwargs):
         raise LocationError("releases has no unused reservation for its next snapshot")
