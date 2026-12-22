@@ -38,3 +38,5 @@ Thumbs.db
 *.log
 tmp/
 .notebook-baselines/
+/.snapshots/
+.snapshot-work-*/
