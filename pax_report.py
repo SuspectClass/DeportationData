@@ -132,7 +132,7 @@ plt.rcParams['font.size'] = 11
 
 # Reproducible tab-separated exports for spreadsheet review. The export cell
 # creates this directory when it runs; no files are written during setup.
-EXPORT_DIR = str(OUTPUT_DIRECTORY.parent)
+EXPORT_DIR = str(OUTPUT_DIRECTORY)
 EXPORT_FILES = {
     "oakland_arrest_journeys": "oakland_arrest_journeys.tsv",
     "four_county_jail_admissions": "four_county_jail_admissions.tsv",
