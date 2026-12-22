@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/reproduce.py
 """Check that a published run can be reproduced: rerun it from the code and lockfile it names and compare.
 
     poe publications pull --from official --to ../pulled/synthetic-voting   # the published run

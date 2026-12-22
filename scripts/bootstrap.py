@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
