@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/preflight.py
 """What a publisher should know when a run is pushed: will the line that reproduces it from nothing work for others?
 
 Each check returns plain sentences for what is wrong, or nothing, and none of them stops the push: a run may be

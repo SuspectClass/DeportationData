@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/bootstrap.py
 """The one line that reproduces a publication from nothing.
 
 The script is `scripts/bootstrap.sh` in this repository, served by GitHub at a tag or commit, so the address says where

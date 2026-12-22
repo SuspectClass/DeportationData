@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/gdrive.py
 """Google Drive as a storage host: a folder of files with Drive's revision history.
 
 `GDriveStorage` talks to Drive only through a `GDriveClient` (`gdrive_google.py`), so it is tested

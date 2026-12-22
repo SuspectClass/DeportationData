@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/publication.py
 """Publish a sealed export folder to a storage location, and manage its history.
 
 The folder is the one `notebook_project.seal` writes a run manifest into (the report's exports).

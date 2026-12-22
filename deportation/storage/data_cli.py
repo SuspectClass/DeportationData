@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/data_cli.py
 """`poe data`: publish the report's input data to a location, and fetch it back.
 
     poe data push --to source-data            # the files the report's inputs match, with a confirmation
