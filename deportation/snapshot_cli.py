@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and one local change to the destination check (see 'Local change' below).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/snapshot_cli.py
 """snapshot: capture, review and explicitly accept reproducible report snapshots."""
 import argparse
@@ -28,7 +28,8 @@ SUMMARIES = {
 DETAILS = {
     "capture": """\
 PATH is a new destination; by default a timestamped directory under the snapshot directory (.snapshots/).
-Destinations must not exist and must be outside every input root. `latest` moves
+Destinations must not exist and must be outside every input root (a destination inside
+the project is allowed when the input root is a strict ancestor of the project). `latest` moves
 only after a complete, verified capture; a failed capture keeps its workspace for
 diagnosis and moves nothing. --report runs one report. Without it, every report in
 config/reports.toml runs.
@@ -173,7 +174,11 @@ def main(argv=None):
                     destination = root / args.path if args.path else storage / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
                     for report in adapter.reports:
                         inputs = (root / report.input_root).resolve()
-                        if destination.resolve() == inputs or destination.resolve().is_relative_to(inputs):
+                        # Local change: an input root that is a strict ancestor of the project (the
+                        # checkout sits inside the data folder) does not make the project's own
+                        # folders input; only the project itself is protected when it is the root.
+                        inside_project = inputs != root.resolve() and root.resolve().is_relative_to(inputs) and destination.resolve().is_relative_to(root.resolve())
+                        if (destination.resolve() == inputs or destination.resolve().is_relative_to(inputs)) and not inside_project:
                             raise ValueError("Snapshot destination must be outside every input root")
                     kernel = args.kernel_name or os.environ.get(adapter.kernel_env_var) or adapter.default_kernel_name
                     adapter.capture(destination, kernel)

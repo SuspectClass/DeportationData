@@ -67,6 +67,17 @@ REFERENCE_FILES: Dict[str, str] = {
 }
 
 
+def _relative_to_data_root(files: Mapping[str, str]) -> Dict[str, str]:
+    """Each path as a ``/``-separated name relative to the data root (``BASE_DIR``), as ``InputFiles`` expects."""
+    return {key: Path(os.path.relpath(path, BASE_DIR)).as_posix() for key, path in files.items()}
+
+
+# The same files by name relative to the data root (the report registry's ``input_root``), for
+# reading them through ``InputFiles``. Derived from the absolute paths above so the two cannot differ.
+DATASET_INPUTS: Dict[str, str] = _relative_to_data_root(DATASET_FILES)
+REFERENCE_INPUTS: Dict[str, str] = _relative_to_data_root(REFERENCE_FILES)
+
+
 def validate_required_files(
     files: Mapping[str, str],
     *,
