@@ -1,129 +1,21 @@
-"""Render tagged Markdown templates from the notebook being executed."""
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/report_templates.py
+"""Tagged Markdown templates; values are formatted, never evaluated.
 
-from __future__ import annotations
-
-import re
+A placeholder is a name from the supplied values, optionally followed by attribute and
+index lookups, and a format specification: ``{count:,}``, ``{person.name}``,
+``{states[0]}``, ``{stats[mean]:.1f}`` (Python's ``str.format`` field syntax; an index
+key is written without quotes). Every root name must be in the supplied values, and
+attributes starting with an underscore are rejected. Nothing is called or evaluated.
+"""
 from pathlib import Path
+import re
 from string import Formatter
-from typing import Mapping, cast
-
+from typing import Mapping
 import nbformat
 
-
-def templates_from_notebook(notebook) -> dict[str, str]:
-    """Return the notebook's ``markdown-template:<name>`` cells as {name: source}.
-
-    Same function as the template's, so the template's exporter can use this module until
-    ``report_templates.py`` itself is taken.
-    """
-    templates: dict[str, str] = {}
-    for cell in notebook.cells:
-        for tag in cell.metadata.get("tags", []):
-            if tag.startswith("markdown-template:"):
-                name = tag.split(":", 1)[1]
-                if not name or name in templates or cell.cell_type != "markdown":
-                    raise ValueError(f"Expected unique Markdown template: {name!r}")
-                templates[name] = cell.source
-    return templates
-
-
-def render_markdown_template(
-    tag: str,
-    values: Mapping[str, object] | None = None,
-    *,
-    notebook_path: str | Path,
-) -> str:
-    """Render the unique Markdown cell tagged ``markdown-template:<tag>``.
-
-    ``notebook_path`` is explicit so interactive notebook runs and Papermill
-    runs read the exact notebook being executed.
-    """
-    notebook_path = Path(notebook_path)
-    if notebook_path.suffix != ".ipynb":
-        raise ValueError(f"Template source must be an executed notebook: {notebook_path}")
-    import nbformat
-
-    notebook = nbformat.read(notebook_path, as_version=4)
-
-    target = f"markdown-template:{tag}"
-    matches = [
-        cell for cell in notebook.cells
-        if target in cell.metadata.get("tags", [])
-    ]
-    if len(matches) != 1 or matches[0].cell_type != "markdown":
-        raise ValueError(
-            f"Expected one Markdown cell tagged {target!r} in {notebook_path}; "
-            f"found {len(matches)}"
-        )
-
-    template = matches[0].source
-    supplied = dict(values or {})
-    required = {
-        field_name
-        for _, field_name, _, _ in Formatter().parse(template)
-        if field_name is not None
-    }
-    missing = required.difference(supplied)
-    if missing:
-        raise KeyError(f"Template {target!r} is missing values: {sorted(missing)}")
-    return cast(str, template.format_map(supplied))
-
-
-def render_tagged_markdown_cells(
-    tag_prefix: str,
-    values: Mapping[str, object] | None = None,
-    *,
-    notebook_path: str | Path,
-) -> list[str]:
-    """Render Markdown cells tagged ``<tag_prefix>:<order>-<name>``.
-
-    Cells are sorted by their numeric order so guide sections can live beside
-    the analysis they describe while exporting as one ordered document.
-    """
-    notebook_path = Path(notebook_path)
-    if notebook_path.suffix != ".ipynb":
-        raise ValueError(f"Template source must be an executed notebook: {notebook_path}")
-    import nbformat
-
-    notebook = nbformat.read(notebook_path, as_version=4)
-    tagged = []
-    for cell in notebook.cells:
-        tags = [tag for tag in cell.metadata.get("tags", []) if tag.startswith(f"{tag_prefix}:")]
-        if not tags:
-            continue
-        if cell.cell_type != "markdown" or len(tags) != 1:
-            raise ValueError(f"Each {tag_prefix!r} tag must identify one Markdown cell")
-        order = tags[0].split(":", 1)[1].split("-", 1)[0]
-        if not order.isdigit():
-            raise ValueError(f"Invalid {tag_prefix!r} tag order: {tags[0]}")
-        tagged.append((int(order), tags[0], cell.source))
-
-    if not tagged:
-        raise ValueError(f"No Markdown cells tagged with {tag_prefix!r} in {notebook_path}")
-    if len({order for order, _, _ in tagged}) != len(tagged):
-        raise ValueError(f"Duplicate section order in {tag_prefix!r} tags")
-    supplied = dict(values or {})
-    rendered = []
-    for _, tag, template in sorted(tagged):
-        required = {
-            field_name
-            for _, field_name, _, _ in Formatter().parse(template)
-            if field_name is not None
-        }
-        missing = required.difference(supplied)
-        if missing:
-            raise KeyError(f"Template {tag!r} is missing values: {sorted(missing)}")
-        rendered.append(cast(str, template.format_map(supplied)))
-    return rendered
-
-
-# The template's guide rendering (`render_tagged_markdown_cells` in the template's
-# `report_templates.py` at 2b60bbf), copied under another name because the function of that
-# name above (sections ordered by a numeric tag prefix) is still used by two notebooks.
-# Replace both with the template's file once every notebook uses `data-guide:<name>` tags.
 _ROOT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _LOOKUPS = re.compile(r"(\.[A-Za-z][A-Za-z0-9_]*|\[[^\]]*\])*")  # .attribute (no leading underscore) or [index]
-_SECTION_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
 def _check_placeholders(template: str, values: Mapping[str, object], label: str) -> None:
@@ -150,19 +42,42 @@ def render(template: str, values: Mapping[str, object], label: str) -> str:
         raise ValueError(f"{label}: could not render ({type(error).__name__}: {error})") from error
 
 
+def templates_from_notebook(notebook) -> dict[str, str]:
+    templates: dict[str, str] = {}
+    for cell in notebook.cells:
+        for tag in cell.metadata.get("tags", []):
+            if tag.startswith("markdown-template:"):
+                name = tag.split(":", 1)[1]
+                if not name or name in templates or cell.cell_type != "markdown":
+                    raise ValueError(f"Expected unique Markdown template: {name!r}")
+                templates[name] = cell.source
+    return templates
+
+
+def render_markdown_template(name: str, values: Mapping[str, object], *, notebook_path: str | Path) -> str:
+    templates = templates_from_notebook(nbformat.read(notebook_path, as_version=4))
+    if name not in templates:
+        raise ValueError(f"Missing Markdown template: {name}")
+    return render(templates[name], values, f"Template {name}")
+
+
+_SECTION_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
 def _named_tags(cell, prefix: str) -> list[str]:
     return [tag.split(":", 1)[1] for tag in cell.metadata.get("tags", []) if tag.startswith(f"{prefix}:")]
 
 
-def render_guide_sections(tag_prefix: str, values: Mapping[str, object], *,
-                          notebook_path: str | Path,
-                          slot_prefix: str = "guide-slot") -> list[tuple[str, str]]:
+def render_tagged_markdown_cells(tag_prefix: str, values: Mapping[str, object], *,
+                                 notebook_path: str | Path,
+                                 slot_prefix: str = "guide-slot") -> list[tuple[str, str]]:
     """Render the Markdown cells tagged ``<tag_prefix>:<name>`` as guide sections.
 
     Returns (section name, rendered Markdown) in notebook order, so a section sits beside
     the analysis it documents. A Markdown cell tagged ``<slot_prefix>:<name>`` places the
-    section of that name there instead of where its own cell is. Names are unique; a slot
-    with no section fails. Uses the restricted placeholder contract.
+    section of that name there instead of where its own cell is (the way a
+    ``deferred-markdown`` slot places report text). Names are unique; a slot with no section
+    fails. Uses the same restricted placeholder contract as ordinary report templates.
     """
     cells = nbformat.read(notebook_path, as_version=4).cells
     sections: dict[str, str] = {}
