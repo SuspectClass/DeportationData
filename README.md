@@ -144,7 +144,7 @@ Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### 4. Headless notebook execution
 
-The snapshot and baseline tools execute the report notebooks in fresh kernels. To run one notebook manually, first materialize its `.ipynb` and use:
+The snapshot tool executes the report notebooks in fresh kernels. To run one notebook manually, first materialize its `.ipynb` and use:
 
 ```bash
 poetry run jupyter nbconvert --to notebook --execute \
@@ -191,10 +191,8 @@ restricted execution environments may need permission to create that socket.
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
     │   ├── pax.py                    # Pax Questions facility cohorts and paths
-    │   ├── legacy_baseline_runner.py # Shared notebook capture and comparison workflow
-    │   └── baseline_adapter.py      # DeportationData paths and mirror behavior
-    ├── scripts/
-    │   └── notebook_baseline.py      # Compatibility entry point
+    │   ├── baseline_runner.py        # Template notebook capture and comparison workflow
+    │   └── project_snapshot.py       # The `snapshot` command with this project's adapter
     └── tests/
         └── test_deportation.py       # Pytest unit test suite
 ```
@@ -402,10 +400,11 @@ Run both static checks together with:
 poetry run poe check-static
 ```
 
-For the full local check, run `poetry run poe check`. It runs the static checks,
-unit tests, and then repeats the notebook baseline. The baseline step needs the
-local report inputs, creates a timestamped capture, and updates `.latest`; it
-does not promote that run to `.current`. The static-only task is useful when
+`poetry run poe check` runs the static checks and the unit tests; it needs no
+private inputs. `poetry run poe check-full` runs `check` and then
+`snapshot repeat`, which executes the reports and compares them with the
+accepted snapshot (see below); that step needs the local report inputs and an
+accepted snapshot, and does not accept anything itself. The static-only task is useful when
 you want a quick check without executing the reports.
 
 ### Ruff
@@ -458,10 +457,8 @@ poetry run poe enable-hooks
 ```
 
 The commit hook runs `poetry run poe check-static` (Ruff and MyPy). The push
-hook runs `poetry run poe check`, including unit tests and the notebook baseline
-repeat. The baseline repeat requires the local report inputs, creates a
-timestamped capture, and updates `.latest`; it does not promote the run to
-`.current`.
+hook runs `poetry run poe check` (static checks and unit tests). Run
+`poetry run poe check-full` yourself when you want the snapshot comparison.
 
 To verify or run the configured hooks manually:
 
@@ -474,75 +471,40 @@ poetry run pre-commit run --hook-stage pre-push --all-files
 Git hooks are enabled per clone, so run `poetry run poe enable-hooks` after
 setting up a fresh checkout.
 
-### Notebook baseline captures and comparison
+### Snapshots: capture, compare, accept
 
-For a routine rerun against the accepted baseline, use the Poe task. With no
-arguments, it uses the current baseline and creates a timestamped candidate
-under `.notebook-baselines/`:
+`poetry run poe snapshot help` lists the commands. Snapshots are immutable
+captures stored under the ignored `.snapshots/` directory; `latest` and
+`accepted` are links in it. Each capture runs all three reports in fresh
+kernels in a temporary mirror and keeps the executed notebooks, every export,
+and a manifest (input SHA-256 fingerprints, source revision, versions, time).
+Keep snapshots local: reports and exports may contain sensitive content.
 
-```bash
-poetry run poe baseline --html
-```
+| Goal | Command |
+| --- | --- |
+| Capture a new snapshot (updates `latest`) | `poetry run poe snapshot capture [DIR]` |
+| Rerun and compare with the accepted snapshot | `poetry run poe snapshot repeat --open` |
+| Compare two snapshots (default: accepted vs latest) | `poetry run poe snapshot compare [OLD NEW] --open` |
+| Check a snapshot's files against its manifest | `poetry run poe snapshot verify [DIR]` |
+| Preview or apply retention cleanup | `poetry run poe snapshot cleanup` / `--apply` |
+| Accept a reviewed snapshot (owner only) | `poetry run poe snapshot accept [DIR]` |
 
-Poe forwards additional arguments to the baseline runner, so the repeat
-command's paths and flags can be overridden:
+`--report analysis-1`, `analysis-cafe` or `analysis-macomb` limits capture or
+repeat to one report. `compare` and `repeat` write a JSON discrepancy list and a
+`review.html` with line-by-line text and table diffs and side-by-side figures
+inside the newer snapshot. Row order in TSV files is ignored, figures are
+compared by pixels, executed notebooks are checked for errors, and DOCX content
+is compared as derived from Markdown. The repeat comparison checks determinism
+for the recorded inputs and environment; it does not validate the analysis.
 
-```bash
-# Choose only the candidate output directory; use the current baseline.
-poetry run poe baseline -- .notebook-baselines/review-run --html
+First-time setup: `repeat` needs an accepted snapshot to compare against. The
+owner creates it by hand: `poetry run poe snapshot capture`, review the output,
+then `poetry run poe snapshot accept`. Nothing else accepts, moves or recaptures
+over `accepted`. Old `.notebook-baselines/` captures are not read by this tool.
 
-# Choose both the baseline and candidate directories.
-poetry run poe baseline -- .notebook-baselines/baseline .notebook-baselines/candidate --html
-
-# Accept the latest completed run as the current baseline without rerunning.
-poetry run poe baseline -- --accept
-```
-
-`repeat` accepts no paths (current baseline plus a timestamped candidate), one
-path (candidate directory), or two paths (baseline and candidate). `--html`
-generates a local visual comparison. `--accept [RUN]` only promotes a completed
-run; it cannot be combined with paths or `--html`. See
-`poetry run poe baseline --help` for the underlying repeat options.
-
-To create independent captures and compare them explicitly, use unique local
-directories:
-
-After changing the console entry point, run `poetry install` once to register it
-in the virtual environment.
-
-```bash
-poetry run poe baseline-capture -- .notebook-baselines/run-1
-poetry run poe baseline-capture -- .notebook-baselines/run-2
-poetry run poe baseline-compare -- .notebook-baselines/run-1 .notebook-baselines/run-2
-poetry run poe baseline-html -- .notebook-baselines/run-1 .notebook-baselines/run-2
-```
-
-Clean up old snapshots with `poetry run poe baseline-cleanup`, or preview with
-`poetry run poe baseline-cleanup --dry-run`. The equivalent Poetry command is
-`poetry run deportation-notebook-baseline cleanup`. Cleanup keeps the five newest
-captures by manifest capture time, plus any captures targeted by `.current`,
-`.latest`, or the legacy `current` symlink. It removes entire older capture
-directories, including their notebooks and exports. Loose files, symlinks, and
-directories without a `manifest.json` are left alone. Invalid capture manifests
-abort cleanup before deletion.
-
-Captures are immutable and stored under the ignored `.notebook-baselines/`
-directory. Each candidate capture runs both standalone notebooks in sequence
-in a clean temporary project mirror. The runner links
-the parquet and reference inputs for reading, and writes notebook outputs only
-inside the mirror. Each capture contains both executed notebooks, all generated
-exports, and a manifest with input SHA-256 fingerprints, source revision and
-dirty-tree state, Python/Papermill versions, and capture time. Inputs remain
-outside the repository. The comparison produces a local HTML review with
-line-by-line text/table diffs and side-by-side PNGs, plus a JSON discrepancy
-list. TSV row order is ignored, figures are compared by pixels, executed
-notebooks are checked for errors, and DOCX content is treated as derived from
-Markdown. The older single-run captures remain readable and can still be
-compared or verified. Keep captures local because reports and exports may
-contain sensitive content. The repeat comparison checks determinism for the
-recorded inputs and environment; it does not validate the analysis itself.
-When no `.current` or `current` baseline link exists, `repeat` uses the local
-Phase 0 capture at `.notebook-baselines/pre-refactor-1` as its starting point.
+Cleanup keeps the newest captures (see `[snapshot.cleanup]` in
+`config/reports.toml`) plus `latest` and `accepted`; `capture` and `repeat` run
+it automatically when enabled (`--no-cleanup` skips it).
 
 ---
 
