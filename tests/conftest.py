@@ -1,5 +1,7 @@
 # Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/conftest.py
+import os
+
 import matplotlib
 matplotlib.use("Agg")
 import nbformat
@@ -58,3 +60,14 @@ def executed(tmp_path, report):
     nbformat.write(nbformat.v4.new_notebook(cells=cells), path)
     return path
 
+
+@pytest.fixture(autouse=True)
+def isolate_git_environment(monkeypatch):
+    """Keep every test's Git calls away from this project's own repository.
+
+    A Git hook (pre-push runs these tests) sets GIT_DIR and friends. Left in place, tests that
+    create throwaway repositories would act on the real one: they changed its configuration and
+    emptied the index of the working copy.
+    """
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)

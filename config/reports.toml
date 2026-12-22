@@ -33,3 +33,15 @@ guide_sections = ["introduction", "supporting-data", "detainers", "arrests", "lo
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+
+# Settings of the snapshot tool (template feature `baselines`); the project does not use it yet.
+# timeout is seconds per notebook cell; directory is where captures go, in the checkout.
+[snapshot]
+png = "pixels"
+tsv = "unordered"
+timeout = 30
+directory = ".snapshots"
+
+[snapshot.cleanup]
+enabled = true
+keep_newest = 5
