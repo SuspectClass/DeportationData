@@ -64,12 +64,15 @@ YIP_DIR = Path(BASE_DIR) / "data" / "yip"
 YIP_DAILY_PATH = YIP_DIR / "yip_outbound_domestic_transfer_flights_by_day_2026.csv"
 YIP_SEGMENTS_PATH = YIP_DIR / "yip_outbound_route_segments_by_day_2026.csv"
 YIP_MONTHLY_PATH = YIP_DIR / "yip_outbound_monthly_summary_2026.csv"
+YIP_VISITS_PATH = YIP_DIR / "yip_visit_ledger_2026-10-01_to_2026-12-20.csv"
+HABEAS_PATH = YIP_DIR / "KYIP-habeas-flight-watch-30d.csv"
+HABEAS_METHODS_PATH = YIP_DIR / "Habeas-Flight-Watch-Extraction-Methods.md"
 FACILITIES_PATH = Path(BASE_DIR) / "County Jails" / "Detention Utilization " / "facilities.csv"
 STATE_OUTLINES_PATH = Path(BASE_DIR) / "data" / "geography" / "us_state_outlines_2023_20m.json"
 
 validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
 validate_required_files({
-    "yip_daily": YIP_DAILY_PATH, "yip_segments": YIP_SEGMENTS_PATH, "yip_monthly": YIP_MONTHLY_PATH,
+    "yip_daily": YIP_DAILY_PATH, "yip_segments": YIP_SEGMENTS_PATH, "yip_monthly": YIP_MONTHLY_PATH, "yip_visits": YIP_VISITS_PATH, "habeas": HABEAS_PATH, "habeas_methods": HABEAS_METHODS_PATH,
     "facilities": FACILITIES_PATH, "state_outlines": STATE_OUTLINES_PATH,
 }, label="Willow Run report inputs")
 
@@ -178,7 +181,7 @@ print(f"Transfers out of Michigan (any state, up to 24h): {len(moves_all):,}; fa
 #
 # Between {start:%B %-d} and {end:%B %-d, %Y}, ICE detention records show **{n_moves:,} transfers** of people from Michigan detention facilities to facilities in distant states on days when the Human Rights First ICE Flight Monitor lists an outbound ICE flight from Willow Run Airport in Ypsilanti ({n_people:,} people). {pct_departed:.0%} of those transfers are followed by a recorded departure from the United States, a median of **{med_days:.0f} days** after the person left Michigan.
 #
-# This report follows that path in five steps: the flights, the people who appear to be moved, where they come from and when they leave, where they go, and how quickly the journey ends. A final section explains how closely the two data sources agree, and what they cannot show.
+# This report follows that path in five steps: the flights, the people who appear to be moved, where they come from and when they leave, where they go, and how quickly the journey ends. Two further sections explain how closely the two data sources agree and what records of the aircraft themselves add. A final section says what none of this can show.
 
 # %%
 display(Markdown(render_markdown_template("wr-intro", dict(
@@ -940,6 +943,150 @@ ax.set_title("Large departures from Michigan detention nearly always fall on a f
 ax.spines[["top", "right"]].set_visible(False)
 figman.render(fig, "willow_run_match_rate")
 
+# %%
+visits = pd.read_csv(YIP_VISITS_PATH, parse_dates=["arrival_et", "departure_et"])
+visits["arr_h"] = visits["arrival_et"].dt.hour + visits["arrival_et"].dt.minute / 60
+visits["dep_h"] = visits["departure_et"].dt.hour + visits["departure_et"].dt.minute / 60
+_is_crj = visits["faa_model"].eq("CL-600-2B19") & visits["tail"].str.endswith(("AW", "ZW"))
+_alex_route = (visits["from_airport"].eq("AEX") | visits["to_airport"].eq("AEX")) & visits["weekday"].isin(["Sun", "Tue", "Wed", "Thu"])
+visits["aircraft_group"] = np.select(
+    [_is_crj | _alex_route, visits["registered_owner"].fillna("").str.contains("MARSHAL"), visits["faa_model"].fillna("").str.startswith(("737", "MD"))],
+    ["Alexandria shuttle", "U.S. Marshals (JPATS) 737", "Other jet (737)"], default="Other (regional jet or turboprop)")
+visits["same_day"] = visits["departure_et"].dt.normalize().eq(visits["arrival_et"].dt.normalize())
+
+def _clk(h: float) -> str:
+    return f"{int(h):d}:{int(round((h % 1) * 60)) % 60:02d}"
+
+_sh = visits[visits["aircraft_group"].eq("Alexandria shuttle")]
+_sh_ok = _sh[_sh["same_day"] & _sh["ground_hours"].between(0.25, 6)]       # drop 0-minute and unclosed records
+shuttle_dates = _sh["visit_date"].nunique()
+shuttle_tails = _sh["tail"].nunique()
+shuttle_weekdays = ", ".join(w for w in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] if w in set(_sh["weekday"]))
+_since_may = _sh.drop_duplicates("tail")["faa_registered"].ge(20260501)
+owner_by_tail = _sh.drop_duplicates("tail").assign(owner=lambda d: d["registered_owner"].str.replace(r" (INC|LLC|NA|AIRLINES LLC)$", "", regex=True).str.title())
+fleet_table = (owner_by_tail.groupby("owner").agg(tails=("tail", "nunique"), registered_since_may_2026=("faa_registered", lambda x: int((x >= 20260501).sum())))
+               .reset_index().rename(columns={"owner": "registered_owner"}).sort_values("tails", ascending=False))
+_visits_by_tail = _sh.groupby("tail").size()
+OUTPUT_TABLES["willow_run_aircraft_visits"] = visits.drop(columns=["observed_people_estimate", "notes", "arr_h", "dep_h", "same_day"]).assign(
+    arrival_et=lambda d: d["arrival_et"].dt.strftime("%Y-%m-%d %H:%M"), departure_et=lambda d: d["departure_et"].dt.strftime("%Y-%m-%d %H:%M"))
+OUTPUT_TABLES["willow_run_shuttle_fleet"] = fleet_table
+_other = visits[~visits.index.isin(_sh.index)]
+AIRPORT_NAMES = {"AEX": "Alexandria, La.", "YNG": "Youngstown, Ohio", "MKE": "Milwaukee", "CAK": "Akron-Canton, Ohio", "MIA": "Miami", "OKC": "Oklahoma City",
+                 "DRT": "Del Rio, Texas", "LRD": "Laredo, Texas", "HYI": "San Marcos, Texas", "MEM": "Memphis", "LNK": "Lincoln, Neb."}
+_weekday_order = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+_wd = _sh_ok.groupby("weekday").agg(visits=("arr_h", "size"), median_arrival=("arr_h", "median"), median_departure=("dep_h", "median"),
+                                    median_minutes_on_ground=("ground_hours", lambda x: x.median() * 60), earliest_arrival=("arr_h", "min")).reindex(
+    [d for d in _weekday_order if d in set(_sh_ok["weekday"])]).reset_index()
+for _col in ("median_arrival", "median_departure", "earliest_arrival"):
+    _wd[_col] = _wd[_col].map(_clk)
+_wd["median_minutes_on_ground"] = _wd["median_minutes_on_ground"].round().astype(int)
+OUTPUT_TABLES["willow_run_shuttle_by_weekday"] = _wd
+_wd_names = {"Sun": "Sunday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday"}
+weekday_table_md = "| Day | Median landing | Median departure | Minutes on the ground | Earliest landing | Visits timed |\n| --- | --- | --- | --- | --- | --- |\n" + "\n".join(
+    f"| {_wd_names.get(r.weekday, r.weekday)} | {r.median_arrival} a.m. | {r.median_departure} | {r.median_minutes_on_ground} | {r.earliest_arrival} a.m. | {r.visits} |" for r in _wd.itertuples())
+_routes = []
+for _w in _weekday_order:
+    _g = _sh[_sh["weekday"].eq(_w)]
+    if len(_g):
+        _routes += [dict(weekday=_w, direction="Arrived from", airport=a, visits=int(n)) for a, n in _g["from_airport"].fillna("not recorded").value_counts().items()]
+        _routes += [dict(weekday=_w, direction="Left for", airport=a, visits=int(n)) for a, n in _g["to_airport"].fillna("not recorded").value_counts().items()]
+shuttle_routes = pd.DataFrame(_routes)
+shuttle_routes["airport_name"] = shuttle_routes["airport"].map(AIRPORT_NAMES).fillna(shuttle_routes["airport"])
+OUTPUT_TABLES["willow_run_shuttle_routes"] = shuttle_routes[["weekday", "direction", "airport", "airport_name", "visits"]]
+
+def _from_text(day: str) -> str:
+    g = _sh[_sh["weekday"].eq(day)]["from_airport"].fillna("not recorded").value_counts()
+    return ", ".join(f"{AIRPORT_NAMES.get(a, a)} ({n})" for a, n in g.items())
+
+_since = _sh.drop_duplicates("tail")
+_since_may_tails = _since[_since["faa_registered"].ge(20260501)]
+_yrs = pd.to_numeric(_since["faa_year_built"], errors="coerce").dropna()
+_reg = pd.to_datetime(_since_may_tails["faa_registered"].astype(str), format="%Y%m%d")
+_berry = visits[visits["registered_owner"].fillna("").str.contains("BERRY")]
+_berry_airports = sorted({a for a in pd.concat([_berry["from_airport"], _berry["to_airport"]]).dropna() if a not in ("na",)})
+ARC = dict(
+    n_visits=len(visits), first=visits["arrival_et"].min(), last=visits["arrival_et"].max(),
+    shuttle_visits=len(_sh), shuttle_dates=shuttle_dates, shuttle_tails=shuttle_tails, shuttle_weekdays=shuttle_weekdays,
+    arr_med=_clk(_sh_ok["arr_h"].median()), dep_med=_clk(_sh_ok["dep_h"].median()), ground_min=int(round(_sh_ok["ground_hours"].median() * 60)),
+    arr_q1=_clk(_sh_ok["arr_h"].quantile(.25)), arr_q3=_clk(_sh_ok["arr_h"].quantile(.75)),
+    dep_q1=_clk(_sh_ok["dep_h"].quantile(.25)), dep_q3=_clk(_sh_ok["dep_h"].quantile(.75)),
+    n_timed=len(_sh_ok), n_since_may=int(_since_may.sum()),
+    max_tail_visits=int(_visits_by_tail.max()), one_visit_tails=int((_visits_by_tail == 1).sum()),
+    n_other=len(_other), n_jpats=int(visits["aircraft_group"].eq("U.S. Marshals (JPATS) 737").sum()),
+    n_737=int(visits["aircraft_group"].eq("Other jet (737)").sum()),
+    n_long=int((_other["ground_hours"] > 6).sum()), seats=int(_sh["faa_seats"].mode().iloc[0]), n_crj=int(_sh["faa_model"].eq("CL-600-2B19").sum()), book_out=CUR["cur_median"],
+    jet_days=", ".join(w for w in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] if w in set(visits.loc[visits["aircraft_group"].eq("Other jet (737)"), "weekday"])),
+    weekday_table=weekday_table_md, sun_from=_from_text("Sun"), tue_from=_from_text("Tue"), wed_aex=int(_sh[_sh["weekday"].eq("Wed")]["from_airport"].eq("AEX").sum()), wed_n=int(_sh["weekday"].eq("Wed").sum()),
+    thu_aex=int(_sh[_sh["weekday"].eq("Thu")]["from_airport"].eq("AEX").sum()), thu_n=int(_sh["weekday"].eq("Thu").sum()),
+    reg_first=f"{_reg.min():%B %-d}", reg_last=f"{_reg.max():%B %-d}", n_csi=int(_since_may_tails["registered_owner"].str.contains("CSI").sum()),
+    n_bank=int(_since_may_tails["registered_owner"].str.contains("UMB").sum()), n_aw=int(_since["registered_owner"].str.contains("AIR WISCONSIN").sum()),
+    med_year=int(_yrs.median()), min_year=int(_yrs.min()), max_year=int(_yrs.max()), n_year=len(_yrs),
+    berry_visits=len(_berry), berry_long=int((_berry["ground_hours"] > 6).sum()), berry_tails=_berry["tail"].nunique(), berry_seats=int(_berry["faa_seats"].iloc[0]) if len(_berry) else 0,
+    berry_places=", ".join(AIRPORT_NAMES.get(a, a) for a in _berry_airports), berry_max_hours=int(round(_berry["ground_hours"].max())) if len(_berry) else 0,
+    cur_after_may=CUR["cur_start"].strftime("%B %-d"),
+    n_not_seen=int(visits["adsb_tail_seen"].eq("no").sum()), n_checked=int(visits["adsb_tail_seen"].ne("not checked").sum()),
+)
+display(Markdown(f"{ARC['n_visits']} aircraft visits between {ARC['first']:%B %-d} and {ARC['last']:%B %-d}; {ARC['shuttle_visits']} by the shuttle model."))
+
+# %% [markdown] tags=["markdown-template:wr-aircraft"]
+# ## 7. What do aircraft records show?
+#
+# For October 1 to December 20 we have a record of each aircraft that landed at Willow Run: the tail number, landing and departure times, and the airports before and after. It combines the Habeas Flight Watch tracker and the CSC ICE Watch observers' log, checked against ADS-B data and the FAA aircraft registry. It lists **{n_visits} visits**.
+#
+# ### A regular shuttle
+#
+# **{shuttle_visits} of the visits, on {shuttle_dates} different days, were a regular service to and from Alexandria, Louisiana**, mostly Bombardier CRJ-200 jets with {seats} seats. It lands on {shuttle_weekdays} only. A typical visit begins with a landing at about **{arr_med} a.m.** and leaves about **{ground_min} minutes later, near {dep_med} a.m.** The time moves with the day (Eastern time):
+#
+# {weekday_table}
+#
+# This fits Section 3.1, where the typical book-out from Michigan facilities on a group day was about {book_out}, roughly three hours before the shuttle's usual departure.
+#
+# **The planes do not all come straight from Alexandria.** On Sundays they arrived from {sun_from}; on Tuesdays from {tue_from}; on Wednesdays and Thursdays almost always from Alexandria ({wed_aex} of {wed_n} and {thu_aex} of {thu_n}). After Michigan, nearly every flight went on to Alexandria.
+#
+# ### Many aircraft, rotating
+#
+# The shuttle used **{shuttle_tails} different tail numbers** in under three months, and {one_visit_tails} of them appear only once. The most visits by one tail is {max_tail_visits}. Of the {shuttle_tails}, {n_since_may} were registered to new owners between {reg_first} and {reg_last}, 2026 ({n_csi} to CSI Aviation of Texas, {n_bank} to a Utah bank trustee), within days of {cur_after_may}, when the pattern in Section 3.1 changed. We do not know whether the two are related. The airframes are old: among the {n_year} with a year recorded, the median was built in {med_year} (range {min_year} to {max_year}).
+#
+# ### Not only the shuttle
+#
+# {n_other} visits were by other aircraft: {n_737} visits by 737s (on {jet_days}), {n_jpats} visits by a U.S. Marshals Service (JPATS) 737 that flew in from Oklahoma City, and {n_long} stays of more than six hours. {berry_long} of the {n_long} long stays are by one {berry_seats}-seat Berry Aviation turboprop (N584SW) that links Texas border towns with other cities (seen at {berry_places}), staying as long as {berry_max_hours} hours. These do not follow the shuttle's schedule, so a plan built only on the weekday pattern would miss them.
+# %%
+display(Markdown(render_markdown_template("wr-aircraft", ARC, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
+# %%
+_plot = visits[visits["same_day"] & visits["ground_hours"].gt(0) & visits["ground_hours"].le(8)].copy()
+_plot["day"] = _plot["arrival_et"].dt.normalize()
+_days = list(pd.date_range(visits["arrival_et"].min().normalize(), visits["arrival_et"].max().normalize()))
+_ypos = {d: i for i, d in enumerate(_days)}
+_colors = {"Alexandria shuttle": TEAL, "U.S. Marshals (JPATS) 737": "#edae49", "Other jet (737)": RED, "Other (regional jet or turboprop)": GRAY}
+fig, ax = plt.subplots(figsize=(11, 8.5))
+for _, r in _plot.iterrows():
+    ax.plot([r["arr_h"], r["dep_h"]], [_ypos[r["day"]]] * 2, color=_colors[r["aircraft_group"]], lw=5, solid_capstyle="butt", alpha=.9)
+for g, c in _colors.items():
+    ax.plot([], [], color=c, lw=5, label=g)
+ax.set_yticks(range(0, len(_days), 7), [_days[i].strftime("%b %-d") for i in range(0, len(_days), 7)])
+ax.invert_yaxis()
+ax.set_xlim(6, 20)
+ax.set_xticks(range(6, 21, 2), [f"{h % 12 or 12} {'a.m.' if h < 12 else 'p.m.'}" for h in range(6, 21, 2)])
+ax.set_xlabel("Time on the ground at Willow Run (Eastern)")
+ax.set_title("Aircraft on the ground at Willow Run, Oct. 1 to Dec. 20, 2026", loc="left", fontweight="bold")
+ax.grid(axis="x", color="#e6e6e6")
+ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=2)
+ax.spines[["top", "right"]].set_visible(False)
+fig.text(0.01, -0.06, "Each bar is one visit of up to 8 hours that began and ended on the same day; several can share a day.\nSources: Habeas Flight Watch (Nov. 22 onward), CSC ICE Watch observer log (earlier), checked against ADS-B. Longer stays are in the data sheet.", fontsize=8.5, color="#555")
+figman.render(fig, "willow_run_aircraft_visits")
+
+# %% [markdown] tags=["markdown-template:wr-aircraft-limits"]
+# ### 7.1 What to keep in mind
+#
+# - **These are aircraft, not passengers.** The records do not say who was on board or which visits carried detainees.
+# - **The aircraft records cover October to December and the detention records January to August,** so the comparison with book-out times is a consistency check, not a measurement of any one trip.
+# - **A registered owner is not necessarily the operator,** and the window is under three months, so these patterns may not hold in other months.
+#
+# The Data and Methods Guide describes how the records were combined and checked, and what we tried before them.
+# %%
+display(Markdown(render_markdown_template("wr-aircraft-limits", ARC, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+
 # %% [markdown] tags=["markdown-template:wr-limits"]
 # ## What this does and does not show
 #
@@ -952,20 +1099,6 @@ figman.render(fig, "willow_run_match_rate")
 
 # %%
 display(Markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
-
-# %% [markdown] tags=["markdown-template:wr-tracking"]
-# ## Can aircraft tracking tell us more?
-#
-# Not yet. We tried to link the detention records to public aircraft-tracking data (ADS-B and the federal aircraft registry) to say which plane carried a batch of transfers and when it left. Three things came out of that work:
-#
-# - **The tracking data do not identify the aircraft reliably.** Free sources cover the field unevenly, and the planes used for these flights change owners and rotate between tail numbers. A timing rule that looked promising on the days we built it on found nothing better than chance on days it had not seen.
-# - **The day-level checks do hold up.** Texas-bound batches fall on days with a listed Harlingen flight (all 10 such days), and no batch exceeded the seats on the aircraft present. These support the date match above; they do not add precision to it.
-# - **Timing from book-out to book-in is tightly clustered within a day**, but its length is hard to reconcile with the takeoff times in the tracking data, so we draw no conclusion from it.
-#
-# The Data and Methods Guide (Appendices A and B) records what was tried and what to try next. The most useful next step is an independent record of which aircraft left on known dates, such as the tail numbers and times observed by the group photographing flights at Willow Run.
-
-# %%
-display(Markdown(render_markdown_template("wr-tracking", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Exports
@@ -997,7 +1130,7 @@ N_TRANSFERS_ON_FLIGHT_DAYS = len(flight_moves)
 N_PEOPLE_ON_FLIGHT_DAYS = flight_moves["uid"].nunique()
 SOURCE_INPUTS_DIR = ANALYSIS_DIR / "source_inputs"
 SOURCE_INPUTS_DIR.mkdir(exist_ok=True)
-for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md"):
+for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_VISITS_PATH, HABEAS_PATH, HABEAS_METHODS_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md"):
     shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
 print(f"Copied the Willow Run flight inputs to {SOURCE_INPUTS_DIR}")
 
@@ -1012,6 +1145,32 @@ TABLE_DOCS = {
     "willow_run_flights_by_weekday": (
         "Number of dates with at least one outbound segment, by weekday, January through November 2026 (Question 1).",
         {"weekday": "Day of the week.", "flight_days": "Dates in the flight extract with at least one outbound segment on that weekday."}),
+    "willow_run_aircraft_visits": (
+        "One row per aircraft visit to Willow Run from October 1 to December 20, 2026 (Question 7).",
+        {"visit_date": "Date of arrival (Eastern).", "weekday": "Day of the week.", "tail": "Aircraft registration (tail number).",
+         "arrival_et": "Arrival time, Eastern.", "departure_et": "Departure time, Eastern; empty if not recorded.", "ground_hours": "Hours between arrival and departure.",
+         "from_airport": "Airport before the visit (IATA code).", "to_airport": "Airport after the visit; `na` if not recorded.",
+         "source": "`Habeas Flight Watch` (November 22 onward) or `Observer log` (earlier).",
+         "faa_model": "Aircraft model in the FAA registry.", "faa_seats": "Seats listed in the FAA registry for the model.", "faa_year_built": "Year of manufacture in the FAA registry; empty if not recorded.",
+         "registered_owner": "Registered owner in the FAA registry snapshot (often a lessor or trustee, not the operator).", "faa_registered": "Registration date (YYYYMMDD).",
+         "aircraft_type_habeas": "Aircraft type shown by Habeas Flight Watch, when shown.", "operator_habeas": "Operator shown by Habeas Flight Watch, when shown.",
+         "call_sign_in": "Arrival call sign, when shown.", "call_sign_out": "Departure call sign, when shown.",
+         "adsb_tail_seen": "`yes` or `no` if the tail was found on the ground at the field that day in ADS-B data; `not checked` otherwise.",
+         "adsb_minus_record_arrival_min": "ADS-B first ground time minus the record's arrival, in minutes.", "adsb_minus_record_departure_min": "ADS-B last ground time minus the record's departure, in minutes.",
+         "aircraft_group": "Alexandria shuttle (a CRJ-200 with a tail ending AW or ZW, or any aircraft flying to or from Alexandria on a Sunday, Tuesday, Wednesday or Thursday), U.S. Marshals (JPATS) 737, other 737, or other."}),
+    "willow_run_shuttle_by_weekday": (
+        "Typical landing and departure times of the Alexandria shuttle at Willow Run by weekday, October 1 to December 20, 2026 (Question 7).",
+        {"weekday": "Day of the week.", "visits": "Shuttle visits with a closed arrival and departure on the same day, 15 minutes to 6 hours on the ground.",
+         "median_arrival": "Median landing time, Eastern (H:MM).", "median_departure": "Median departure time, Eastern.",
+         "median_minutes_on_ground": "Median minutes between landing and departure.", "earliest_arrival": "Earliest landing time seen that weekday."}),
+    "willow_run_shuttle_routes": (
+        "Airports the Alexandria shuttle arrived from and left for, by weekday (Question 7).",
+        {"weekday": "Day of the week.", "direction": "`Arrived from` or `Left for`.", "airport": "Airport code (IATA); `na` or `not recorded` if missing.",
+         "airport_name": "Airport name where known.", "visits": "Shuttle visits on that weekday with that airport."}),
+    "willow_run_shuttle_fleet": (
+        "Registered owners of the shuttle aircraft seen at Willow Run (Question 7).",
+        {"registered_owner": "Registered owner in the FAA registry snapshot.", "tails": "Number of shuttle tail numbers registered to that owner.",
+         "registered_since_may_2026": "How many of those were registered on or after May 1, 2026."}),
     "willow_run_origin_facilities": (
         "Michigan facilities that sent people to distant states on flight days, with distance to Willow Run and participation in large-group days (Question 3).",
         {"facility_code": "ICE detention facility code.",
@@ -1137,6 +1296,8 @@ report_data_tables = "\n\n".join(
 #
 # **Human Rights First ICE Flight Monitor extract.** Three CSV files and a notes file in `data/yip/`, copied beside this guide in `source_inputs/` so that the exact version used is preserved. The CSV files were **assembled by an AI agent scraping the Flight Monitor's public website**, the [interactive dashboard](https://www.humanrightsfirst.org/ice-flight-monitor-interactive-dashboard) and its [reports page](https://www.humanrightsfirst.org/ice-flight-monitor). They are not an official data release from Human Rights First, and Human Rights First has not reviewed them. Because the dashboard can be revised after it is read, the extract is a snapshot of what the site displayed when it was scraped. The Flight Monitor is a Human Rights First project that continues Thomas Cartwright's tracking of ICE flights. See *How the Willow Run flight extract was produced and checked* below.
 #
+# **Aircraft visit records (Section 7).** Four sources, combined into one visit table in `data/yip/`: a transcription of the Habeas Flight Watch dashboard's 30-day view for Willow Run (November 22 to December 20, retrieved December 22), the observer log of [CSC ICE Watch](https://www.shutthecamps.org/), the Coalition to Shut the Camps volunteer group (October 1 to December 20; volunteer names removed), ADS-B ground tracks from the adsb.lol Parquet mirror used as a check, and a December 2026 snapshot of the FAA aircraft registry for registered owner, model, seats and year built. How they were combined and checked is described in *Aircraft visit records* below.
+#
 # **Census boundary files.** State outlines for the maps come from the Census Bureau's 2023 cartographic boundary file (1:20,000,000), converted to `data/geography/us_state_outlines_2023_20m.json` by `scripts/build_state_outlines.py`.
 
 # %% [markdown] tags=["wr-data-guide:03-flight-extract", "report_internal"]
@@ -1224,7 +1385,9 @@ report_data_tables = "\n\n".join(
 # | Wayne County Airport Authority operational records | Landing and handling records, known federal activity reports, observation rules, possibly tail numbers and times | Requires the Authority to have retained the record; may need FOIA; manifests may not be held | Local official corroboration |
 # | ICE/ERO Air Operations and charter records | Mission records, operators, manifests or passenger totals, routing, contracts | FOIA delay and exemptions; personal information redacted; manifest access uncertain | Best direct federal source |
 # | Deportation Data Project removals table | Person-level removal events with departure date and port of departure | Removal is not the same as a domestic transfer; port values may be imprecise; the project's local copy lacks the removals table | Best person-level removal cross-check |
-# | Local observer logs, photos, video and vehicle counts | Whether people boarded or exited at YIP; buses and vans; aircraft identity; visible loading | Incomplete observation; no authoritative passenger identity or count | Essential validation and context |
+# | Habeas Flight Watch dashboard (30-day airport view) | Per-visit arrival and departure times to the minute, tail number, airports before and after; aircraft type, operator and call sign on a few rows | Transcribed from the page; no bulk download or API verified; 30 days is the widest window verified; drawn from ADS-B Exchange, FAA registrations and public observations, so not independent of those; a stay is an aircraft stop, not evidence of passengers | Primary visit record for the weeks it covers |
+# | FAA aircraft registry (MASTER and ACFTREF files) | Registered owner, model, seats, year built, by N-number or ICAO hex | Current snapshot; registrant is often a lessor or trustee, not the operator; says nothing about where an aircraft flew | Aircraft identity context |
+# | Local observer logs, photos, video and vehicle counts | Whether people boarded or exited at YIP; buses and vans; aircraft identity; visible loading | Incomplete observation; no authoritative passenger identity or count | Essential validation and context; the October to December log is used for visits before November 22 |
 #
 # ### Known gaps and next steps
 #
@@ -1282,16 +1445,48 @@ report_data_tables = "\n\n".join(
 # * The chances are in-sample and have not been tested on later dates. A forward test needs observer logs of loading date, time, facility and number of vehicles.
 # * Counts are of detention records, not vehicles, and do not say who was on any flight.
 
-# %% [markdown] tags=["wr-data-guide:06-data-tables-heading", "report_internal"]
+# %% [markdown] tags=["wr-data-guide:06-aircraft-visits", "report_internal"]
+# ## Aircraft visit records (method, Question 7)
+#
+# **Sources.** The visit table covers October 1 to December 20, 2026 and combines four sources.
+#
+# * **Habeas Flight Watch.** The public dashboard's 30-day airport view for Willow Run (`KYIP`), transcribed by an AI agent from the page on December 22, 2026 (24 stays, no further pages; five detail cards). Each row has the arrival and departure times to the minute in UTC, the airports before and after, and the displayed ground time. Aircraft type, operator and call signs come from the detail cards, so they are filled in on only five rows. The dashboard says it draws on public records including ADS-B Exchange, FAA registrations and observations from public areas, so it is not independent of ADS-B data. We did not find a public API or bulk download, and the site offers only 48-hour, 7-day and 30-day windows. The site's `robots.txt` asks crawlers not to index it, so we did not request other ranges. The retrieval procedure is in `Habeas-Flight-Watch-Extraction-Methods.md` (copied to `source_inputs/`). Its notes flag that the first stay's departure was later than the page's stated retrieval time, to be treated as reported; the record URLs in the file were generated from the page's link pattern and not individually checked, and we do not use them.
+# * **The CSC ICE Watch observer log.** The log kept by [CSC ICE Watch](https://www.shutthecamps.org/), the Coalition to Shut the Camps volunteers who watch Willow Run (53 entries, October 1 to December 20): date, tail number, arrival and departure time, and the airports before and after, with the volunteers' names and notes removed. Times are as written and mix 12-hour and 24-hour formats. It is the visit source for October 1 to November 21. Cite it as the CSC ICE Watch observer log, Coalition to Shut the Camps, https://www.shutthecamps.org/.
+# * **ADS-B (adsb.lol Parquet mirror).** Used as a check, not a source of visits: whether each logged tail was on the ground at the field that day (within 0.04 degrees of the field and at or below 100 feet) and how close its first and last ground rows were to the recorded times.
+# * **FAA aircraft registry.** The December 2026 snapshot (`MASTER.txt` and `ACFTREF.txt`), matched on N-number; 22 of 23 tails matched, and the other is a typo. It gives registered owner, model and seats.
+#
+# **Building the table.** Habeas rows are used as they are from November 22. Observer-log rows are used before that, with these corrections only, each flagged in the `notes` column of the ledger file: the three October 1 rows are moved to the ADS-B times (the log is about two hours later on all three); one row whose logged arrival is after its logged departure takes its arrival from ADS-B; and two tail-number typos in December are replaced by the Habeas tail. Six very short stays (under 15 minutes) that ADS-B shows as about an hour longer are flagged but not changed. The `aircraft_group` column labels a visit "Alexandria shuttle" when the aircraft is a CRJ-200 with a tail ending AW or ZW, or when it flew to or from Alexandria on a Sunday, Tuesday, Wednesday or Thursday; U.S. Marshals (JPATS) aircraft are labeled from the registry owner. Typical times in the report use shuttle visits that began and ended on the same day with 15 minutes to 6 hours on the ground.
+#
+# **Checks.**
+#
+# * ADS-B found the logged tail on the ground at the field on 49 of 53 log rows (92.5 percent). Two of the four misses are probably one-digit typos in the log (N458AW for N468AW, and N468AW for N466AW, on days ADS-B shows the neighboring tail); the other two are Friday 737-family aircraft that adsb.lol did not show at all. One of those two (N595BP, December 18) is a typo for N959BP, which Habeas records on that visit.
+# * Where the Habeas, log and ADS-B times can be compared, arrivals agree to within about a minute (ADS-B minus record: median +0.1 minutes for arrival and +0.8 for departure; 35 of 39 arrivals and 33 of 39 departures within 5 minutes). The log and Habeas agree to the minute on 10 of their 14 shared visits, which suggests the log's times were often taken from a tracking site. One log row (November 28) has a 12-hour slip.
+# * Habeas has 10 visits that the log does not; the log has two rows that are typos for Habeas visits. The log skipped four expected shuttle days (November 12, December 6, 9 and 16), and ADS-B shows a shuttle tail at the field on all four.
+# * The same tail seldom flies on consecutive logged days: of 31 runs, 24 were one day and the longest was four.
+# * About 9 other airliners a day are on the ground at Willow Run (6 on days with no log entry), mostly MD-88s, DC-9s and 737s. Selecting aircraft by type would give many false matches; selecting by tail would not.
+#
+# **Reproducing it.** `scripts/exploratory/build_visit_ledger.py` builds the ledger file `data/yip/yip_visit_ledger_2026-10-01_to_2026-12-20.csv` from the inputs above; its paths are local to the machine it was written on and the ADS-B and registry steps are not scripted in the repository. The notebook reads the ledger file.
+#
+# **Limits.**
+#
+# * Registered owner is the registrant in the snapshot, not the operator. For example, Habeas lists CSI Aviation as the operator of N469AW, which the registry shows under a bank trustee.
+# * The sources are not independent. The CSC ICE Watch log matches the Habeas record to the minute on most visits they share, which suggests many log times were copied from a tracking site. Habeas says it draws on ADS-B Exchange, FAA registrations and public observations, and the tracking sites rest on the same transponder signals, so agreement between them is a consistency check, not independent confirmation. Where records disagreed we used the Habeas record.
+# * The aircraft records cover October to December and the detention records January to August, so the comparison of landing times with book-out times (Section 3.1) is a consistency check, not a measurement of any one trip.
+# * A rule built from book-out times and tracked takeoffs, fixed on early months, did no better than chance on days it had not seen, and the book-out to book-in gap (about 2.5 hours to Louisiana) is hard to reconcile with a three-hour wait before takeoff and a flight of about two and a half hours. We do not use the detention timestamps to say when a bus left or a plane took off (Appendix A).
+# * The day-level checks do hold: all 10 days with a mostly Texas-bound batch have a listed Harlingen flight, and no batch was larger than the seats on the aircraft present (Appendix A).
+# * The window is under three months, with a few days the observers did not log, and the fleet changed owners during it.
+# * Of the 51 visits checked against ADS-B, 2 had a tail it did not see at the field; one looks like a typo. The CSC ICE Watch log has gaps. The ADS-B check read only each day's UTC file, so activity after about 8 p.m. Eastern is not covered. Headcounts in the observers' notes are not used in the report.
+
+# %% [markdown] tags=["wr-data-guide:07-data-tables-heading", "report_internal"]
 # ## Data sheets
 
-# %% [markdown] tags=["wr-data-guide:07-data-tables", "report_internal"]
+# %% [markdown] tags=["wr-data-guide:08-data-tables", "report_internal"]
 # {report_data_tables}
 
-# %% [markdown] tags=["wr-data-guide:08-appendix-tried", "report_internal"]
+# %% [markdown] tags=["wr-data-guide:09-appendix-tried", "report_internal"]
 # ## Appendix A: Aircraft-tracking work and why it fell short
 #
-# **Question.** Can public aircraft-tracking data tell us which aircraft left Willow Run (KYIP) on a flight day, and so tie a batch of Michigan transfers to a particular flight (and, through the aircraft, to a time of departure)? The date match in the main report needs only the flight extract. This appendix covers the attempt to go beyond the date. **Result: not established.** Day-level checks pass; aircraft identification and timing do not. Nothing here changes the main report's findings.
+# **Question.** Can public aircraft-tracking data tell us which aircraft left Willow Run (KYIP) on a flight day, and so tie a batch of Michigan transfers to a particular flight (and, through the aircraft, to a time of departure)? The date match in the main report needs only the flight extract. This appendix covers the attempt to go beyond the date. **Result for January to August: not established.** Day-level checks pass; aircraft identification and timing do not. For October to December the later observer log and Habeas record identify the aircraft directly (see the update at the end of this appendix and Section 7 of the report). Nothing here changes the main report's findings.
 #
 # **Join key.** The ICAO 24-bit hex address (`icao24`) that every ADS-B source reports is the same value as `MODE S CODE HEX` in the FAA registry file `MASTER.txt` (348 of 348 spot-checked aircraft agreed; compare in lowercase). The FAA file gives registered owner and aircraft model (`ACFTREF.txt`, seats). Caveats: the registered owner is often a lessor or trustee; the file is a current snapshot, so owners change (Air Wisconsin CRJ-200s were re-registered to CSI Aviation on 2026-05-02 and 05-06); ADS-B Exchange's `ownop` field is date-correct but only available in its samples.
 #
@@ -1325,7 +1520,7 @@ report_data_tables = "\n\n".join(
 #
 # ### Why it fell short
 #
-# 1. **Aircraft identity is the bottleneck.** The tracking data show many aircraft; nothing in them says which one carried the batch. Owner names are the only handle and they are unstable (lessors, trustees, re-registration), and the fleet rotates tail numbers.
+# 1. **Aircraft identity is the bottleneck (for January to August).** The tracking data show many aircraft; nothing in them says which one carried the batch. Owner names are the only handle and they are unstable (lessors, trustees, re-registration), and the fleet rotates tail numbers.
 # 2. **Coverage is uneven.** The free aggregator data miss some flights and some days, and are poor at low altitude away from the Michigan receivers.
 # 3. **The timestamps are not calibrated.** We do not know what book-out and book-in times mean operationally or the time zone convention of book-in times, and we have no ground-truth flight times to calibrate against.
 # 4. **No ground truth.** The only known-answer checks were the extract itself (a curated list with an undocumented date convention) and OpenSky's estimates. Early results used both as answer keys, which overstated the matches.
@@ -1335,21 +1530,33 @@ report_data_tables = "\n\n".join(
 # * Fix the rule on training days, then test on days it has not seen, with a shuffled baseline and control days with no listed flight.
 # * Do not select aircraft by outside knowledge of the operators; learn them from the data or take them from an independent record (see Appendix B).
 # * Report each result with its chance baseline next to it.
-# * The exploratory scripts used here (candidate matcher, lag extraction, hold-out test) were written in a temporary working folder and are not saved in the repository. The approach is fully described above; the OpenSky fetcher is the only part in the repository.
+# * The exploratory scripts (candidate matcher, lag extraction and similar) are saved under `scripts/exploratory/` with a README; they are not maintained and several still point at the old scratch folder. The hold-out test was run inline and is not saved, but it is fully described above. The OpenSky fetcher is in `scripts/` and `deportation/opensky.py`.
+#
+# ### Update: further records for October to December
+#
+# After the experiments above, two further records of which aircraft landed became available: the CSC ICE Watch observer log (October 1 to December 20) and the Habeas Flight Watch dashboard (November 22 to December 20). Their method and checks are described in "Aircraft visit records" above. What they changed:
+#
+# * **Aircraft identity is no longer the bottleneck for those months.** The visit table has the tail, times, airports and registered owner for each visit. ADS-B found the logged tail at the field on 92.5 percent of log rows, and about 100 percent for the shuttle once two typos are counted, so the free mirror's coverage of the shuttle is good for those months. It may miss some 737-family aircraft (N808TJ on 2026-08-01, and the November 6 and December 18 entries, though the second was a log typo).
+# * **The takeoff proxy is accurate.** The last ground row of the aircraft agrees with Habeas and the log to about one minute, so the earlier 3.8-hour book-out lag was probably affected by the aircraft chosen or by what the book-out time means, not by the takeoff proxy.
+# * **The fleet rotates faster than first thought.** Of 31 runs of the same tail on consecutive logged shuttle days, 24 were one day long; 17 shuttle tails flew in under three months. A tail learned from training days will mostly not be there on test days, which explains the failure of the tail-learning approach in experiment 5.
+# * **Other aircraft use the field.** Visits by a U.S. Marshals (JPATS) 737 (N28252) and by 737s of Eastern Air Express (N959BP, N804TJ), which the flight extract does not list, show that more than one kind of operation passes through Willow Run. The Habeas record also has a Saturday visit (November 28) that the extract lacks, and the extract has no shuttle segment on October 7 although ADS-B confirms the aircraft landed.
+# * **What it does not change.** The records cover October to December and the detention records January to August, so the book-out to takeoff lag still cannot be tested on the same days, and the book-out to book-in conflict (experiment 6) is unresolved.
 
-# %% [markdown] tags=["wr-data-guide:09-appendix-next", "report_internal"]
+# %% [markdown] tags=["wr-data-guide:10-appendix-next", "report_internal"]
 # ## Appendix B: What to try next
 #
-# Ordered by how much each is expected to help. Items 1 to 3 need little or no new data.
+# Ordered by how much each is expected to help. Items 2 to 4 need little or no new data.
 #
-# 1. **An independent record of which aircraft left on known days.** The group photographing flights at Willow Run (CSC) may keep dates, tail numbers, and landing and takeoff times. Even 20 to 30 dates spread over January to August, including after May, would let us (a) check which aircraft the tracking data shows against which was photographed, (b) calibrate the book-out to takeoff lag on known aircraft, and (c) see how the fleet rotates. Photos with a visible tail number are enough; times are valuable.
-# 2. **Ask Human Rights First** how it dates a flight (departure or arrival date, local or UTC), whether it publishes tail numbers, how it treats LADD aircraft, how its extract differs from the published monthly tables, and whether the dashboard covers segments that picked up people outside Michigan.
-# 3. **Resolve the time-zone and meaning of the detention timestamps.** Check the ICE codebook and documentation, and test against dates with a known flight, before reusing any timing result.
-# 4. **Finish the OpenSky fetch** after the daily quota resets: the three no-listed-flight days first (2026-01-09, 07-16, 07-19), then `OPENSKY_CREDENTIALS=<path> PYTHONPATH=. python scripts/fetch_opensky_flights.py --arrivals-only --controls 12` (about 3,560 credits). Then score a route-based rule (the aircraft arrived from the listed previous city) on flight days against control days and report the false-positive rate. Do not treat OpenSky's route estimates as ground truth.
-# 5. **Fill coverage gaps.** An ADS-B receiver near the field (about $300) would give low-altitude and ground coverage for future dates only; check first whether a feeder already covers the airport. Historical days remain limited to the sources above.
-# 6. **Join removals data by day and destination country**, if the ICE removals records include a departure date, to tie Alexandria and Harlingen batch days to removal days. This is a coarse, independent day-level join.
-# 7. **Public-records requests** (later, outside current scope): Wayne County Airport Authority operations, ramp and landing fees, fuel sales and ground-handling records, and any noise-monitoring or flight-tracking system data. The Authority has said it does not have contracts with ICE and that agreements are between carriers and ICE, so records naming the carriers would matter more than airport contracts.
-# 8. **Cross-check against other flight-count trackers** (for example Witness at the Border's monthly ICE Air statistics) as an independent check on the extract's monthly counts.
+# 1. **Habeas Flight Watch history for January to August.** The public dashboard offers only a 30-day window, and its `robots.txt` asks crawlers not to index it, so ask the project (`habeas@lexingtonalarm.org`) for the Willow Run stop history as a file (a request was sent in December 2026; no reply yet), with aircraft type, operator and call sign where they have them. Meanwhile, repeat the 30-day capture at least every 30 days (the procedure is in `Habeas-Flight-Watch-Extraction-Methods.md`; the December 22 capture covers November 22 onward, so the next must happen by about January 20 to avoid a gap), merging on airport, tail and arrival time. With real tails and minute-level times for the months the detention records cover, we could test book-out against takeoff on known aircraft, calibrate the lag, and see how the fleet rotated before October.
+# 2. **Test the shuttle tail pattern on January to August with the ADS-B mirror.** The October to December table suggests a rule that needs no outside owner list: a CRJ-200 with a tail ending AW or ZW on the ground on a Sunday, Tuesday, Wednesday or Thursday morning. Fix the rule on the October to December table, apply it to January to August, check it against the flight extract's dates and against days with no listed flight, and then re-test book-out to takeoff. Count false positives first, since other operators fly similar aircraft. Not yet tried.
+# 3. **Ask Human Rights First** how it dates a flight (departure or arrival date, local or UTC), whether it publishes tail numbers, how it treats LADD aircraft, how its extract differs from the published monthly tables, and whether the dashboard covers segments that picked up people outside Michigan. Also ask why the extract has no segment for the shuttle landing on 2026-10-07 and why the Saturday 2026-11-28 visit is missing; Habeas and ADS-B show both.
+# 4. **Resolve the time-zone and meaning of the detention timestamps.** Check the ICE codebook and documentation, and test against dates with a known flight, before reusing any timing result.
+# 5. **OpenSky fetch (low priority).** The earlier fetch was not completed and now looks unlikely to add much, since the Habeas and observer records cover October to December. The one remaining use is the three days with no listed flight (2026-01-09, 07-16, 07-19), which could be fetched alone after the daily quota resets: `OPENSKY_CREDENTIALS=<path> PYTHONPATH=. python scripts/fetch_opensky_flights.py --arrivals-only` with a date list limited to those days. Do not treat OpenSky's route estimates as ground truth.
+# 6. **Ask CSC ICE Watch** how they record tails and times (several times match a tracking site to the minute), and to keep the log going, filling in the observation column and headcounts. Dated photographs with a visible tail number remain the one truly independent check on the tracking records, and observed headcounts are the only source for how many people were on a flight.
+# 7. **Fill coverage gaps.** An ADS-B receiver near the field (about $300) would give low-altitude and ground coverage for future dates only; check first whether a feeder already covers the airport. Historical days remain limited to the sources above.
+# 8. **Join removals data by day and destination country**, if the ICE removals records include a departure date, to tie Alexandria and Harlingen batch days to removal days. This is a coarse, independent day-level join.
+# 9. **Public-records requests** (later, outside current scope): Wayne County Airport Authority operations, ramp and landing fees, fuel sales and ground-handling records, and any noise-monitoring or flight-tracking system data. The Authority has said it does not have contracts with ICE and that agreements are between carriers and ICE, so records naming the carriers would matter more than airport contracts.
+# 10. **Cross-check against other flight-count trackers** (for example Witness at the Border's monthly ICE Air statistics) as an independent check on the extract's monthly counts.
 #
 # **Open questions to carry forward:** why the three large batch days without a listed flight happened; whether the four days listing a next city other than Alexandria or Harlingen had a second flight; what book-out and book-in times mean; and whether the takeoff proxy is valid.
 
