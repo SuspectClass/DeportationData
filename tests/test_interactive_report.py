@@ -1,15 +1,17 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_interactive_report.py
 import json
 import nbformat
 import pytest
 from IPython.core.interactiveshell import InteractiveShell
 
-from notebook_project.config import Report
-from notebook_project.interactive_report import InteractiveReport
-from notebook_project.run_manifest import INTERACTIVE, SCHEMA_VERSION
+from deportation.config import Report
+from deportation.interactive_report import InteractiveReport
+from deportation.run_manifest import INTERACTIVE, SCHEMA_VERSION
 
 REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
                 required_templates=["intro"])
-SETUP = "from notebook_project.report_display import markdown"
+SETUP = "from deportation.report_display import markdown"
 INTRO = 'markdown("Hello **world**", "intro")'
 
 
@@ -17,7 +19,7 @@ INTRO = 'markdown("Hello **world**", "intro")'
 def shell():
     shell = InteractiveShell.instance()
     yield shell
-    previous = getattr(shell, "_notebook_project_report_capture", None)
+    previous = getattr(shell, "_deportation_report_capture", None)
     if previous is not None:
         previous.close()
 

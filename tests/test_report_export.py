@@ -1,7 +1,9 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_report_export.py
 import nbformat
 import pytest
-from notebook_project.report_export import export_notebook
-from notebook_project.report_display import MIME
+from deportation.report_export import export_notebook
+from deportation.report_display import MIME
 from tests.conftest import FIGURES, TABLES
 
 
@@ -39,7 +41,7 @@ def test_export_fails_for_incomplete_notebook(executed, report, tmp_path, fault)
 
 
 def test_missing_pandoc(monkeypatch, executed, report, tmp_path):
-    monkeypatch.setattr("notebook_project.data_methods_export.shutil.which", lambda _: None)
+    monkeypatch.setattr("deportation.data_methods_export.shutil.which", lambda _: None)
     with pytest.raises(RuntimeError, match="Pandoc"):
         export_report(executed, tmp_path / "absent", report)
 

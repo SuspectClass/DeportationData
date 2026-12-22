@@ -1,11 +1,13 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/conftest.py
 import matplotlib
 matplotlib.use("Agg")
 from pathlib import Path
 import shutil
 import nbformat
 import pytest
-from notebook_project.config import load_report
-from notebook_project.report_display import MIME
+from deportation.config import load_report
+from deportation.report_display import MIME
 
 # What the fixture notebook renders (nothing declares them: the exporter writes each where it is rendered).
 TABLES = ("election_summary", "precinct_summary")
@@ -16,7 +18,7 @@ FIGURES = ("election_participation", "precinct_participation")
 def _no_inherited_guide_location(monkeypatch):
     """A run looks up the guide's publication in the checkout's config, which may name a Google Drive folder; tests
     that run the report give it themselves (or test the lookup directly)."""
-    monkeypatch.setattr("notebook_project.runner.guide_publication", lambda *args: "")
+    monkeypatch.setattr("deportation.runner.guide_publication", lambda *args: "")
 
 
 @pytest.fixture
@@ -76,7 +78,7 @@ def executed(tmp_path, report):
 @pytest.fixture
 def adapter(tmp_path):
     """A snapshot adapter for a small throwaway project with one report, "demo"."""
-    from notebook_project.snapshot_adapter import SnapshotAdapter
+    from deportation.snapshot_adapter import SnapshotAdapter
     from tests.demo_project import CONFIG
 
     root = tmp_path / "code"

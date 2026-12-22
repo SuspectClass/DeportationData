@@ -1,9 +1,11 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_deferred_markdown.py
 import nbformat
 import pytest
 
-from notebook_project import deferred_markdown
-from notebook_project.report_display import MIME, deferred_markdown as publish
-from notebook_project.report_export import export_notebook
+from deportation import deferred_markdown
+from deportation.report_display import MIME, deferred_markdown as publish
+from deportation.report_export import export_notebook
 
 
 def export_report(path, destination, report):
@@ -51,7 +53,7 @@ def test_every_slot_needs_exactly_one_value_and_every_value_a_slot():
 
 def test_deferred_markdown_publishes_a_deferred_payload_with_a_preview(monkeypatch):
     seen = []
-    monkeypatch.setattr("notebook_project.report_display.emit", lambda payload, **kwargs: seen.append((payload, kwargs)))
+    monkeypatch.setattr("deportation.report_display.emit", lambda payload, **kwargs: seen.append((payload, kwargs)))
     publish("Final", "summary")
     publish("", "off")
     assert seen == [({"kind": "deferred", "name": "summary", "text": "Final"}, {"text/markdown": "Final"}),

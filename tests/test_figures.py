@@ -1,11 +1,13 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_figures.py
 import pytest
-from notebook_project.figures import FigureManager
+from deportation.figures import FigureManager
 
 
 def test_figure_identity_and_numbering(monkeypatch):
     import matplotlib.pyplot as plt
     payloads = []
-    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: payloads.append(payload))
+    monkeypatch.setattr("deportation.figures.emit", lambda payload, **kwargs: payloads.append(payload))
     manager = FigureManager()
     fig, ax = plt.subplots()
     ax.set_title("Synthetic count")
@@ -18,7 +20,7 @@ def test_figure_identity_and_numbering(monkeypatch):
 
 def test_alt_text_is_given_where_the_figure_is_rendered(monkeypatch):
     payloads = []
-    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: payloads.append(payload))
+    monkeypatch.setattr("deportation.figures.emit", lambda payload, **kwargs: payloads.append(payload))
     manager = FigureManager()
     manager.render(_figure(), "inline", alt_text="Written beside the plot")
     assert payloads[0]["alt"] == "Written beside the plot"
@@ -29,7 +31,7 @@ def test_alt_text_is_given_where_the_figure_is_rendered(monkeypatch):
 
 def test_rerendering_a_figure_keeps_its_number_and_replaces_it(monkeypatch):
     payloads = []
-    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: payloads.append(payload))
+    monkeypatch.setattr("deportation.figures.emit", lambda payload, **kwargs: payloads.append(payload))
     manager = FigureManager()
     for name in ("a", "b", "a", "a", "b"):  # a notebook run again, cell by cell, in any order
         fig = _figure()
@@ -55,7 +57,7 @@ def _png_dpi(data):
 def test_figure_payload_uses_configurable_dpi(monkeypatch):
     import base64
     payloads = []
-    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: payloads.append(payload))
+    monkeypatch.setattr("deportation.figures.emit", lambda payload, **kwargs: payloads.append(payload))
     for dpi in (180, 100):
         FigureManager(dpi=dpi).render(_figure(), "a", alt_text="alt")
         assert round(_png_dpi(base64.b64decode(payloads[-1]["png"]))[0]) == dpi
@@ -64,7 +66,7 @@ def test_figure_payload_uses_configurable_dpi(monkeypatch):
 
 
 def test_figure_export_dir_writes_numbered_and_unnumbered(monkeypatch, tmp_path):
-    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: None)
+    monkeypatch.setattr("deportation.figures.emit", lambda payload, **kwargs: None)
     manager = FigureManager(export_dir=tmp_path / "out")
     manager.render(_figure(), "a", alt_text="alt")
     assert (tmp_path / "out" / "a.png").is_file()

@@ -1,11 +1,13 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_report_display.py
 import pytest
-from notebook_project.report_display import ReportDisplay, table
+from deportation.report_display import ReportDisplay, table
 
 
 def test_table_escaping_and_caption_counter(monkeypatch):
     import pandas as pd
     payloads = []
-    monkeypatch.setattr("notebook_project.report_display.emit", lambda payload, **kwargs: payloads.append(payload))
+    monkeypatch.setattr("deportation.report_display.emit", lambda payload, **kwargs: payloads.append(payload))
     table(pd.DataFrame({"Label": ["A|B", "line\nbreak", None]}), "escape_test")
     assert "A\\|B" in payloads[0]["text"]
     assert "line<br>break" in payloads[0]["text"]
@@ -19,8 +21,8 @@ def test_table_escaping_and_caption_counter(monkeypatch):
 @pytest.fixture
 def emitted(monkeypatch):
     payloads = []
-    monkeypatch.setattr("notebook_project.report_display.emit", lambda payload, **kwargs: payloads.append(payload))
-    monkeypatch.setattr("notebook_project.report_display.display", lambda *args, **kwargs: payloads.append({"kind": "notebook-only"}))
+    monkeypatch.setattr("deportation.report_display.emit", lambda payload, **kwargs: payloads.append(payload))
+    monkeypatch.setattr("deportation.report_display.display", lambda *args, **kwargs: payloads.append({"kind": "notebook-only"}))
     return payloads
 
 

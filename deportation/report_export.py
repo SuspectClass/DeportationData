@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/report_export.py
 """Write a report from a notebook (its cells with their outputs), using only explicitly identified outputs."""
 import base64
 from copy import deepcopy
