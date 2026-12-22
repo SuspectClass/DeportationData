@@ -34,7 +34,7 @@ input_root = ".."
 output_root = "../exports"
 required_templates = []
 
-# Settings of the snapshot tool (template feature `baselines`); the project does not use it yet.
+# Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
 [snapshot]
 png = "pixels"
