@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/table_metadata.py
 """Small, metadata-aware helpers for analyst-facing tabular exports.
 
 The :class:`Table` object deliberately stays independent of pandas schema
@@ -29,12 +31,15 @@ class Column:
         Plain-language explanation of what the field means to an analyst.
     derivation:
         Optional explanation of how the value was derived, including relevant
-        DeportationData source field names.
+        source field names.
+    unit:
+        Optional unit or rounding note, for example ``percent (0-100), one decimal``.
     """
 
     name: str
     description: str
     derivation: str = ""
+    unit: str = ""
 
 
 class Table:
@@ -46,10 +51,15 @@ class Table:
     :meth:`to_csv` at the export boundary.
     """
 
-    def __init__(self, name: str, description: str):
-        """Create a table contract with no registered columns."""
+    def __init__(self, name: str, description: str, artifact: str = ""):
+        """Create a table contract with no registered columns.
+
+        ``description`` states the table's grain; ``artifact`` is the optional
+        path of the exported file, relative to the run directory.
+        """
         self.name = name
         self.description = description
+        self.artifact = artifact
         self.columns: "OrderedDict[str, Column]" = OrderedDict()
 
     def add_column(self, column: Column) -> "Table":
@@ -119,3 +129,23 @@ class Table:
         if output is not None:
             output.write(text)
         return text
+
+    def guide_markdown(self) -> str:
+        """Render this contract as Data and Methods Guide Markdown.
+
+        States the table name, grain and artifact path, then each column in
+        export order with its description, unit/rounding and derivation. The
+        text comes from the same metadata that :meth:`validate` enforces.
+        """
+        lines = [f"Table `{self.name}`: {self.description}"]
+        if self.artifact:
+            lines.append(f"Artifact: `{self.artifact}`.")
+        lines.append("")
+        for column in self.columns.values():
+            text = f"* **`{column.name}`**: {column.description}"
+            if column.unit:
+                text += f" Unit: {column.unit}."
+            if column.derivation:
+                text += f" Derivation: {column.derivation}"
+            lines.append(text)
+        return "\n".join(lines)

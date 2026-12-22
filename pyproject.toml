@@ -86,6 +86,14 @@ help = "Compare two existing notebook baseline captures."
 cmd = "deportation-notebook-baseline html"
 help = "Generate an HTML review for two existing baseline captures."
 
+[tool.poe.tasks.sync]
+cmd = "jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py"
+help = "Sync each notebook's .py source and .ipynb working copy (Jupytext)."
+
+[tool.poe.tasks.notebook]
+cmd = "jupyter lab"
+help = "Open JupyterLab on the project's notebooks."
+
 [tool.poe.tasks.enable-hooks]
 cmd = "pre-commit install"
 help = "Enable this repository's Git commit and push hooks."

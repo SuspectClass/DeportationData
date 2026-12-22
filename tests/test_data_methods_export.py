@@ -1,3 +1,5 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_data_methods_export.py
 """Tests for report-independent guide export and Word formatting."""
 
 import subprocess
@@ -88,3 +90,16 @@ def test_word_formatter_preserves_parts_and_applies_explicit_figure_descriptions
             assert len(row.findall(f'{{{W}}}trPr/{{{W}}}cantSplit')) == 1
         assert archive.read('other-part.xml') == b'unchanged'
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_one_pandoc_call_serves_the_report_and_the_guide(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(data_methods_export.subprocess, 'run', lambda command, **kwargs: calls.append((command, kwargs)))
+    data_methods_export.markdown_to_docx('/test/pandoc', 'text', tmp_path / 'report.docx', resource_path=tmp_path)
+    data_methods_export.markdown_to_docx('/test/pandoc', 'text', tmp_path / 'guide.docx', title='A Guide')
+    report, guide = (command for command, _ in calls)
+    for command in (report, guide):  # alt text is never repeated as a caption
+        assert command[:3] == ['/test/pandoc', '--from=markdown-implicit_figures', '--to=docx']
+    assert f'--resource-path={tmp_path}' in report and not any(a.startswith('--metadata') for a in report)
+    assert '--metadata=title:A Guide' in guide and not any(a.startswith('--resource-path') for a in guide)
+    assert all(kwargs == {'input': 'text', 'text': True, 'check': True} for _, kwargs in calls)

@@ -1,0 +1,7 @@
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/jupytext.toml
+formats = "ipynb,py:percent"
+cell_metadata_filter = "tags"
+# The kernel's display name differs between machines and JupyterLab rewrites it on every
+# save, which would change the tracked .py. Keep it out of the .py header.
+notebook_metadata_filter = "-kernelspec"
