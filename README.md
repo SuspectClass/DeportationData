@@ -144,8 +144,7 @@ Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### 4. Headless notebook execution
 
-The integration test and baseline tool execute both report notebooks in fresh
-kernels. To run one notebook manually, first materialize its `.ipynb` and use:
+The snapshot and baseline tools execute the report notebooks in fresh kernels. To run one notebook manually, first materialize its `.ipynb` and use:
 
 ```bash
 poetry run jupyter nbconvert --to notebook --execute \
@@ -408,13 +407,6 @@ unit tests, and then repeats the notebook baseline. The baseline step needs the
 local report inputs, creates a timestamped capture, and updates `.latest`; it
 does not promote that run to `.current`. The static-only task is useful when
 you want a quick check without executing the reports.
-
-The full notebook execution test uses [Papermill](https://papermill.readthedocs.io/)
-and is marked as an integration test because it requires the local source data:
-
-```bash
-poetry run poe integration
-```
 
 ### Ruff
 

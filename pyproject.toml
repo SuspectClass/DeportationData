@@ -62,10 +62,6 @@ help = "Run static checks, unit tests, and the notebook baseline repeat."
 cmd = "pytest"
 help = "Run the unit test suite."
 
-[tool.poe.tasks.integration]
-cmd = "pytest -m integration tests/test_notebook.py"
-help = "Execute the notebook integration test (requires local source data)."
-
 [tool.poe.tasks.baseline]
 cmd = "deportation-notebook-baseline repeat"
 help = "Repeat the reports and compare against the current notebook baseline."
