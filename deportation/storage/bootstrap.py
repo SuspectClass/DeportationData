@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/bootstrap.py
 """The one line that reproduces a publication from nothing.
 
@@ -8,7 +8,7 @@ it came from. It is given that same ref (to fetch `scripts/bootstrap.py` at) and
 
 from __future__ import annotations
 
-REPOSITORY = "SuspectClass/ScottDataNotebookTemplate"  # a project made from the template changes this to its own, and in scripts/bootstrap.sh
+REPOSITORY = "SuspectClass/DeportationData"  # a project made from the template changes this to its own, and in scripts/bootstrap.sh
 RAW = f"https://raw.githubusercontent.com/{REPOSITORY}"
 
 

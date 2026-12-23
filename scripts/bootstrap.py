@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
@@ -6,7 +6,7 @@ This file is standalone (Python standard library only), because it runs before a
 project is installed. It is run through `scripts/bootstrap.sh`, which checks Python is there, fetches
 this file at the tag or commit it is given, and passes on the rest. A push prints the whole line:
 
-    curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
+    curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/DeportationData/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
     ... | sh -s -- <ref> '<publication>' --into ~/reproduce-check --no-run
 
 Everything goes in one new folder, by default `./reproduce-<run id>` in the folder it is run from.
@@ -47,12 +47,12 @@ from typing import Any, BinaryIO
 
 # The only place code is cloned from. A project made from the template sets this and the same name in
 # scripts/bootstrap.sh and src/notebook_project/storage/bootstrap.py to its own repository.
-REPOSITORY = "https://github.com/SuspectClass/ScottDataNotebookTemplate.git"
+REPOSITORY = "https://github.com/SuspectClass/DeportationData.git"
 SCHEMA = 1  # the publication.json this script understands
 DRIVE_URL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"  # no sign-in
 API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"  # with a token
 SIGN_IN = "Can't read the published data: Google asked for a sign-in."
-HELP_URL = "https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/main/README.md#a-folder-that-is-not-shared-publicly"
+HELP_URL = "https://github.com/SuspectClass/DeportationData/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 TOKEN_VARIABLE = "GOOGLE_ACCESS_TOKEN"
 
 TOOLS = {
