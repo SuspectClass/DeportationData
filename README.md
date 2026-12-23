@@ -379,6 +379,37 @@ Township aliases retain their explicit county assignments and match types;
 these are name-based classifications using 2020 reference geography, not exact
 arrest-address geocoding.
 
+## Running a report as a sealed run
+
+`poe execute` runs one report from the top in a fresh kernel and puts its files, sealed with a
+`manifest.json`, in the report's one folder, `exports/<report id>/` (the same folder an interactive session
+writes to; there are no timestamped copies):
+
+```bash
+poetry run poe clean-exports --report analysis-macomb                  # first: removes ../exports/analysis-macomb
+poetry run poe execute --report analysis-macomb --output-root ../exports
+poetry run poe compare-exports <an earlier sealed folder>              # compare a run with the report's exports
+```
+
+Read before running it:
+
+- `--report` is required (`execute` and `clean-exports` refuse without it).
+- The git working tree must be clean (anything modified, staged or untracked and not ignored makes the run
+  `unclean`, and a published run must be clean), and the installed packages must match `poetry.lock` (`poetry sync`).
+- The folder should be empty: files the run did not write (older exports, a Word `~$` lock file) make its status
+  `mixed`, which cannot be published. `clean-exports` deletes the whole report folder, including anything you made
+  by hand there, so do not run it casually over interactive work.
+- Running the notebook interactively afterwards writes into the same folder and makes it `mixed` again; run
+  `clean-exports` and `execute` again to get a `complete` folder.
+- A run records its settings, inputs, git state and a hash of every file; it reads the inputs in place. The run
+  is a long one for the larger reports.
+- To try a run without touching `../exports`, use a folder inside the checkout that Git ignores, for example
+  `--output-root .runs-scratch`.
+
+`poe publications` (publish a sealed folder to a folder or Google Drive, fetch it back, verify it), `poe reproduce`,
+`poe checkout-run` and `poe gdrive-login` are in place but not set up: no location is configured, and the
+optional Google packages are not installed. `poe data` exists but this project does not publish its inputs.
+
 ## Spreadsheet Exports
 
 The Pax notebook writes the common tab-separated extracts to `exports/analysis-1/`
