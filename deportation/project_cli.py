@@ -72,6 +72,12 @@ def require_report(command: str, argv: list[str]) -> bool:
 
 def run_template_cli(argv: list[str]) -> int:
     """The template's `cli.main`, which reads `sys.argv`."""
+    command, rest = argv[0], argv[1:]
+    given = [index for index, argument in enumerate(rest) if argument == "--project-root" or argument.startswith("--project-root=")]
+    if given:  # the template's command takes it before the subcommand; accept it after, like the others
+        index = given[0]
+        width = 1 if "=" in rest[index] or index + 1 >= len(rest) else 2
+        argv = [*rest[index:index + width], command, *rest[:index], *rest[index + width:]]
     saved = sys.argv
     sys.argv = ["deportation", *argv]
     try:
