@@ -14,6 +14,8 @@ dependencies = [
     "scipy>=1.15.0,<1.18.0; python_version < '3.12'",
     "scipy>=1.18.0,<2.0.0; python_version >= '3.12'",
     "tqdm>=4.67.0,<5.0.0",
+    "google-api-python-client (>=2,<3)",
+    "google-auth-oauthlib (>=1,<2)",
 ]
 
 [project.scripts]
@@ -41,11 +43,19 @@ pre-commit = ">=3.2,<5.0"
 
 [tool.poe.tasks.publish]
 cmd = "deportation-publish publish"
-help = "Plan a publication (requires --dry-run); forwards CLI arguments."
+help = "Publish originals to a new Drive folder, or preview with --dry-run."
+
+[tool.poe.tasks.publish-auth]
+cmd = "deportation-publish auth"
+help = "Log in to Google Drive with a desktop OAuth client."
 
 [tool.poe.tasks.publish-validate]
 cmd = "deportation-publish validate"
-help = "Validate a draft publication manifest."
+help = "Validate a publication manifest or plan."
+
+[tool.poe.tasks.publish-verify]
+cmd = "deportation-publish verify"
+help = "Compare local/Drive files by folder ID or published manifest."
 
 [tool.poe.tasks.lint]
 cmd = "ruff check"

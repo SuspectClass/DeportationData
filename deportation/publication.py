@@ -1,7 +1,7 @@
-"""Portable publication inventories and local-only export planning.
+"""Portable publication inventories, export planning, and Drive publishing.
 
-No Drive calls are made by this module. A prior manifest describes expected
-remote state, not independently verified current Drive contents.
+Dry runs never contact Drive. A prior manifest describes expected remote state,
+not independently verified current Drive contents.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 
 class ManifestError(ValueError):
@@ -48,12 +49,13 @@ def _path(value):
 
 
 def validate_manifest(value: object) -> dict:
-    """Validate the v1 draft contract; reject unknown fields and unsafe paths."""
-    _keys(value, ('schema_version', 'state', 'source', 'inputs', 'outputs', 'conversion_requested'))
+    """Validate the v1 contract; reject unknown fields and unsafe paths."""
+    _keys(value, ('schema_version', 'state', 'source', 'inputs', 'outputs', 'conversion_requested'),
+          ('publication',))
     assert isinstance(value, dict)
     _require(type(value['schema_version']) is int and value['schema_version'] == 1,
              'Unsupported schema_version (expected 1)')
-    _require(value['state'] == 'draft', 'Only draft manifests are supported in this version')
+    _require(value['state'] in ('draft', 'published'), 'Unsupported manifest state')
     _require(type(value['conversion_requested']) is bool, 'conversion_requested must be boolean')
     source = value['source']
     _keys(source, ('repository', 'git_commit', 'dirty', 'status'))
@@ -88,6 +90,28 @@ def validate_manifest(value: object) -> dict:
             if 'file_id' in entry:
                 _require(isinstance(entry['file_id'], str) and bool(entry['file_id'].strip()),
                          'file_id must be a nonempty string')
+    if value['state'] == 'published':
+        _require('publication' in value, 'Published manifest requires publication metadata')
+        publication = value['publication']
+        _keys(publication, ('id', 'created_at', 'originals_folder_id', 'manifest_file_id',
+                            'integrity', 'reproducible'), ('updated_at',))
+        for key in ('id', 'created_at', 'originals_folder_id', 'manifest_file_id', 'updated_at'):
+            if key not in publication:
+                continue
+            _require(isinstance(publication[key], str) and bool(publication[key].strip()),
+                     f'publication.{key} must be a nonempty string')
+        _require(publication['integrity'] == 'sha256-verified'
+                 and publication['reproducible'] is False,
+                 'Published originals must be verified; full reproduction is not implemented')
+        _require(value['outputs']['folder_id'] is not None
+                 and all('file_id' in entry for entry in value['outputs']['files']),
+                 'Published originals require remote folder and file IDs')
+        _require(all('file_id' in entry for entry in value['inputs']['files']),
+                 'Published inputs require remote file IDs')
+        _require(value['conversion_requested'] is False,
+                 'Published browsing copies are not implemented yet')
+    else:
+        _require('publication' not in value, 'Draft cannot contain completed publication metadata')
     return value
 
 
@@ -110,16 +134,24 @@ def validate_document(path: Path) -> dict:
     """Accept CLI output or a standalone manifest; validate manifest structure."""
     value = _load_json(path)
     wrapped = isinstance(value, dict) and 'manifest' in value
+    kind = 'manifest'
     if wrapped:
-        _keys(value, ('dry_run', 'remote_checked', 'reproducible', 'blockers', 'actions', 'manifest'))
-        _require(value['dry_run'] is True and value['remote_checked'] is False
-                 and value['reproducible'] is False, 'Unsupported publication plan flags')
-        _require(isinstance(value['actions'], list) and isinstance(value['blockers'], list),
-                 'Plan actions and blockers must be lists')
+        if value.get('dry_run') is True:
+            _keys(value, ('dry_run', 'remote_checked', 'reproducible', 'blockers', 'actions', 'manifest'))
+            _require(value['remote_checked'] is False and value['reproducible'] is False,
+                     'Unsupported publication plan flags')
+            _require(isinstance(value['actions'], list) and isinstance(value['blockers'], list),
+                     'Plan actions and blockers must be lists')
+            kind = 'publication plan'
+        else:
+            _keys(value, ('dry_run', 'remote_checked', 'reproducible', 'folder_id', 'folder_url',
+                          'manifest_file_id', 'manifest'))
+            _require(value['dry_run'] is False and value['remote_checked'] is True
+                     and value['reproducible'] is False, 'Unsupported publication result flags')
+            kind = 'publication result'
         value = value['manifest']
     validate_manifest(value)
-    return {'valid': True, 'state': 'draft', 'validated': 'manifest structure',
-            'input': 'publication plan' if wrapped else 'manifest'}
+    return {'valid': True, 'state': value['state'], 'validated': 'manifest structure', 'input': kind}
 
 
 def inventory(root: Path) -> list[dict]:
@@ -225,32 +257,79 @@ def save_manifest(manifest: dict, directory: Path) -> Path:
 
 
 def main() -> None:
+    result: dict[str, Any]
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    auth = commands.add_parser('auth', help='Log in to Google Drive using a desktop OAuth client')
+    auth.add_argument('--client-secrets', type=Path, required=True)
+    auth.add_argument('--token-file', type=Path)
     validate = commands.add_parser('validate', help='Validate the manifest in a draft or publication plan')
     validate.add_argument('manifest', type=Path, help='JSON file, or - for stdin')
-    publish = commands.add_parser('publish', help='Plan local export without contacting Drive')
+    publish = commands.add_parser('publish', help='Publish originals to a new Drive folder, or preview')
     publish.add_argument('outputs', type=Path)
     publish.add_argument('--output-dir', type=Path,
-                         help='Optional proposed local directory for publication.json')
+                         help='Local manifest/recovery directory; required except for dry runs')
     publish.add_argument('--dry-run', action='store_true',
                          help='Print a plan without writing files or contacting Drive')
     publish.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[1])
     publish.add_argument('--inputs', type=Path)
     publish.add_argument('--input-folder-id')
     publish.add_argument('--output-folder-id')
+    publish.add_argument('--drive-parent', help='Parent Drive folder ID or URL for a new publication')
+    publish.add_argument('--folder-name', help='Name of the new publication folder')
+    publish.add_argument('--token-file', type=Path)
+    publish.add_argument('--resume', action='store_true', help='Resume using --output-dir/upload-state.json')
     publish.add_argument('--previous-manifest', type=Path)
     publish.add_argument('--allow-dirty', action='store_true')
     publish.add_argument('--convert', action='store_true')
     publish.add_argument('--manifest-only', action='store_true',
                          help='Print only the draft manifest (for saving and validation)')
+    verify = commands.add_parser('verify', help='Verify local/Drive files by folder or publication manifest')
+    verify.add_argument('local', type=Path, nargs='?', help='Optional local folder to compare')
+    verify.add_argument('--drive-folder', help='Drive folder ID or URL (folder mode)')
+    verify.add_argument('--manifest', type=Path,
+                        help='Published manifest; verifies its recorded Drive file IDs and checksums')
+    verify.add_argument('--token-file', type=Path)
+    verify.add_argument('--report', type=Path, help='Optional local path for the JSON verification report')
     args = parser.parse_args()
+    verification_failed = False
     try:
-        if args.command == 'validate':
+        if args.command == 'auth':
+            from .drive_transport import DEFAULT_TOKEN, authenticate
+            authenticate(args.client_secrets, args.token_file or DEFAULT_TOKEN)
+            result = {'authenticated': True}
+        elif args.command == 'validate':
             result = validate_document(args.manifest)
+        elif args.command == 'verify':
+            from .drive_transport import DEFAULT_TOKEN, DriveTransport, folder_id
+            from .drive_publication import verify_folder, verify_manifest
+            drive = DriveTransport.from_token(args.token_file or DEFAULT_TOKEN)
+            if args.manifest:
+                _require(not args.drive_folder,
+                         '--drive-folder is only used without --manifest')
+                result = verify_manifest(drive, args.manifest, args.local)
+            else:
+                _require(args.local is not None and args.drive_folder,
+                         'Provide LOCAL --drive-folder, or --manifest [LOCAL]')
+                assert args.local is not None and args.drive_folder is not None
+                result = verify_folder(drive, args.local, folder_id(args.drive_folder))
+            verification_failed = not result['verified']
         else:
-            _require(args.dry_run,
-                     'Publishing without --dry-run is not implemented yet; no files were written.')
+            if not args.dry_run:
+                _require(args.output_dir is not None,
+                         'Publishing requires --output-dir for the manifest and recovery journal')
+                if args.previous_manifest:
+                    _require(bool(args.output_folder_id),
+                             'Updating a publication requires --output-folder-id')
+                else:
+                    _require(bool(args.drive_parent and args.folder_name),
+                             'Creating a publication requires --drive-parent and --folder-name')
+                _require(not args.convert, '--convert is not implemented yet; use --dry-run to preview conversions')
+                _require(bool(args.previous_manifest) == bool(args.output_folder_id),
+                         'Updating a publication requires both --previous-manifest and --output-folder-id')
+            if args.output_folder_id:
+                from .drive_transport import folder_id
+                args.output_folder_id = folder_id(args.output_folder_id)
             if args.output_dir is not None:
                 destination = args.output_dir.expanduser().resolve()
                 for source in (args.outputs, args.inputs):
@@ -263,17 +342,59 @@ def main() -> None:
                 if destination.exists():
                     _require(destination.is_dir(),
                              f'Output destination must be a directory: {destination}')
+                    if not args.dry_run and not args.resume:
+                        _require(not any(destination.iterdir()),
+                                 f'Output directory must be empty: {destination}')
             manifest = build_manifest(args.repo, args.outputs, inputs=args.inputs,
                                       input_folder_id=args.input_folder_id,
                                       output_folder_id=args.output_folder_id,
                                       allow_dirty=args.allow_dirty, convert=args.convert)
             previous = load_manifest(args.previous_manifest) if args.previous_manifest else None
             result = export_plan(manifest, previous)
+            if args.dry_run and args.drive_parent:
+                from .drive_transport import folder_id
+                _require(bool(args.folder_name and args.folder_name.strip()),
+                         '--drive-parent requires --folder-name')
+                print(f'Would create Drive folder {args.folder_name!r} under '
+                      f'{folder_id(args.drive_parent)}', file=sys.stderr)
+            if not args.dry_run:
+                from .drive_publication import publish_originals, update_publication
+                from .drive_transport import DEFAULT_TOKEN, DriveTransport, folder_id
+                drive = DriveTransport.from_token(args.token_file or DEFAULT_TOKEN)
+                if args.previous_manifest:
+                    result = update_publication(
+                        drive, manifest, load_manifest(args.previous_manifest),
+                        args.previous_manifest, args.outputs, args.output_dir,
+                        folder_id(args.output_folder_id), resume=args.resume)
+                else:
+                    parent_id = folder_id(args.drive_parent)
+                    result = publish_originals(drive, manifest, args.outputs, args.output_dir,
+                                               parent_id, args.folder_name, resume=args.resume)
+                manifest = result['manifest']
             if args.manifest_only:
                 result = manifest
+        if args.command == 'verify' and args.report:
+            from .drive_transport import atomic_json
+            atomic_json(args.report.expanduser(), result)
         print(json.dumps(result, indent=2, sort_keys=True))
+        if verification_failed:
+            raise SystemExit(1)
     except (ManifestError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'Publication error: {error}', file=sys.stderr)
+        raise SystemExit(2) from None
+    except Exception as error:
+        # Google HTTP/auth errors can embed credential-bearing request URLs.
+        # Keep their raw representation out of logs; preserve the traceback
+        # only for unexpected programming errors.
+        from google.auth.exceptions import GoogleAuthError
+        from googleapiclient.errors import HttpError
+        if isinstance(error, HttpError):
+            print(f'Publication error: Google Drive HTTP {error.resp.status}. '
+                  'Check folder access/API setup; use --resume after correcting the problem.', file=sys.stderr)
+        elif isinstance(error, GoogleAuthError):
+            print('Publication error: Google login failed; run poe publish-auth again.', file=sys.stderr)
+        else:
+            raise
         raise SystemExit(2) from None
 
 

@@ -557,56 +557,179 @@ Phase 0 capture at `.notebook-baselines/pre-refactor-1` as its starting point.
 - **Methodology Preprint**: [Graeme Blair, David Hausman, Phil Neff](https://deportationdata.org/docs/ice/ice-data-preprint.pdf)
 - **Deportation Data Project**: [https://deportationdata.org](https://deportationdata.org)
 
-## Publication manifest and exporter dry run
+## Google Drive publication
 
-The local-only publication CLI inventories originals with streaming SHA-256 and
-records the full Git commit hash. It rejects staged, unstaged, and untracked files
-in the source repository by default (Git-ignored files do not count). Use
-`--allow-dirty` to proceed with an explicitly recorded dirty-source warning.
-These drafts are not yet completed or reproducible publications.
+See the [Drive workflow guide](DRIVE_WORKFLOW.md) for the recommended shared and
+local folder layouts, manifest placement, and download/publish/verify workflows.
+
+The publication CLI inventories originals with SHA-256 and records the full Git
+commit hash. Staged, unstaged, and untracked source files fail by default
+(Git-ignored files do not count). Use `--allow-dirty` for a development publication;
+the manifest records that its source cannot be recreated from the commit alone.
+
+### One-time terminal login
+
+The terminal publisher needs its own Google login; the assistant's connected
+Google Drive account does not authenticate local scripts.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select
+   a project and enable the Google Drive API.
+2. Configure the OAuth consent screen, adding your account as a test user if
+   the app is in testing mode. Create an OAuth client of type **Desktop app**.
+3. Download the client JSON outside this repository, then run:
 
 ```bash
-poetry run poe publish ../exports/analysis-macomb \
-  --dry-run --convert --input-folder-id INPUT_FOLDER_ID \
-  --output-folder-id OUTPUT_FOLDER_ID
+poetry run poe publish-auth --client-secrets /path/to/client_secret.json
 ```
 
-Add `--inputs /path/to/dataset` to inventory inputs, `--repo /path/to/checkout`
-to select another source checkout, or `--previous-manifest /path/to/publication.json`
-to estimate changed outputs for the same destination. Without a previous manifest,
-all originals are proposed uploads. A prior manifest is not proof of current Drive
-contents; the plan explicitly reports that remote state remains unchecked.
-Remote-only files are preserved. DOCX-to-Docs and CSV/TSV-to-Sheets conversions
-are proposed when requested, but no uploads or conversions occur.
+Login uses the system browser and a loopback callback on `127.0.0.1`. The token is
+stored with private permissions at `~/.config/deportation/drive-token.json`.
+`--token-file /path/to/token.json` can select a different token for both login and
+publishing. Do not commit OAuth credentials or upload the token. Testing-mode
+OAuth apps can have expiring refresh tokens; rerun login when necessary.
 
-The optional `--output-dir` selects the proposed directory for `publication.json`.
-The dry run accepts an existing non-empty directory and leaves its contents
-unchanged. It checks that the destination is outside the inventoried input/output
-sources, but creates no directories or files.
-Publishing without `--dry-run` is not implemented and fails explicitly.
+The CLI requests the Drive scope because it must access an existing parent folder
+selected by ID and will later read existing shared input folders. The narrower
+`drive.file` scope does not grant arbitrary existing-folder access by ID alone.
+The program only creates new publication content and reads it back; it does not
+change sharing or delete files. See Google's [desktop OAuth flow](https://developers.google.com/identity/protocols/oauth2/native-app)
+and [Drive authorization scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+The initial CLI supports macOS/Linux (local upload locking uses `flock`).
 
-Commands emit JSON to stdout, errors to stderr, and exit 2 on failure.
-`--manifest-only` limits stdout to the manifest. No network calls or uploads occur.
-Use `poetry run poe publish-validate /path/to/publication.json` to validate an
-existing manifest.
+### Preview and publish
 
-Validation accepts either a standalone manifest or the full dry-run plan. Use
-`-` to read from stdin; no special output flag is needed:
+A preview performs no network calls and creates no files or directories:
 
 ```bash
+poetry run poe publish .notebook-baselines/.current/analysis/exports/analysis-macomb \
+  --dry-run --allow-dirty
+```
+
+To publish, choose a Drive **parent** folder ID or folder URL, a name for a new
+publication folder, and a new or empty local output directory:
+
+```bash
+poetry run poe publish .notebook-baselines/.current/analysis/exports/analysis-macomb \
+  --drive-parent 'https://drive.google.com/drive/folders/PARENT_FOLDER_ID' \
+  --folder-name 'Macomb review' --output-dir ../publications/macomb-review
+```
+
+Add `--allow-dirty` if intentionally publishing uncommitted source. The command
+creates the local directory (and missing parents), but refuses an existing
+non-empty directory unless `--resume` is supplied. Keep it outside inventoried
+sources and preferably outside the source checkout.
+
+The new remote folder contains:
+
+```text
+Macomb review/
+  originals/       # original files, preserving relative subdirectories
+  publication.json
+```
+
+Uploads use Google's [resumable upload API](https://developers.google.com/workspace/drive/api/guides/manage-uploads).
+Every original is verified against its local SHA-256 using Drive checksum
+metadata, or a streamed download when that metadata is unavailable. The completed
+manifest is uploaded last and verified too. Remote IDs are saved before creates,
+so a lost response does not require creating another same-name file.
+
+The local output directory holds `upload-state.json` for recovery and, once all
+originals have passed verification, `publication.json`. An interrupted run leaves
+its partial remote folder in place and does not delete anything. To continue,
+repeat the exact command with `--resume`:
+
+```bash
+poetry run poe publish .notebook-baselines/.current/analysis/exports/analysis-macomb \
+  --drive-parent PARENT_FOLDER_ID --folder-name 'Macomb review' \
+  --output-dir ../publications/macomb-review --resume
+```
+
+Resume requires the same source inventory, Git identity, parent, and folder name.
+It reverifies completed files and restarts any unfinished file; transient errors
+within a running upload retry individual chunks. Do not run two publishers against
+the same local output directory. Distinct new runs always create distinct remote
+folders, even if names match; existing-publication updates are a later phase.
+
+A published manifest records `state: "published"`, remote file IDs and hashes,
+and `publication.integrity: "sha256-verified"`. This confirms uploaded originals,
+not complete analytical reproducibility: environment and notebook execution
+provenance are not yet captured, so `publication.reproducible` remains false.
+
+### Dry-run options and manifest validation
+
+For a dry run, `--output-dir` is optional. If provided, it can name a non-empty
+directory; no contents change. `--inputs /path/to/dataset` inventories inputs and
+`--input-folder-id ID` records their Drive folder. Input remote file IDs are not
+resolved yet. `--repo /path/to/checkout` selects another source checkout.
+
+`--previous-manifest /path/to/publication.json` with `--output-folder-id ID` can
+estimate upload/update/skip actions from a prior inventory for that destination.
+For a real update, pass those same options without `--dry-run`, and provide an
+empty `--output-dir` for the new manifest and resume journal:
+
+```bash
+poetry run poe publish exports/analysis-macomb \\
+  --previous-manifest ../publications/macomb-drive/publication.json \\
+  --output-folder-id EXISTING_PUBLICATION_FOLDER_ID \\
+  --output-dir ../publications/macomb-update
+```
+
+Before changing files, the updater checks the remote manifest and all tracked
+originals against the previous publication. Remote edits cause a conflict instead
+of being silently overwritten. Changed files keep their Drive IDs; unchanged
+files are reverified and skipped; new files are added. Remote-only files remain
+and are reported. The manifest is updated last. If interrupted, repeat the command
+with `--resume`. Use the new local `publication.json` for the next update.
+
+Compare a complete local folder recursively against a Drive folder:
+
+```bash
+poetry run poe publish-verify exports/analysis-macomb \\
+  --drive-folder ORIGINALS_FOLDER_ID
+```
+
+To verify a publication directly from its local manifest, use `--manifest`.
+This checks the recorded Drive file IDs, sizes, and SHA-256 values, as well as the
+remote `publication.json` itself. Add a local directory to also compare its paths
+and checksums against the manifest:
+
+```bash
+poetry run poe publish-verify --manifest ../publications/macomb-drive/publication.json
+poetry run poe publish-verify \\
+  .notebook-baselines/.current/analysis/exports/analysis-macomb \\
+  --manifest ../publications/macomb-drive/publication.json
+```
+
+The manifest must be the published local `publication.json`. After an update,
+use the new manifest written to that update's `--output-dir`.
+
+The verifier reports `matching`, `changed`, `missing_remote`, `remote_only`, and
+`unable_to_verify` files as JSON. It exits 0 only when all files match, 1 when
+differences remain, and 2 for an operational error. `--report report.json` saves
+the result locally. Use `publication.originals_folder_id` from the manifest to
+compare against that publication's originals; the publication root also contains
+`publication.json` and `originals/`, so comparing against the root reports those
+extra entries.
+
+Dry-run planning is local only: remote state is explicitly unchecked.
+`--convert` previews DOCX-to-Docs and CSV/TSV-to-Sheets actions, but actual
+publishing rejects it until browsing-copy support is implemented.
+
+Commands emit JSON to stdout, progress/errors to stderr, and exit 2 on expected
+failure. `--manifest-only` limits stdout to the manifest. Validation accepts either
+a standalone draft/published manifest or the full CLI plan/result; `-` reads stdin:
+
+```bash
+poetry run poe publish-validate ../publications/macomb-review/publication.json
 poetry run poe publish .notebook-baselines/.current/analysis/exports/analysis-macomb \
   --dry-run --allow-dirty | poetry run poe publish-validate -
 ```
 
-This validates manifest structure, not file contents or remote state.
-
-The v1 draft contract requires `schema_version: 1`, `state: "draft"`, a `source`
-object (`repository`, `git_commit`, `dirty`, `status`), `inputs` and `outputs`
-objects (`folder_id`, `files`), and boolean `conversion_requested`. Each file
-has `path`, `size_bytes`, `sha256`, and optionally a remote `file_id`.
-Folder IDs and repository URL may be null in drafts. Missing reproduction
-information is reported in plan blockers. Validation rejects unknown fields,
-duplicate JSON keys/paths, malformed hashes and types, and unsafe relative paths.
-Inventories reject symlinks and detect files changing during hashing. Drafts do
-not yet contain environment/execution provenance or resolved remote identities;
-the later Drive publisher will finalize those through a versioned contract.
+Validation checks structure, not current local or remote contents. The v1 contract
+requires a `source` object (`repository`, `git_commit`, `dirty`, `status`), `inputs`
+and `outputs` (`folder_id`, `files`), and boolean `conversion_requested`. Each file
+has `path`, `size_bytes`, `sha256`, and optionally `file_id` (required for published
+outputs). Published manifests also have `publication` completion metadata.
+Validation rejects unknown fields, duplicate JSON keys/paths, malformed hashes and
+types, and unsafe relative paths. Inventories reject symlinks and detect changes
+while hashing; the publisher also checks for source changes during upload.

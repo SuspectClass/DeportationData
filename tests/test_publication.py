@@ -159,7 +159,7 @@ def test_cli_dry_run_writes_nothing(repo, tmp_path):
     command.remove('--dry-run')
     result = subprocess.run(command, text=True, capture_output=True)
     assert result.returncode == 2
-    assert 'not implemented' in result.stderr
+    assert 'Publishing requires' in result.stderr
     assert not (tmp_path / 'not-created').exists()
 
 
