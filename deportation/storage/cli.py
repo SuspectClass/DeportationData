@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and one commented-out line and the lint exemption it needs (the "Reproduce from nothing" command; see issue #38).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/cli.py
 """`poe publications`: publish a sealed export folder, fetch one back, and look after a location.
 
@@ -25,7 +25,7 @@ from .. import labels
 from ..config import load_reports, output_directory
 from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
-from .bootstrap import command, script_url
+from .bootstrap import command, script_url  # noqa: F401 (`command` is for the line commented out below; issue #38)
 from .data import DATA_PUBLICATION
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
@@ -228,7 +228,9 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
     if ref and reference:
-        print(f"Reproduce from nothing:\n  {command(ref, reference)}")
+        # Local change: the one-line "reproduce from nothing" command is not printed until it works here
+        # (private repository, inputs not published); see issue #38, which says to uncomment it.
+        # print(f"Reproduce from nothing:\n  {command(ref, reference)}")
         if warnings := reproduce_warnings(source, ref, found, code_dir, reference=reference):
             print(labels.lines(*[("Warning", note) for note in warnings]))
     return 0
