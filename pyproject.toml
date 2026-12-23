@@ -26,6 +26,13 @@ nbformat = ">=5.10.0,<6.0.0"
 jupytext = ">=1.17.0,<2.0.0"
 nbconvert = ">=7.17.2,<8.0.0"
 
+[tool.poetry.group.storage]
+optional = true  # Google Drive publishing: `poetry install --with storage`
+
+[tool.poetry.group.storage.dependencies]
+google-api-python-client = ">=2,<3"
+google-auth-oauthlib = ">=1,<2"
+
 [tool.poetry.group.dev.dependencies]
 pytest = ">=9.0.0,<10.0.0"
 papermill = ">=2.6.0,<3.0.0"

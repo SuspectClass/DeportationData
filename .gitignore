@@ -43,3 +43,6 @@ tmp/
 
 # Scratch folder for trial sealed runs inside the checkout
 /.runs-scratch/
+
+# Local publication settings (Drive folder ids)
+/config/reports.local.toml

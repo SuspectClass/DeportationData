@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.sh
 # Reproduces a published run from nothing. Usage, as printed by `poe publications push`:
 #
@@ -14,7 +14,7 @@
 # and do not move a tag a published guide uses. Readers of old guides keep the script they were published with.
 set -eu
 
-REPOSITORY="SuspectClass/ScottDataNotebookTemplate"
+REPOSITORY="SuspectClass/DeportationData"
 HELP="https://github.com/$REPOSITORY/blob/main/README.md#prerequisites"
 RAW="https://raw.githubusercontent.com/$REPOSITORY"
 
