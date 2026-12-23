@@ -40,8 +40,11 @@ codebook](https://deportationdata.org/docs/ice/codebook.html). Unzip the five
 files listed above into:
 
 ```text
-/Users/sgifford/Documents/DeportationData/parquet/
+<data folder>/parquet/
 ```
+
+The data folder is the parent of this repository's checkout (the folder that
+contains `code/`, `parquet/`, `data/` and `County Jails/`).
 
 Keep the filenames exactly as shown in the Datasets table. The code does not
 include copies of these large source files and does not recreate them; they
@@ -83,7 +86,7 @@ are generated outputs; rerun the notebook's export cells to recreate them.
 Install the locked Python dependencies with [Poetry](https://python-poetry.org/):
 
 ```bash
-cd /Users/sgifford/Documents/DeportationData/code
+cd <data folder>/code    # this repository's checkout
 poetry config virtualenvs.in-project true --local
 poetry sync
 ```
@@ -163,10 +166,10 @@ restricted execution environments may need permission to create that socket.
 ## Project Structure
 
 ```text
-/Users/sgifford/Documents/DeportationData/
+<data folder>/
 ├── County Jails/                     # Local reports, FOIA files, and inspection documents
 ├── parquet/                          # Core Parquet datasets (read-only data layer)
-├── exports/                          # Denormalized TSV extracts for spreadsheet review
+├── exports/                          # One folder per report: exports/<report id>/
 └── code/                             # Code repository (mirrors NoviDems pattern)
     ├── .venv/                        # Dedicated Python 3.14 virtual environment
     ├── .gitignore                    # Data, venv, and cache exclusions
@@ -383,8 +386,7 @@ for review in spreadsheet software. The Oakland report
 writes its report-specific artifacts under `exports/analysis-cafe/`; the Macomb
 report writes to `exports/analysis-macomb/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
-[`EXPORTS.md`](EXPORTS.md). A copy is placed beside the TSV files at
-[`../exports/EXPORTS.md`](../exports/EXPORTS.md) for sharing.
+[`EXPORTS.md`](EXPORTS.md).
 
 ## Running Tests
 
