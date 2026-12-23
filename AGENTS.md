@@ -19,7 +19,7 @@ This project is adopting the features of
 [ScottDataNotebookTemplate](https://github.com/SuspectClass/ScottDataNotebookTemplate) one at a
 time. `docs/VENDORED_FEATURES.md` lists those taken so far, and `docs/TEMPLATE_ADOPTION.md` compares
 the rest. The rules below describe the finished pattern: where one names a command or module the
-project does not have yet (`InputFiles`, the figure manager, `poe publications`),
+project does not have yet (`InputFiles`, the figure manager),
 that feature has not been taken; the project's own equivalent applies until it is. Do not change an output while adopting a feature.
 
 ## Purpose and scope
@@ -104,4 +104,4 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - Commit source, configuration, lockfiles, documentation, and explicitly safe synthetic fixtures. Keep private data, credentials, caches, executed notebooks, exports, run manifests, and local baselines out of Git by default.
 - Ignore rules do not untrack existing files and do not protect sensitive literals in source. Inspect staged/tracked files when changing data or artifact paths. Avoid printing private records or secrets into logs and test artifacts.
 - Keep hooks configured in version control and installation explicit per clone. Hooks delegate to project tasks; CI verifies safe synthetic checks independently. Do not bypass failing checks to finish a task.
-- Archive or publish only when requested. `poe publications` can publish a run to a folder or Google Drive (README, "Publish and reproduce a run"); never push to a shared location, and never make a repository public for the reproduce line, without being asked. Git holds source and configuration, and version-specific Zenodo releases for suitable public artifacts are not built in. Nothing requires connecting these services.
+- Archive or publish only when requested. `poe publications` can publish a run to a folder or Google Drive (README, "Running a report as a sealed run"; no location is configured yet); never push to a shared location, and never make a repository public for the reproduce line, without being asked. Git holds source and configuration, and version-specific Zenodo releases for suitable public artifacts are not built in. Nothing requires connecting these services.
