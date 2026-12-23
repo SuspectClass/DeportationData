@@ -52,6 +52,25 @@ are the processed source data supplied by the Deportation Data Project. If the
 project publishes a newer release, download its corresponding five files and
 update the inventory dates after checking the schema against the codebook.
 
+### Where each input came from: `input_sources.csv`
+
+Keep a hand-maintained `input_sources.csv` in the data folder (the input root, beside `parquet/` and `data/`), one
+row per input file. A run refuses an input that has no row, or whose bytes no longer match its row, and copies the
+rows for the files it read into its exports as `input_sources.tsv`, so a published run says where its data came from.
+
+| Column | What to put |
+| :--- | :--- |
+| `source_file` | The path under the data folder, as in `manifest.json` (`parquet/arrests-latest.parquet`) |
+| `release` | Which release or version of the source, in words (for example `Oct 2022 – Aug 2026`) |
+| `download_url` | The link the file itself came from; blank for a file made by hand |
+| `landing_url` | The page that links to it |
+| `captured_utc` | When you downloaded or made it, ISO 8601 with an offset (`2026-09-19T15:55:47+00:00`) |
+| `capture_basis` | How that time is known (for example `recorded by the person who downloaded it; not an independently verified publication time`) |
+| `sha256` | The file's SHA-256 (the manifest records it; `shasum -a 256 <file>`) |
+
+When you download a newer release, replace the file, then update its row (`release`, links, time and `sha256`) in
+the same step; the run's refusal ("is not the file input_sources.csv describes") is the reminder.
+
 The notebook also expects these smaller local reference inputs:
 
 ```text

@@ -1,0 +1,74 @@
+"""Where each input file came from: a hand-maintained CSV in the input root, checked at every run and copied
+into the run's exports as `input_sources.tsv`.
+
+Hashes say *which bytes* a run read (the manifest records them); this says *where those bytes came from*, so
+someone can fetch them again. Add a row when you download or make a file, and replace its row on purpose when
+you replace the file. A run refuses an input with no row, and an input whose bytes no longer match its row, so
+a silently changed download cannot slip in. The columns are:
+
+    source_file    the path under the input root, as the manifest names it (parquet/arrests-latest.parquet)
+    release        which release or version of the source this is, in words
+    download_url   where the file itself is downloaded from (blank for a file made by hand)
+    landing_url    the page that links to it
+    captured_utc   when it was downloaded or made, ISO 8601 with an offset, as recorded by whoever did it
+    capture_basis  how that time is known (for example: "recorded by the person who downloaded it; not an
+                   independently verified publication time")
+    sha256         the file's SHA-256 (what the manifest records)
+"""
+import csv
+from datetime import datetime
+from pathlib import Path
+
+SOURCES_FILE = "input_sources.csv"
+OUTPUT_FILE = "input_sources.tsv"
+COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "sha256"]
+
+
+def load(input_root: Path) -> dict[str, dict[str, str]]:
+    """The rows of `input_sources.csv` by `source_file`."""
+    path = Path(input_root) / SOURCES_FILE
+    if not path.is_file():
+        raise ValueError(f"{path} is missing: it records where each input file came from "
+                         f"(columns: {', '.join(COLUMNS)})")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != COLUMNS:
+            raise ValueError(f"{path} must have exactly the columns {', '.join(COLUMNS)}")
+        rows: dict[str, dict[str, str]] = {}
+        for row in reader:
+            name = row["source_file"].strip()
+            if name in rows:
+                raise ValueError(f"{path} has two rows for {name}")
+            rows[name] = {column: (row[column] or "").strip() for column in COLUMNS}
+    return rows
+
+
+def describe(input_root: Path, recorded: dict[str, str]) -> list[dict[str, str]]:
+    """The rows for the inputs a run read (`recorded`: name to sha256), checked against what the run read."""
+    rows = load(input_root)
+    described = []
+    for name, digest in sorted(recorded.items()):
+        row = rows.get(name)
+        if row is None:
+            raise ValueError(f"{SOURCES_FILE} has no row for {name}: add one saying where it came from")
+        if row["sha256"] != digest:
+            raise ValueError(f"{name} is not the file {SOURCES_FILE} describes (its row says "
+                             f"{row['sha256'][:12] or 'no hash'}, the file is {digest[:12]}): if you replaced it on "
+                             "purpose, update its row, with where the new file came from")
+        if row["captured_utc"]:
+            try:
+                captured = datetime.fromisoformat(row["captured_utc"])
+            except ValueError:
+                raise ValueError(f"{SOURCES_FILE}: captured_utc for {name} is not an ISO 8601 time") from None
+            if captured.tzinfo is None:
+                raise ValueError(f"{SOURCES_FILE}: captured_utc for {name} needs an offset, e.g. 2026-09-19T15:55:47+00:00")
+        described.append(row)
+    return described
+
+
+def write(exports: Path, rows: list[dict[str, str]]) -> None:
+    """`input_sources.tsv` in `exports`: the rows for the inputs the run read."""
+    with (Path(exports) / OUTPUT_FILE).open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)

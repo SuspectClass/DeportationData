@@ -11,8 +11,9 @@ The copied `snapshot_adapter.py` stays as the template has it. Differences from 
 """
 from __future__ import annotations
 
-from . import snapshot_cli
+from . import input_sources, snapshot_cli
 from .config import relative_path
+from .run_manifest import read_manifest
 from .snapshot_adapter import SnapshotAdapter
 
 # report id -> the guide's file name, without extension (the `guide_stem` of the notebook's `session.write`)
@@ -43,6 +44,16 @@ class ProjectSnapshotAdapter(SnapshotAdapter):
 
     def required_exports_for_run(self, label):
         return tuple(report_files(self.members[label][0]))
+
+    def finalize_exports(self, label, exports):
+        """Before the seal: check the inputs the notebook read against `input_sources.csv` and copy their rows into
+        the exports, so the manifest covers that file too."""
+        partial = read_manifest(exports)
+        recorded = (partial or {}).get("inputs")
+        if recorded:
+            input_root = self.input_directory(self.members[label][0]).resolve()
+            input_sources.write(exports, input_sources.describe(input_root, recorded))
+        super().finalize_exports(label, exports)
 
     def export_report(self, executed, mirror):
         """As the template's, but the files asked for carry the project's guide names."""
