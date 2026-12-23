@@ -1,27 +1,14 @@
 # ---
 # jupyter:
 #   jupytext:
+#     cell_metadata_filter: tags
 #     formats: ipynb,py:percent
-#     notebook_metadata_filter: all
+#     notebook_metadata_filter: -kernelspec
 #     text_representation:
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
-#   kernelspec:
-#     display_name: .venv
-#     language: python
-#     name: python3
-#   language_info:
-#     codemirror_mode:
-#       name: ipython
-#       version: 3
-#     file_extension: .py
-#     mimetype: text/x-python
-#     name: python
-#     nbconvert_exporter: python
-#     pygments_lexer: ipython3
-#     version: 3.14.7
 # ---
 
 # %% [markdown] tags=["report_internal"]
@@ -35,9 +22,15 @@
 # ## Internal: Setup
 
 # %% tags=["parameters"]
-# Papermill may override these. Leave as None for normal interactive runs (outputs go to ../exports).
-OUTPUT_ROOT = None
-TEMPLATE_NOTEBOOK_PATH = None
+# A snapshot or automated run injects every value here. Interactively the defaults apply:
+# inputs come from the registry's input_root, the report goes to ../exports/analysis-willow-run.
+PROJECT_ROOT = ".."
+INPUT_ROOT = None
+OUTPUT_ROOT = None  # the report's own folder, used when AUTOMATED_RUN is True
+TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
+REPORT_CONFIG = "config/reports.toml"
+REPORT_ID = "analysis-willow-run"
+AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
 
 # %%
 import os
@@ -49,7 +42,7 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from IPython.display import Markdown, display
+from IPython.display import display
 
 NOTEBOOK_DIR = os.getcwd()
 if not os.path.isdir(os.path.join(NOTEBOOK_DIR, "deportation")):
@@ -63,29 +56,59 @@ REPORT_TEMPLATE_NOTEBOOK_PATH = (
     else Path(NOTEBOOK_DIR) / "willow_run_pipeline_report.ipynb"
 )
 
-from deportation.config import BASE_DIR, DATASET_FILES, validate_required_files
+from deportation.config import (
+    DATASET_INPUTS,
+    SOURCE_DATA_URL,
+    load_report,
+    location_base,
+    output_directory,
+)
 from deportation.db import get_default_con, query
-from deportation.report_templates import render_markdown_template
+from deportation.figures import FigureManager
+from deportation.input_files import InputFiles
+from deportation.report_adapter import ProjectInteractiveReport
+from deportation.report_display import emit, markdown
+from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
 from deportation.maps import albers, arc, draw_states, label_point, load_state_outlines, project_point
-from deportation.report_figures import FigureManager, create_layered_sankey
+from deportation.report_figures import create_layered_sankey
 from deportation.analysis import fmt_table
 
-YIP_DIR = Path(BASE_DIR) / "data" / "yip"
-YIP_DAILY_PATH = YIP_DIR / "yip_outbound_domestic_transfer_flights_by_day_2026.csv"
-YIP_SEGMENTS_PATH = YIP_DIR / "yip_outbound_route_segments_by_day_2026.csv"
-YIP_MONTHLY_PATH = YIP_DIR / "yip_outbound_monthly_summary_2026.csv"
-YIP_VISITS_PATH = YIP_DIR / "yip_visit_ledger_2026-10-01_to_2026-12-20.csv"
-HABEAS_PATH = YIP_DIR / "KYIP-habeas-flight-watch-30d.csv"
-FLIGHT_CHAINS_PATH = YIP_DIR / "KYIP-habeas-flight-chains-2026-12-22.csv"
-HABEAS_METHODS_PATH = YIP_DIR / "Habeas-Flight-Watch-Extraction-Methods.md"
-FACILITIES_PATH = Path(BASE_DIR) / "County Jails" / "Detention Utilization " / "facilities.csv"
-STATE_OUTLINES_PATH = Path(BASE_DIR) / "data" / "geography" / "us_state_outlines_2023_20m.json"
+# Resolve the registry entry, the input root and the report's own folder explicitly. A snapshot
+# injects absolute PROJECT_ROOT, INPUT_ROOT and OUTPUT_ROOT; interactively the project root is
+# the directory found above and the report goes to the registry's output location.
+project_root = Path(PROJECT_ROOT).resolve() if AUTOMATED_RUN else Path(NOTEBOOK_DIR)
+report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
+input_location = INPUT_ROOT or report.input_root
+input_root = location_base(project_root, input_location) / input_location
+if AUTOMATED_RUN:
+    if not OUTPUT_ROOT:
+        raise ValueError("An automated run needs OUTPUT_ROOT, the report's own folder.")
+    OUTPUT_DIRECTORY = Path(OUTPUT_ROOT)
+else:
+    OUTPUT_DIRECTORY = output_directory(project_root, report)
 
-validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
-validate_required_files({
-    "yip_daily": YIP_DAILY_PATH, "yip_segments": YIP_SEGMENTS_PATH, "yip_monthly": YIP_MONTHLY_PATH, "yip_visits": YIP_VISITS_PATH, "habeas": HABEAS_PATH, "flight_chains": FLIGHT_CHAINS_PATH, "habeas_methods": HABEAS_METHODS_PATH,
-    "facilities": FACILITIES_PATH, "state_outlines": STATE_OUTLINES_PATH,
-}, label="Willow Run report inputs")
+# Read every input through InputFiles: an automated run records the files named here in the
+# manifest (and only these). Each name is resolved once, because every call hashes the file.
+# A missing file fails with its name and the folder searched.
+inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+try:
+    dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
+    YIP_DAILY_PATH = inputs.file("data/yip/yip_outbound_domestic_transfer_flights_by_day_2026.csv")
+    YIP_SEGMENTS_PATH = inputs.file("data/yip/yip_outbound_route_segments_by_day_2026.csv")
+    YIP_MONTHLY_PATH = inputs.file("data/yip/yip_outbound_monthly_summary_2026.csv")
+    YIP_NOTES_PATH = inputs.file("data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md")
+    YIP_VISITS_PATH = inputs.file("data/yip/yip_visit_ledger_2026-10-01_to_2026-12-20.csv")
+    HABEAS_PATH = inputs.file("data/yip/KYIP-habeas-flight-watch-30d.csv")
+    FLIGHT_CHAINS_PATH = inputs.file("data/yip/KYIP-habeas-flight-chains-2026-12-22.csv")
+    HABEAS_METHODS_PATH = inputs.file("data/yip/Habeas-Flight-Watch-Extraction-Methods.md")
+    FACILITIES_PATH = inputs.file("County Jails/Detention Utilization /facilities.csv")
+    STATE_OUTLINES_PATH = inputs.file("data/geography/us_state_outlines_2023_20m.json")
+except FileNotFoundError as error:
+    raise FileNotFoundError(
+        f"{error}\nDownload the Deportation Data Project ICE files from {SOURCE_DATA_URL} "
+        "and place the five core Parquet files in parquet/ beside this repository; the Willow Run flight "
+        "files go under data/yip/ and the reference files under data/ (see the Data and Methods Guide), then rerun the notebook."
+    ) from error
 
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", None)
@@ -101,12 +124,13 @@ MAX_GAP_HOURS = 12                               # book-out to next book-in; sho
 BATCH_MIN = 20                                   # people leaving Michigan in a day to call it a "batch day"
 CURRENT_START = pd.Timestamp("2026-05-01")      # start of the "current" batch pattern (Wednesday groups regular, Texas-bound groups ended)
 YIP_LAT_LON = (42.2379, -83.5304)                # Willow Run Airport (FAA, KYIP)
-OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
-ANALYSIS_DIR = OUTPUT_BASE_DIR / "analysis-willow-run"
+ANALYSIS_DIR = OUTPUT_DIRECTORY
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
-figman = FigureManager(ANALYSIS_DIR, number_figures=False)
+figman = FigureManager(number_figures=False)
+# Record what each cell displays, so the last cell can write the report.
+session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 
-con = get_default_con()
+con = get_default_con(dataset_paths)
 OUTPUT_TABLES = {}
 
 # %% [markdown] tags=["report_internal"]
@@ -195,10 +219,10 @@ print(f"Transfers out of Michigan (any state, up to 24h): {len(moves_all):,}; fa
 # This report follows that path in five steps: the flights, the people who appear to be moved, where they come from and when they leave, where they go, and how quickly the journey ends. Two further sections explain how closely the two data sources agree and what the later flight data show. A final section says what none of this can show.
 
 # %%
-display(Markdown(render_markdown_template("wr-intro", dict(
+markdown(render_markdown_template("wr-intro", dict(
     start=WINDOW_START, end=WINDOW_END, n_moves=len(flight_moves), n_people=flight_moves["uid"].nunique(),
     pct_departed=flight_moves["departed_date"].notna().mean(), med_days=flight_moves["days_to_departure"].median(),
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-intro")
 
 # %% [markdown]
 # ## 1. How often do ICE flights leave Willow Run?
@@ -232,13 +256,13 @@ def _join_names(names):
 # These are segments, not people. The extract notes that two outbound segments to Milwaukee and one to Denver appear to be empty repositioning legs.
 
 # %%
-display(Markdown(render_markdown_template("wr-flights-summary", dict(
+markdown(render_markdown_template("wr-flights-summary", dict(
     n_segments=seg_total, n_dates=seg_dates, first=segments["date"].min(), last=last_segment_date,
     alex=alex_segments, alex_pct=alex_segments / seg_total, harlingen=harlingen_segments,
     jan_n=int(first_month_row["outbound_transfer_flights"]), peak_n=int(peak_month_row["outbound_transfer_flights"]),
     peak_month=f"{peak_month_row['month']:%B}", last_n=int(last_month_row["outbound_transfer_flights"]), last_month=f"{last_month_row['month']:%B}",
     top_days=_join_names(f"{d}s" for d in top_weekdays), top_share=top_weekday_share,
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-flights-summary")
 
 # %%
 fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 5), gridspec_kw={"width_ratios": [2.2, 1]})
@@ -267,7 +291,8 @@ ax2.set_ylim(0, wk.max() * 1.15)
 ax2.spines[["top", "right"]].set_visible(False)
 fig.text(0.01, -0.03, "Source: Human Rights First ICE Flight Monitor extract (data/yip). Segments in flight chains the Monitor classified as domestic transfers; not counts of people.",
          fontsize=9, color="#555")
-figman.render(fig, "willow_run_flights_by_month")
+figman.render(fig, "willow_run_flights_by_month",
+               alt_text="Monthly outbound ICE flight segments from Willow Run Airport in 2026, by next stop, and flight days by weekday")
 
 # %% [markdown]
 # ## 2. Who appears to be moved on those days?
@@ -295,12 +320,12 @@ OUTPUT_TABLES["willow_run_daily_transfers"] = (
 # **{n_big_with_flight} of the {n_big} days on which {batch_min} or more people left Michigan had a listed flight.** The timeline below puts the two together.
 
 # %%
-display(Markdown(render_markdown_template("wr-people-summary", dict(
+markdown(render_markdown_template("wr-people-summary", dict(
     n_flight_days=int(calendar["flight_day"].sum()), n_other_days=int((~calendar["flight_day"]).sum()),
     avg_flight=avg_flight, avg_other=avg_other, peak_date=peak_row["date"], peak_n=int(peak_row["moves"]),
     top_origin_pct=origin_totals.get("NRLKCMI", 0) / origin_totals.sum(),
     n_big_with_flight=n_big_with_flight, n_big=n_big, batch_min=BATCH_MIN,
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-people-summary")
 fmt_table(origin_table[["facility", "transfers", "share"]].assign(share=lambda d: (d["share"] * 100).round(1).astype(str) + "%"),
           title="Transfers out of Michigan on flight days, by origin facility")
 
@@ -339,7 +364,8 @@ axf.set_xlim(WINDOW_START - pd.Timedelta(days=1), WINDOW_END + pd.Timedelta(days
 fig.text(0.01, 0.0, f"Sources: ICE detention stints (transfers within {MAX_GAP_HOURS} hours to a facility outside Michigan and its neighbors OH, IN, IL, WI); "
          "Human Rights First ICE Flight Monitor extract (flight days). The match is by date only.", fontsize=9, color="#555")
 fig.tight_layout(rect=(0, 0.03, 1, 1))
-figman.render(fig, "willow_run_michigan_transfers_and_flights")
+figman.render(fig, "willow_run_michigan_transfers_and_flights",
+               alt_text="Daily number of people leaving Michigan detention for distant states, stacked by facility, above a strip marking Willow Run flight days")
 
 # %% [markdown] tags=["markdown-template:wr-origins"]
 # ## 3. Where do Willow Run ICE flight detainees come from?
@@ -402,7 +428,7 @@ ORIGINS = dict(
     mon_batch=float(_by_code.loc["MONROMI", "share_of_group_days"]) if "MONROMI" in _by_code.index else 0.0,
     nl_min=float(_month_share["nl"].min()), nl_max=float(_month_share["nl"].max()),
 )
-display(Markdown(render_markdown_template("wr-origins", ORIGINS, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-origins", ORIGINS, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-origins")
 fmt_table(origin_facilities.head(6).assign(
     miles=lambda d: d["miles_to_willow_run"].round(0).astype(int), people=lambda d: d["transfers"], pct=lambda d: (d["share"] * 100).round(0).astype(int).astype(str) + "%",
     group_days=lambda d: (d["share_of_group_days"] * 100).round(0).astype(int).astype(str) + "%")[["facility", "miles", "people", "pct", "group_days"]]
@@ -421,7 +447,8 @@ ax.set_xlabel("People leaving Michigan for distant states on flight days")
 ax.spines[["top", "right"]].set_visible(False)
 ax.set_title("A few facilities supply nearly everyone", loc="left", fontweight="bold", fontsize=12)
 fig.text(0.01, -0.07, "Facilities with at least 25 people. Miles are straight-line distances, not driving distances. Group day: 20 or more people left Michigan that day. Source: ICE detention records.", fontsize=8.5, color="#555")
-figman.render(fig, "willow_run_origin_facilities")
+figman.render(fig, "willow_run_origin_facilities",
+               alt_text="Bar chart of people leaving each of the main Michigan detention facilities for distant states on flight days, with each facility's distance from Willow Run and the share of large-group days it took part in")
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Predictability of batch days and book-out times
@@ -579,7 +606,7 @@ display(batch_by_weekday.round(2)); display(batch_book_out_times.round(2)); disp
 # **What that means for a watch.** On {active_text} since {cur_start:%B %-d}, a two-hour watch at North Lake starting at {best2_start} (until {best2_end}) saw at least five people booked out on {best2_p:.0%} of days (plausible range {best2_lo:.0%} to {best2_hi:.0%}). A four-hour watch from {best4_start} to {best4_end} saw it on {best4_p:.0%} ({best4_lo:.0%} to {best4_hi:.0%}). Those windows were picked because they did best on these same days, so a future watch will probably do somewhat worse. Longer is worth more than starting at exactly the right moment.
 
 # %%
-display(Markdown(render_markdown_template("wr-when-current", dict(CUR, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-when-current", dict(CUR, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-when-current")
 
 # %%
 # Figure: one cell per day, weeks across, weekdays down. Batch days are shaded by number of people; earlier months are faded.
@@ -613,7 +640,8 @@ _cax.imshow(np.linspace(0, 1, 100)[None, :], aspect="auto", cmap=_cmap); _cax.se
 _cax.set_xticks([0, 99], [f"{BATCH_MIN}", "60+"]); _cax.tick_params(labelsize=8, length=0)
 fig.text(0.80, 0.955, "People leaving Michigan that day", fontsize=8.5, color="#444")
 fig.text(0.01, -0.04, "Gray: fewer than 20 people. Dot: a Willow Run flight is listed that day. Sources: ICE detention records; Human Rights First extract.", fontsize=8.5, color="#555")
-figman.render(fig, "willow_run_batch_calendar")
+figman.render(fig, "willow_run_batch_calendar",
+               alt_text="Calendar strip of days from January to early August 2026, showing which days had 20 or more people leaving Michigan detention for distant states, with a marker for listed Willow Run flights")
 
 # %%
 # Figure: chance of seeing a batch leave North Lake during a watch, current period
@@ -633,7 +661,8 @@ fig.supxlabel("Time the watch starts", fontsize=10)
 fig.suptitle(f"Chance of seeing at least {WATCH_MIN} people booked out of North Lake, {CURRENT_START:%B %-d} onward", x=0.01, ha="left", fontweight="bold", fontsize=12)
 fig.text(0.01, -0.04, "Shaded band: 80% plausible range for the 2-hour watch. Past days only; book-out is a record time, not observed loading.", fontsize=8.5, color="#555")
 fig.tight_layout()
-figman.render(fig, "willow_run_watch_window_chances")
+figman.render(fig, "willow_run_watch_window_chances",
+               alt_text="For Sundays, Tuesdays, Wednesdays and Thursdays since May 1, the share of days on which at least five people were booked out of North Lake during a 2-hour or 4-hour watch, by start time")
 
 # %%
 # Figure: when book-outs happen, one dot per batch day
@@ -654,7 +683,8 @@ ax.set_xlabel("Median book-out time on the day (Eastern)")
 ax.spines[["top", "right", "left"]].set_visible(False); ax.tick_params(axis="y", length=0)
 ax.set_title("Most groups are booked out between 7 and 10 a.m.", loc="left", fontweight="bold", fontsize=12)
 fig.text(0.01, -0.07, "One dot per day with a batch. Bar: middle half of days; tick: median. Shaded: 6 a.m. to noon.", fontsize=8.5, color="#555")
-figman.render(fig, "willow_run_book_out_times")
+figman.render(fig, "willow_run_book_out_times",
+               alt_text="Dots showing the median book-out time on each day with a batch, for North Lake and Calhoun County since May 1 and for North Lake in earlier months")
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Flight chains and takeoff times
@@ -761,7 +791,7 @@ _ex_by_month = segments.assign(month=segments["date"].dt.strftime("%Y-%m")).grou
 TAKE["feb_ex"] = int(_ex_by_month.get("2026-02", 0)); TAKE["feb_file"] = int(departures_by_month.set_index("month")["days_with_departure"].get("2026-02", 0))
 TAKE["oct_ex"] = int(_ex_by_month.get("2026-10", 0)); TAKE["oct_file"] = int(departures_by_month.set_index("month")["days_with_departure"].get("2026-10", 0))
 globals().update(TAKE)
-display(Markdown(f"{TAKE['take_n']} group days with exactly one departure; median lag {TAKE['lag_med']:.1f} h; {TAKE['share_2_4']:.0%} within 2 to 4 h (shuffled {TAKE['shuffle_share']:.0%})."))
+markdown(f"{TAKE['take_n']} group days with exactly one departure; median lag {TAKE['lag_med']:.1f} h; {TAKE['share_2_4']:.0%} within 2 to 4 h (shuffled {TAKE['shuffle_share']:.0%}).", "wr-takeoff-lag-summary")
 
 # %% [markdown] tags=["markdown-template:wr-takeoff"]
 # #### When do the planes take off?
@@ -771,7 +801,7 @@ display(Markdown(f"{TAKE['take_n']} group days with exactly one departure; media
 # The records cover {take_with_dep} of the {take_batch_total} group days, so this is the pattern on the days they show, not on every day.
 
 # %%
-display(Markdown(render_markdown_template("wr-takeoff", dict(CUR, **TAKE), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-takeoff", dict(CUR, **TAKE), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-takeoff")
 
 # %%
 fig, ax = plt.subplots(figsize=(10, 4.8))
@@ -785,7 +815,8 @@ ax.set_title(f"Takeoff follows book-out by a median {TAKE['lag_med']:.1f} hours"
 ax.legend(frameon=False, loc="upper right")
 ax.spines[["top", "right"]].set_visible(False)
 fig.text(0.01, -0.06, f"{TAKE['take_n']} days with 20 or more people booked out and exactly one departure from Willow Run in the flight records; a few days beyond 10 hours or below 0 are shown at the edges. Shaded: 2 to 4 hours.\nSources: ICE detention records (book-out, Eastern time); Habeas Flight Watch flight records (takeoff).", fontsize=8.5, color="#555")
-figman.render(fig, "willow_run_takeoff_lag")
+figman.render(fig, "willow_run_takeoff_lag",
+               alt_text="Histogram of the hours between the median book-out time on a group day and the takeoff time of the Willow Run flight that day, concentrated between three and four hours")
 
 # %% [markdown] tags=["markdown-template:wr-when-history"]
 # #### How this has changed
@@ -804,7 +835,7 @@ figman.render(fig, "willow_run_takeoff_lag")
 # Sundays, Tuesdays and Thursdays were regular all year. Wednesdays were rare before April and regular from May. Groups have become smaller and more frequent, and Texas-bound groups, which left later in the morning, stopped appearing after April. The flight records agree: the {hrl_n} departures to Harlingen, Texas they show ({hrl_days} only) run from {hrl_first:%B %-d, %Y} to {hrl_last:%B %-d}, and none appear after that. North Lake supplied about three-quarters or more of the people in every month.
 
 # %%
-display(Markdown(render_markdown_template("wr-when-history", dict(CUR, **TAKE, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-when-history", dict(CUR, **TAKE, batch_min=BATCH_MIN), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-when-history")
 
 # %% [markdown] tags=["markdown-template:wr-when-limits"]
 # #### What to keep in mind
@@ -814,7 +845,7 @@ display(Markdown(render_markdown_template("wr-when-history", dict(CUR, **TAKE, b
 # - **Counts are of records,** not of vehicles or people confirmed on a flight.
 
 # %%
-display(Markdown(render_markdown_template("wr-when-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-when-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-when-limits")
 
 # %% [markdown]
 # ## 4. Where do Willow Run ICE flight detainees go?
@@ -833,10 +864,10 @@ OUTPUT_TABLES["willow_run_transfers_by_destination"] = dest_table.round(4)
 
 # %%
 top3 = dest_table["facility"].head(3).tolist()
-display(Markdown(render_markdown_template("wr-destination-summary", dict(
+markdown(render_markdown_template("wr-destination-summary", dict(
     la_pct=state_share.get("LA", 0), ms_pct=state_share.get("MS", 0), tx_pct=state_share.get("TX", 0),
     top1=top3[0], top2=top3[1], top3=top3[2],
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-destination-summary")
 fmt_table(dest_table.head(10)[["facility", "transfers", "share"]].assign(share=lambda d: (d["share"] * 100).round(1).astype(str) + "%"),
           title="Where people were booked next, top 10 destination facilities")
 
@@ -920,7 +951,8 @@ fig.text(0.01, caption_y, textwrap.fill(
     "Lines connect facilities through the airport; they do not show flight paths. Facilities with fewer than 25 transfers are not drawn. Sources: ICE detention stints; "
     "Human Rights First ICE Flight Monitor extract; ICE facility locations; Census cartographic boundary files (2023).", width=170),
     fontsize=8.5, color="#555", va="top")
-figman.render(fig, "willow_run_pipeline_map")
+figman.render(fig, "willow_run_pipeline_map",
+               alt_text="Map of transfers from Michigan facilities through Willow Run Airport to detention facilities in Louisiana, Mississippi and Texas, with a Michigan close-up")
 
 # %%
 sankey_dest_top = dest_table.head(7)["to_fac"].tolist()
@@ -955,10 +987,10 @@ OUTPUT_TABLES["willow_run_destination_mix_by_facility"] = facility_mix.round(4).
 # The airport node is hatched because it is a date match, not a recorded fact about each person. The links on either side of it are person-level records.
 
 # %%
-display(Markdown(render_markdown_template("wr-sankey-summary", dict(
+markdown(render_markdown_template("wr-sankey-summary", dict(
     n_moves=len(flight_moves), n_big_facilities=len(mexico_share), max_single=named_share.to_numpy().max(),
     mx_low=mexico_share.min(), mx_low_name=mexico_share.idxmin().split(" (")[0], mx_high=mexico_share.max(), mx_high_name=mexico_share.idxmax().split(" (")[0],
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-sankey-summary")
 
 # %%
 fig = create_layered_sankey(
@@ -971,7 +1003,8 @@ fig = create_layered_sankey(
     tail_nodes={"next_facility": ["Other facilities"], "outcome": ["Other countries", "No recorded departure"], "origin": ["Other Michigan facilities"]},
     hatched_stage="airport",
 )
-figman.render(fig, "willow_run_pipeline_sankey")
+figman.render(fig, "willow_run_pipeline_sankey",
+               alt_text="Sankey diagram following transfers from Michigan facilities through Willow Run Airport to the next facility and the recorded destination country")
 
 # %% [markdown] tags=["markdown-template:wr-onward"]
 # #### Where the planes go next
@@ -979,7 +1012,7 @@ figman.render(fig, "willow_run_pipeline_sankey")
 # Habeas Flight Watch's flight records also show what happens after Michigan. Of {n_dep} departures from Willow Run they recorded, {aex_dep} went to Alexandria, {hrl_n} to Harlingen, Texas, and {mke_dep} to Milwaukee. For the {n_aex_with_next} Alexandria flights where the record shows the next leg, the plane then went on to {onward_text}.
 
 # %%
-display(Markdown(render_markdown_template("wr-onward", TAKE, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-onward", TAKE, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-onward")
 
 # %% [markdown]
 # ## 5. How quickly does the journey end?
@@ -1001,12 +1034,12 @@ q25, q50, q75 = days_dep.quantile([0.25, 0.5, 0.75])
 # A recorded departure means the ICE data carry a departure date for that stay; it is not necessarily a formal removal. The destination country is the country recorded in the ICE data's departure-country field, which we read as where the person was sent, not their citizenship. {n_no_dep:,} transfers have no recorded departure so far, which may reflect people still in custody, released, or the end of the data window.
 
 # %%
-display(Markdown(render_markdown_template("wr-speed-summary", dict(
+markdown(render_markdown_template("wr-speed-summary", dict(
     pct_departed=has_dep.mean(), n_moves=len(dep), med=q50, q25=q25, q75=q75,
     within_week=(days_dep <= 7).sum() / len(dep), within_two_weeks=(days_dep <= 14).sum() / len(dep),
     c1=country_counts.index[0], c2=country_counts.index[1], c3=country_counts.index[2], c4=country_counts.index[3],
     n_no_dep=int((~has_dep).sum()),
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-speed-summary")
 
 # %%
 fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 5.2), gridspec_kw={"width_ratios": [1.25, 1]})
@@ -1028,7 +1061,8 @@ ax2.set_title("Recorded destination country", loc="left", fontweight="bold")
 ax2.spines[["top", "right"]].set_visible(False)
 fig.text(0.01, -0.03, f"Source: ICE detention stints. {len(dep) - len(days_dep):,} of {len(dep):,} transfers on flight days have no recorded departure (or a departure dated before the transfer) and are not shown.",
          fontsize=9, color="#555")
-figman.render(fig, "willow_run_days_to_departure")
+figman.render(fig, "willow_run_days_to_departure",
+               alt_text="Distribution of days from leaving Michigan to a recorded departure from the United States, and the most common recorded destination countries")
 
 # %% [markdown]
 # ## 6. How well do the flight and transfer data agree?
@@ -1065,18 +1099,18 @@ low_days = int((calendar["flight_day"] & (calendar["moves"] < 5)).sum())
 # The pattern holds across the cutoffs tested (a batch of 10, 20 or 40 people; a gap of 6, 12 or 24 hours; with and without neighboring states). The table below shows the share of batch days with a listed flight.
 
 # %%
-display(Markdown(render_markdown_template("wr-match-summary", dict(
+markdown(render_markdown_template("wr-match-summary", dict(
     n_big_flight=main["batch_days_with_flight"], n_big=main["batch_days"], batch_min=BATCH_MIN, pct_big=main["pct_batch_days_with_flight"],
     base=base_rate, small=share_small, pct_flight_big=main["batch_days_with_flight"] / main["flight_days"], n_flight_days=main["flight_days"],
     n_flight_no_batch=n_flight_no_batch, near_miss=near_miss, low_days=low_days,
-), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-match-summary")
 rob_view = (robustness[robustness["excl_neighbor_states"]]
             .pivot(index="batch_min", columns="max_gap_hours", values="pct_batch_days_with_flight")
             .mul(100).round(0).astype(int).astype(str).add("%"))
 rob_view.index = [f"{b}+ people" for b in rob_view.index]
 rob_view.columns = [f"{g}-hour gap" for g in rob_view.columns]
-display(Markdown("| Batch size | " + " | ".join(rob_view.columns) + " |\n| --- | " + " | ".join(["---:"] * len(rob_view.columns)) + " |\n" +
-                 "\n".join(f"| {idx} | " + " | ".join(row) + " |" for idx, row in rob_view.iterrows())))
+markdown("| Batch size | " + " | ".join(rob_view.columns) + " |\n| --- | " + " | ".join(["---:"] * len(rob_view.columns)) + " |\n" +
+                 "\n".join(f"| {idx} | " + " | ".join(row) + " |" for idx, row in rob_view.iterrows()), "wr-match-robustness")
 
 # %%
 fig, ax = plt.subplots(figsize=(8.6, 4.6))
@@ -1089,7 +1123,8 @@ ax.set_ylim(0, 112)
 ax.set_ylabel("Share of days with a listed Willow Run flight (%)")
 ax.set_title("Large departures from Michigan detention nearly always fall on a flight day", loc="left", fontweight="bold", fontsize=11.5)
 ax.spines[["top", "right"]].set_visible(False)
-figman.render(fig, "willow_run_match_rate")
+figman.render(fig, "willow_run_match_rate",
+               alt_text="Share of days with a Willow Run flight for all days, days with few transfers, and days with 20 or more people leaving Michigan")
 
 # %%
 visits = pd.read_csv(YIP_VISITS_PATH, parse_dates=["arrival_et", "departure_et"])
@@ -1194,7 +1229,7 @@ _other_cities = ", ".join(sorted(set(_seg_a["next_city"]) - {"Alexandria, LA"}))
 _n_other = int(_seg_a.loc[~_seg_a["next_city"].eq("Alexandria, LA"), "flights"].sum())
 ARC.update(since_table=since_table_md, since_takeoffs=_dep_text, n_after_dep=int((departures["date"] > WINDOW_END).sum()), n_after_flights=int(_seg_a["flights"].sum()),
            after_first=WINDOW_END + pd.Timedelta(days=1), after_last=_seg_a["date"].max(), other_cities=_other_cities, n_other_flights=_n_other)
-display(Markdown(f"{ARC['n_visits']} aircraft visits between {ARC['first']:%B %-d} and {ARC['last']:%B %-d}; {ARC['shuttle_visits']} by the shuttle model."))
+markdown(f"{ARC['n_visits']} aircraft visits between {ARC['first']:%B %-d} and {ARC['last']:%B %-d}; {ARC['shuttle_visits']} by the shuttle model.", "wr-aircraft-visit-count")
 
 # %% [markdown] tags=["markdown-template:wr-aircraft"]
 # ## 7. What do the later flight data show?
@@ -1223,7 +1258,7 @@ display(Markdown(f"{ARC['n_visits']} aircraft visits between {ARC['first']:%B %-
 #
 # {n_other} visits were by other aircraft: {n_737} visits by 737s (on {jet_days}), {n_jpats} visits by a U.S. Marshals Service (JPATS) 737 that flew in from Oklahoma City, and {n_long} stays of more than six hours. {berry_long} of the {n_long} long stays are by one {berry_seats}-seat Berry Aviation turboprop (N584SW) that links Texas border towns with other cities (seen at {berry_places}), staying as long as {berry_max_hours} hours. These do not follow the shuttle's schedule, so a plan built only on the weekday pattern would miss them.
 # %%
-display(Markdown(render_markdown_template("wr-aircraft", ARC, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-aircraft", ARC, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-aircraft")
 
 # %%
 _plot = visits[visits["same_day"] & visits["ground_hours"].gt(0) & visits["ground_hours"].le(8)].copy()
@@ -1246,7 +1281,8 @@ ax.grid(axis="x", color="#e6e6e6")
 ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=2)
 ax.spines[["top", "right"]].set_visible(False)
 fig.text(0.01, -0.06, "Each bar is one visit of up to 8 hours that began and ended on the same day; several can share a day.\nSources: Habeas Flight Watch (Nov. 22 onward), CSC ICE Watch observer log (earlier), checked against ADS-B. Longer stays are in the data sheet.", fontsize=8.5, color="#555")
-figman.render(fig, "willow_run_aircraft_visits")
+figman.render(fig, "willow_run_aircraft_visits",
+               alt_text="Timeline of aircraft visits to Willow Run from October to December 2026, one bar per visit across the day, showing the regular morning Alexandria shuttle and a few irregular visits by other aircraft")
 
 # %%
 _cs = departures["call_sign"].fillna("").str.extract(r"^([A-Za-z]+)")[0].fillna("")
@@ -1273,7 +1309,7 @@ OP["tyson_before_share"] = OP["tyson_before"] / OP["n_dep_before"]
 #
 # **The flying changed hands in the spring.** From {tyson_first:%B %Y} to April, {tyson_before} of the {n_dep_before} departures from Willow Run in the flight records ({tyson_before_share:.0%}) used the call sign TYSON. They include flights by an Eastern Air Express Boeing 737. After April the call sign appears on only {tyson_after} departures, the last on {tyson_last:%B %-d}. Regional jets using the call sign AWI, Air Wisconsin's, first appear in {awi_first:%B %Y} and make up {awi_after_share:.0%} of the {n_dep_after} departures since {cur_start:%B %-d}.
 # %%
-display(Markdown(render_markdown_template("wr-operators", dict(CUR, **OP), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-operators", dict(CUR, **OP), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-operators")
 
 # %%
 _months = pd.to_datetime(_op["month"] + "-01")
@@ -1292,14 +1328,15 @@ ax.set_title("The call sign on Willow Run departures changed in spring 2026", lo
 ax.legend(frameon=False, loc="upper right")
 ax.spines[["top", "right"]].set_visible(False)
 fig.text(0.01, -0.06, "Departures from Willow Run in the Habeas Flight Watch flight-chain file, which is incomplete in some months (see the Data and Methods Guide). Call signs are as listed in the file.\nSource: Habeas Flight Watch manual data dump, Dec. 22, 2026.", fontsize=8.5, color="#555")
-figman.render(fig, "willow_run_operators")
+figman.render(fig, "willow_run_operators",
+               alt_text="Stacked bars of monthly departures from Willow Run by call sign: TYSON from November 2025 to March 2026, then AWI from March 2026 onward")
 
 # %% [markdown] tags=["markdown-template:wr-owners"]
 # **The planes themselves are old, and most changed owners.** Of the {shuttle_tails} shuttle tail numbers seen from October to December, {n_since_may} were registered to new owners between {reg_first} and {reg_last}, 2026, within days of {cur_after_may}, when the pattern in Section 3.1 changed. {n_csi} went to CSI Aviation, a company in Killeen, Texas that holds ICE's charter-flight contracts (a May 2025 letter from House Homeland Security Committee Democrats says ICE has spent over $1 billion on them), and {n_bank} to a Utah bank trustee. The airframes are old: among the {n_year} with a year recorded, the median was built in {med_year} (range {min_year} to {max_year}). The AWI call sign appeared two months before these registrations, and we do not know whether the two are related.
 #
 # {fleet_table}
 # %%
-display(Markdown(render_markdown_template("wr-owners", dict(ARC, **OP), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-owners", dict(ARC, **OP), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-owners")
 
 # %% [markdown] tags=["markdown-template:wr-aircraft-limits"]
 # ### What to keep in mind
@@ -1311,7 +1348,7 @@ display(Markdown(render_markdown_template("wr-owners", dict(ARC, **OP), notebook
 #
 # The Data and Methods Guide describes how the records were combined and checked, and what we tried before them.
 # %%
-display(Markdown(render_markdown_template("wr-aircraft-limits", ARC, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-aircraft-limits", ARC, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-aircraft-limits")
 
 # %%
 MEETING = pd.Timestamp("2026-01-21")
@@ -1350,7 +1387,7 @@ S8 = dict(
 #
 # Planes, owners and call signs changed during this time (Section 7), and the schedule did not.
 # %%
-display(Markdown(render_markdown_template("wr-airport", dict(CUR, **TAKE, **ARC, **S8), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-airport", dict(CUR, **TAKE, **ARC, **S8), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-airport")
 
 # %% [markdown] tags=["markdown-template:wr-limits"]
 # ## What this does and does not show
@@ -1361,7 +1398,7 @@ display(Markdown(render_markdown_template("wr-airport", dict(CUR, **TAKE, **ARC,
 #
 
 # %%
-display(Markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+markdown(render_markdown_template("wr-limits", {}, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-limits")
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Exports
@@ -1377,7 +1414,7 @@ for name, frame in OUTPUT_TABLES.items():
 # %% [markdown] tags=["report_internal"]
 # # Internal: Data and Methods Guide
 #
-# The cells below assemble `Willow_Run_Pipeline_Data_and_Methods_Guide` (Markdown and Word) from tagged Markdown cells (`wr-data-guide:<order>-<name>`), in the same way as the other reports' guides. Column definitions are written once in `TABLE_DOCS` and checked against the exported tables so that they cannot drift.
+# The cells below assemble `Willow_Run_Pipeline_Data_and_Methods_Guide` (Markdown and Word) from tagged Markdown cells (`data-guide:<name>`), in the same way as the other reports' guides. Column definitions are written once in `TABLE_DOCS` and checked against the exported tables so that they cannot drift.
 
 # %%
 import shutil
@@ -1393,7 +1430,7 @@ N_TRANSFERS_ON_FLIGHT_DAYS = len(flight_moves)
 N_PEOPLE_ON_FLIGHT_DAYS = flight_moves["uid"].nunique()
 SOURCE_INPUTS_DIR = ANALYSIS_DIR / "source_inputs"
 SOURCE_INPUTS_DIR.mkdir(exist_ok=True)
-for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_VISITS_PATH, HABEAS_PATH, FLIGHT_CHAINS_PATH, HABEAS_METHODS_PATH, YIP_DIR / "YIP_OUTBOUND_FLIGHT_NOTES.md"):
+for _path in (YIP_DAILY_PATH, YIP_SEGMENTS_PATH, YIP_MONTHLY_PATH, YIP_VISITS_PATH, HABEAS_PATH, FLIGHT_CHAINS_PATH, HABEAS_METHODS_PATH, YIP_NOTES_PATH):
     shutil.copy2(_path, SOURCE_INPUTS_DIR / _path.name)
 print(f"Copied the Willow Run flight inputs to {SOURCE_INPUTS_DIR}")
 
@@ -1560,14 +1597,14 @@ report_data_tables = "\n\n".join(
     for name, (description, columns) in TABLE_DOCS.items()
 )
 
-# %% [markdown] tags=["wr-data-guide:01-introduction", "report_internal"]
+# %% [markdown] tags=["data-guide:introduction", "report_internal"]
 # # Willow Run Pipeline Data and Methods Guide
 #
 # This guide accompanies “Willow Run Airport in the Deportation Pipeline.” It documents the sources, the construction of the Human Rights First flight extract, the definitions and methods behind each figure, and the columns of every exported data sheet for {WINDOW_START:%B %-d, %Y} through {WINDOW_END:%B %-d, %Y}. The main report presents the findings and their limits.
 #
 # Two points apply to everything below. The flight data give **dates and routes, not passengers**. The detention data give **facility book-in and book-out times, not the mode of transport**. The only link between them is a date match.
 
-# %% [markdown] tags=["wr-data-guide:02-sources", "report_internal"]
+# %% [markdown] tags=["data-guide:sources", "report_internal"]
 # ## Source data
 #
 # **ICE detention stints (Deportation Data Project).** The `detention_stints` table has one row per stay at one facility. Fields used: `stay_ID` (person identifier plus the stay's first book-in time), `unique_identifier` (anonymized person identifier, which can change between data releases), `detention_facility_code`, `state`, `book_in_date_time`, `book_out_date_time`, `departed_date`, `departure_country`, and `duplicate_drop_row`. Rows flagged `duplicate_drop_row` and rows without a person identifier are dropped. Timestamps are precise to the minute (seconds are always zero) and are stored with Eastern-time offsets; some book-out values fall exactly at midnight more often than chance would suggest, so they are best read as dates with an unreliable time of day. The latest book-in in this run is {STAY_DATA_END:%B %-d, %Y}.
@@ -1582,7 +1619,7 @@ report_data_tables = "\n\n".join(
 #
 # **Census boundary files.** State outlines for the maps come from the Census Bureau's 2023 cartographic boundary file (1:20,000,000), converted to `data/geography/us_state_outlines_2023_20m.json` by `scripts/build_state_outlines.py`.
 
-# %% [markdown] tags=["wr-data-guide:03-flight-extract", "report_internal"]
+# %% [markdown] tags=["data-guide:flight-extract", "report_internal"]
 # ## How the Willow Run flight extract was produced and checked
 #
 # The extract was assembled by an AI agent scraping the Human Rights First ICE Flight Monitor website (dashboard and reports pages) and is documented in `data/yip/YIP_OUTBOUND_FLIGHT_NOTES.md` (copied to `source_inputs/`). This section reproduces that documentation.
@@ -1685,7 +1722,7 @@ report_data_tables = "\n\n".join(
 # * Bureau of Transportation Statistics, [T-100 tables](https://www.transtats.bts.gov/Tables.asp?QO_VQ=EEE)
 # * Deportation Data Project, [ICE codebook](https://deportationdata.org/docs/ice/codebook.html)
 
-# %% [markdown] tags=["wr-data-guide:04-methods", "report_internal"]
+# %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods
 #
 # **Window.** The analysis runs from {WINDOW_START:%B %-d, %Y} (the start of the flight extract) through {WINDOW_END:%B %-d, %Y}, the day before the latest detention book-in, so that the final day is complete. Flight counts in Question 1 use the full extract (through {FLIGHT_EXTRACT_LAST:%B %-d, %Y}); the person-level analysis stops where the detention data stop.
@@ -1702,7 +1739,7 @@ report_data_tables = "\n\n".join(
 #
 # **What the data cannot show.** Who was on which aircraft, whether a transfer date is the takeoff date, whether a flight carried people from other states, hearings or legal representation, or whether a recorded departure was a formal removal. People without a person identifier, or whose next book-in is recorded more than {MAX_GAP_HOURS} hours later, are missed.
 
-# %% [markdown] tags=["wr-data-guide:05-predicting-loading", "report_internal"]
+# %% [markdown] tags=["data-guide:predicting-loading", "report_internal"]
 # ## Where do Willow Run ICE flight detainees come from? (method, Questions 3 and 3.1)
 #
 # **Origin facilities (Section 3).** The table counts far-state transfers on flight days (the transfers defined under Methods) by the Michigan facility of the stint being left. Distances are great-circle (straight-line) miles from the facility coordinates in `facilities.csv` to Willow Run (about 42.238 N, 83.530 W); they understate driving distances. A *group day* is a batch day, and a facility "takes part" when at least five people were booked out of it that day. The monthly stability figure uses all far-state transfers in months with at least 50 transfers. Only Michigan book-outs are observed, so people picked up elsewhere on the flight chain are not counted.
@@ -1728,7 +1765,7 @@ report_data_tables = "\n\n".join(
 # * The chances are in-sample and have not been tested on later dates. A forward test needs observer logs of loading date, time, facility and number of vehicles.
 # * Counts are of detention records, not vehicles, and do not say who was on any flight.
 
-# %% [markdown] tags=["wr-data-guide:06-aircraft-visits", "report_internal"]
+# %% [markdown] tags=["data-guide:aircraft-visits", "report_internal"]
 # ## Aircraft visit records (method, Question 7)
 #
 # **Sources.** The visit table covers October 1 to December 20, 2026 and combines four sources.
@@ -1760,7 +1797,7 @@ report_data_tables = "\n\n".join(
 # * The window is under three months, with a few days the observers did not log, and the fleet changed owners during it.
 # * Of the 51 visits checked against ADS-B, 2 had a tail it did not see at the field; one looks like a typo. The CSC ICE Watch log has gaps. The ADS-B check read only each day's UTC file, so activity after about 8 p.m. Eastern is not covered. Headcounts in the observers' notes are not used in the report.
 
-# %% [markdown] tags=["wr-data-guide:07-flight-chains", "report_internal"]
+# %% [markdown] tags=["data-guide:flight-chains", "report_internal"]
 # ## Flight chains and takeoff times (method, Question 3.1)
 #
 # **Source.** [Habeas Flight Watch](https://habeasflightwatch.org/), manual data dump, December 22, 2026, provided to us as `kyip.csv` and stored as `data/yip/KYIP-habeas-flight-chains-2026-12-22.csv` (copied to `source_inputs/`). We do not know how the project assembled it or what it was meant to cover; that is a question for Habeas (Appendix B).
@@ -1782,13 +1819,13 @@ report_data_tables = "\n\n".join(
 # * The detention book-in at the next facility is much earlier than a landing three to four hours after book-out would allow (about 2.5 hours after book-out for Louisiana), so book-in times are not arrival times and we do not use them (Appendix A, experiment 6).
 # * Who was on the plane is not in this file. Matching a group day to a takeoff is by date only.
 
-# %% [markdown] tags=["wr-data-guide:08-data-tables-heading", "report_internal"]
+# %% [markdown] tags=["data-guide:data-tables-heading", "report_internal"]
 # ## Data sheets
 
-# %% [markdown] tags=["wr-data-guide:09-data-tables", "report_internal"]
+# %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # {report_data_tables}
 
-# %% [markdown] tags=["wr-data-guide:10-appendix-tried", "report_internal"]
+# %% [markdown] tags=["data-guide:appendix-tried", "report_internal"]
 # ## Appendix A: Aircraft-tracking work and why it fell short
 #
 # **Question.** Can public aircraft-tracking data tell us which aircraft left Willow Run (KYIP) on a flight day, and so tie a batch of Michigan transfers to a particular flight (and, through the aircraft, to a time of departure)? The date match in the main report needs only the flight extract. This appendix covers the attempt to go beyond the date. **Result for January to August: not established.** Day-level checks pass; aircraft identification and timing do not. For October to December the later observer log and Habeas record identify the aircraft directly (see the update at the end of this appendix and Section 7 of the report). Nothing here changes the main report's findings.
@@ -1848,7 +1885,7 @@ report_data_tables = "\n\n".join(
 # * **Flight chains (December 22 data dump).** The Habeas flight-chain file lists the takeoff of each departure it captured. On the group days with exactly one departure, takeoff followed book-out by a median of about 3.7 hours, and the middle half of lags spanned only about 0.7 hours, against about 2.6 hours when book-out times were paired with takeoffs from random other days (Section 3.1). This settles the question the hold-out test could not: the lag is real, and the earlier failures came from identifying the aircraft, not from the detention timestamps. The book-out to book-in conflict (experiment 6) is unchanged.
 # * **What it does not change.** The records cover October to December and the detention records January to August, so the book-out to takeoff lag still cannot be tested on the same days, and the book-out to book-in conflict (experiment 6) is unresolved.
 
-# %% [markdown] tags=["wr-data-guide:11-appendix-next", "report_internal"]
+# %% [markdown] tags=["data-guide:appendix-next", "report_internal"]
 # ## Appendix B: What to try next
 #
 # Ordered by how much each is expected to help. Items 2 to 4 need little or no new data.
@@ -1867,47 +1904,15 @@ report_data_tables = "\n\n".join(
 # **Open questions to carry forward:** why the three large batch days without a listed flight happened; whether the four days listing a next city other than Alexandria or Harlingen had a second flight; what book-out and book-in times mean; and whether the takeoff proxy is valid.
 
 # %%
-from deportation.data_methods_export import write_data_and_methods_guide
-from deportation.report_templates import render_tagged_markdown_cells
-
-report_guide = "\n\n".join(render_tagged_markdown_cells(
-    "wr-data-guide", globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-))
-GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
-    report_guide, ANALYSIS_DIR,
-    title="Willow Run Pipeline Data and Methods Guide",
-    stem="Willow_Run_Pipeline_Data_and_Methods_Guide",
-)
-print(f"Wrote {GUIDE_PATH}")
-print(f"Wrote {GUIDE_DOCX_PATH}")
+# Render after all calculations; the exporter writes the companion guide from these sections.
+for section_name, section_text in render_tagged_markdown_cells(
+    'data-guide', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+):
+    emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Report final output
-#
-# Writes `ANALYSIS-WILLOW-RUN.md` and `.docx` from the **saved, executed** notebook. The exporter reads the notebook file on disk, so after a fresh run save the notebook and re-run this cell, or run the notebook twice.
 
-# %%
-import nbformat
-from deportation.novi_report_export import write_novi_report
-from deportation.willow_run_report import FIGURE_ALT as REPORT_FIGURE_ALT, REPORT_STEM
-if TEMPLATE_NOTEBOOK_PATH:
-    # Papermill and the notebook baseline pass the notebook path in. The input notebook has no saved outputs, so the
-    # baseline adapter renders the report from the executed notebook afterward (DeportationBaselineAdapter.export_report).
-    print("Baseline/Papermill run: the report is rendered from the executed notebook after execution; skipping.")
-else:
-    _saved = nbformat.read(REPORT_TEMPLATE_NOTEBOOK_PATH, as_version=4)
-    _saved_figures = {
-        output.get("metadata", {}).get("filename")
-        for cell in _saved.cells if cell.cell_type == "code" for output in cell.get("outputs", [])
-    }
-    if not set(REPORT_FIGURE_ALT) <= _saved_figures:
-        raise RuntimeError(
-            f"{REPORT_TEMPLATE_NOTEBOOK_PATH.name} on disk has no saved outputs for "
-            f"{sorted(set(REPORT_FIGURE_ALT) - _saved_figures)}. Save the executed notebook and re-run this cell."
-        )
-    REPORT_PATH, REPORT_DOCX_PATH = write_novi_report(
-        REPORT_TEMPLATE_NOTEBOOK_PATH, ANALYSIS_DIR,
-        report_stem=REPORT_STEM, figure_alt=REPORT_FIGURE_ALT,
-    )
-    print(f"Wrote {REPORT_PATH}")
-    print(f"Wrote {REPORT_DOCX_PATH}")
+# %% tags=["report_internal"]
+session.write(report, ANALYSIS_DIR, guide_stem='Willow_Run_Pipeline_Data_and_Methods_Guide')
+print(f'Wrote {ANALYSIS_DIR / (report.slug + ".md")}')

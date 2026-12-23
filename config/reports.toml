@@ -34,6 +34,16 @@ input_root = ".."
 output_root = "../exports"
 required_templates = []
 
+[[reports]]
+id = "analysis-willow-run"
+source = "willow_run_pipeline_report.py"
+slug = "ANALYSIS-WILLOW-RUN"
+title = "Willow Run Airport in the Deportation Pipeline"
+guide_sections = ["introduction", "sources", "flight-extract", "methods", "predicting-loading", "aircraft-visits", "flight-chains", "data-tables-heading", "data-tables", "appendix-tried", "appendix-next"]
+input_root = ".."
+output_root = "../exports"
+required_templates = []
+
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
 [snapshot]
