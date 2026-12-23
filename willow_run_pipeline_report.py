@@ -791,7 +791,6 @@ _ex_by_month = segments.assign(month=segments["date"].dt.strftime("%Y-%m")).grou
 TAKE["feb_ex"] = int(_ex_by_month.get("2026-02", 0)); TAKE["feb_file"] = int(departures_by_month.set_index("month")["days_with_departure"].get("2026-02", 0))
 TAKE["oct_ex"] = int(_ex_by_month.get("2026-10", 0)); TAKE["oct_file"] = int(departures_by_month.set_index("month")["days_with_departure"].get("2026-10", 0))
 globals().update(TAKE)
-markdown(f"{TAKE['take_n']} group days with exactly one departure; median lag {TAKE['lag_med']:.1f} h; {TAKE['share_2_4']:.0%} within 2 to 4 h (shuffled {TAKE['shuffle_share']:.0%}).", "wr-takeoff-lag-summary")
 
 # %% [markdown] tags=["markdown-template:wr-takeoff"]
 # #### When do the planes take off?
@@ -1023,6 +1022,7 @@ has_dep = dep["days_to_departure"].notna() & (dep["days_to_departure"] >= 0)
 neg_dep = int((dep["days_to_departure"] < 0).sum())
 days_dep = dep.loc[has_dep, "days_to_departure"]
 country_counts = dep.loc[has_dep, "departure_country"].fillna("Unknown").str.replace(", PEOPLES REPUBLIC OF", "", regex=False).str.title().value_counts()
+country_counts = country_counts.sort_index().sort_values(ascending=False, kind="stable")   # ties in alphabetical order, so reruns agree
 OUTPUT_TABLES["willow_run_days_to_departure"] = (
     days_dep.clip(upper=30).value_counts().sort_index().rename_axis("days_after_leaving_michigan_capped_at_30").rename("transfers").reset_index())
 OUTPUT_TABLES["willow_run_destination_countries"] = country_counts.rename_axis("country").rename("transfers").reset_index()
@@ -1229,7 +1229,6 @@ _other_cities = ", ".join(sorted(set(_seg_a["next_city"]) - {"Alexandria, LA"}))
 _n_other = int(_seg_a.loc[~_seg_a["next_city"].eq("Alexandria, LA"), "flights"].sum())
 ARC.update(since_table=since_table_md, since_takeoffs=_dep_text, n_after_dep=int((departures["date"] > WINDOW_END).sum()), n_after_flights=int(_seg_a["flights"].sum()),
            after_first=WINDOW_END + pd.Timedelta(days=1), after_last=_seg_a["date"].max(), other_cities=_other_cities, n_other_flights=_n_other)
-markdown(f"{ARC['n_visits']} aircraft visits between {ARC['first']:%B %-d} and {ARC['last']:%B %-d}; {ARC['shuttle_visits']} by the shuttle model.", "wr-aircraft-visit-count")
 
 # %% [markdown] tags=["markdown-template:wr-aircraft"]
 # ## 7. What do the later flight data show?
