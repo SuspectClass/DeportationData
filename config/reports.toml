@@ -34,18 +34,6 @@ input_root = ".."
 output_root = "../exports"
 required_templates = []
 
-# Where `poe publications push` puts a run. One folder per report, overwritten each time
-# (mode "update"). This tracked default is a local folder; the real Drive location goes in
-# config/reports.local.toml (not tracked), which overrides it key by key:
-#   [locations.official]
-#   url = "gdrive:<folder id>"
-[storage]
-default = "official"
-
-[locations.official]
-url = "published/official"
-mode = "update"
-
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
 [snapshot]
