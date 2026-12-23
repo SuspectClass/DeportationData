@@ -447,7 +447,8 @@ poetry run poe build-and-publish --to oakland-test
 It first checks that the location exists and names a known report, that the Git tree is clean and that the Google
 packages and sign-in are there, so a mistake costs nothing. Then it deletes `exports/<report id>`, runs the report
 as a sealed run into it, and pushes it to the location, stopping at the first step that fails. `--dry-run` runs the
-checks and prints the three steps; `--skip-build` publishes what is already in `exports/<report id>`.
+checks and prints the steps; `--skip-build` publishes what is already in `exports/<report id>`; `--check-reproduce`
+then pulls the publication back and reruns the report to compare (below).
 
 The individual commands, after a sealed run (above):
 
@@ -465,12 +466,28 @@ interactive. Two warnings are expected: the "reproduce from nothing" line cannot
 repository is private, and the run's input files are not published (this project does not publish its inputs; `poe data`
 exists but is unused).
 
-To check that a published run can be regenerated: `poe publications --report <id> pull --to ../pulled/<id>`, then
-`poe checkout-run ../pulled/<id>` (moves this checkout to the commit and lockfile the run names; needs a clean tree, and
-removes the optional Google packages, so run `poetry install --with storage` afterwards), then
-`poe reproduce ../pulled/<id>` (reruns with the run's settings and compares; the rerun goes into `exports/reproduced/`
-inside the checkout, which is Git-ignored, and can be deleted). Tried on the Macomb report: the rerun was identical,
-apart from timestamps inside Office files. Anyone else also needs the input files; see issue #38.
+To check that a published run can be regenerated from this checkout:
+
+```bash
+poetry run poe reproduce-published --from oakland-test                    # pull to a temporary folder, rerun, compare
+poetry run poe reproduce-published --from oakland-test --dir ../pulled/analysis-cafe   # pull there, and keep it
+poetry run poe reproduce-published --from oakland-test --keep             # keep the pulled copy and the rerun
+poetry run poe build-and-publish --to oakland-test --check-reproduce      # publish, then do the above
+```
+
+The pulled copy is checked against its published hashes, then the report is run again and its files compared with
+the published ones (Office files that differ only in embedded timestamps count as equal). It never moves your
+checkout. Best run from the commit that made the publication, with a clean tree; from another it still runs, with a
+note naming the commit and the `git switch --detach <commit>` that would rerun the exact code, and shows whether
+this code still reproduces the publication. If the rerun differs or anything fails, nothing is deleted. Otherwise the pulled copy and
+the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` or `--dir` is given. The rerun doubles
+the time of the report. Tried by hand on all three reports (Pax, Oakland, Macomb): identical, apart from timestamps inside
+Office files. Anyone else also needs the input files; see issue #38.
+
+`poe checkout-run <pulled folder>` is the template's command for a publication made at another commit. It **moves
+this checkout** to that commit (detached) and **syncs the installed packages to that commit's lockfile**, which
+removes the optional Google packages (`poetry install --with storage` puts them back); then `poe reproduce <pulled
+folder>` reruns it. Use it knowingly.
 
 ## Spreadsheet Exports
 

@@ -88,7 +88,11 @@ help = "Publish, fetch and manage published runs: publications push|pull|list|ve
 
 [tool.poe.tasks.build-and-publish]
 cmd = "python -m deportation.project_cli build-and-publish"
-help = "Rebuild one report as a sealed run and publish it (needs --report; deletes exports/<id> first; --dry-run, --skip-build, --to)."
+help = "Rebuild one report as a sealed run and publish it (--to LOCATION; deletes exports/<id> first; --dry-run, --skip-build, --check-reproduce)."
+
+[tool.poe.tasks.reproduce-published]
+cmd = "python -m deportation.project_cli reproduce-published"
+help = "Pull a publication (--from LOCATION), rerun its report from this checkout and compare; never moves the checkout (--dir, --keep)."
 
 [tool.poe.tasks.data]
 cmd = "python -m deportation.project_cli data"
