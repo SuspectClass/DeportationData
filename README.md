@@ -406,9 +406,45 @@ Read before running it:
 - To try a run without touching `../exports`, use a folder inside the checkout that Git ignores, for example
   `--output-root .runs-scratch`.
 
-`poe publications` (publish a sealed folder to a folder or Google Drive, fetch it back, verify it), `poe reproduce`,
-`poe checkout-run` and `poe gdrive-login` are in place but not set up: no location is configured, and the
-optional Google packages are not installed. `poe data` exists but this project does not publish its inputs.
+### Publishing a sealed run to Google Drive
+
+One-time setup (the first Drive test was run on 2026-12-22 for `analysis-macomb`: push, verify, pull and a second
+push that wrote nothing all passed):
+
+1. `poetry install --with storage` (the optional Google packages).
+2. Put an OAuth "Desktop" client file at `~/.config/notebook-project/google_client.json` (outside the repository; never
+   commit it), then `poetry run poe gdrive-login --write`. While the Google consent screen is in Testing mode the
+   sign-in expires after 7 days; run the login again.
+3. Create `config/reports.local.toml` (Git-ignored) naming each report's Drive folder. There is no tracked default
+   location on purpose: a push with none configured fails instead of writing somewhere unintended.
+
+   ```toml
+   [locations.macomb]
+   url = "gdrive:<folder id>"      # the last part of the folder's Drive address
+   mode = "update"
+   ```
+
+   `update` keeps one Drive folder, overwritten by each push, so there are no piles of copies. A location holds one
+   report's publication, so use one Drive folder and one location per report, and name it with `--to`
+   (`push --to macomb`) when more than one is configured.
+
+Then, after a sealed run (above):
+
+```bash
+poetry run poe publications --report analysis-macomb push     # --report goes BEFORE push; without it the first report is used
+poetry run poe publications --report analysis-macomb verify   # the folder on Drive matches its publication.json
+poetry run poe publications --report analysis-macomb pull --to ../pulled/analysis-macomb   # fetch it into a new folder
+```
+
+To rehearse a publication without Google, give `--to` a folder instead of a location name, for example
+`push --to ../published-test/analysis-macomb` (then `verify --at` and `pull --to` the same way); the same checks run.
+
+A push uploads only what changed (a second push prints `0 written`). It refuses a run that is `mixed`, `unclean` or
+interactive. Two warnings are expected: the "reproduce from nothing" line cannot be fetched while the GitHub
+repository is private, and the run's input files are not published (this project does not publish its inputs; `poe data`
+exists but is unused).
+
+`poe reproduce`, `poe checkout-run` and `poe compare-exports` are in place but have not been tried on a real publication.
 
 ## Spreadsheet Exports
 
