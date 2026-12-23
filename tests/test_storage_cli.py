@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and two assertions about the curl line that follow its commented-out print (issue #38).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_cli.py
 """The publications commands: named locations, history, rollback, errors."""
 
@@ -11,7 +11,7 @@ from email.message import Message
 import pytest
 
 from deportation.storage import cli, locations
-from deportation.storage.bootstrap import REPOSITORY
+from deportation.storage.bootstrap import REPOSITORY  # noqa: F401 (used by the commented-out assertion; issue #38)
 from deportation.storage.locations import LocationError, load_locations, resolve
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
@@ -305,8 +305,10 @@ def test_a_push_prints_the_one_line_that_reproduces_it_and_writes_no_script_besi
     assert run(project, "push") == 0
     out = capsys.readouterr().out
     published = tmp_path / "published" / "official"
-    assert (f"curl -fsSL 'https://raw.githubusercontent.com/{REPOSITORY}/c0ffee1/scripts/bootstrap.sh' "
-            f"| sh -s -- c0ffee1 '{published.resolve().as_uri()}/publication.json'") in out
+    # Local change (issue #38): the curl line is not printed for now; restore this assertion with it.
+    # assert (f"curl -fsSL 'https://raw.githubusercontent.com/{REPOSITORY}/c0ffee1/scripts/bootstrap.sh' "
+    #         f"| sh -s -- c0ffee1 '{published.resolve().as_uri()}/publication.json'") in out
+    assert "curl" not in out
     assert not (published / "bootstrap.sh").exists()
     assert run(project, "push") == 0
     assert "0 written, 3 unchanged" in capsys.readouterr().out
@@ -327,7 +329,8 @@ def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others
     assert ("Warning:  The script cannot be fetched from GitHub (HTTP 404); the repository must be public "
             "and the commit pushed") in out
     assert out[-1].startswith("Warning:  The run read input files but no data is published")  # the demo has no data
-    assert any(line.startswith("  curl -fsSL") for line in out[:-1])
+    # Local change (issue #38): restore with the curl line:
+    # assert any(line.startswith("  curl -fsSL") for line in out[:-1])
     assert any(line.startswith("Warning:  Commit c0ffee1") for line in out)  # not on a remote branch of this repository
     monkeypatch.setattr("deportation.storage.preflight.open_url", readable)
     assert run(project, "push", "--allow-dirty") == 0
