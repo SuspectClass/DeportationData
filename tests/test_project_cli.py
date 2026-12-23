@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from deportation import compare, reproduce, runner, snapshot_adapter
+from deportation.config import Report
 from deportation.project_cli import ADAPTER_MODULES, COMMANDS, main, project_adapter
 from deportation.project_snapshot import ProjectSnapshotAdapter
 from deportation.snapshot_adapter import SnapshotAdapter
@@ -157,16 +158,16 @@ def test_reproduce_does_not_rerun_from_a_checkout_the_run_was_not_made_from(repo
     assert not (root / "exports/reproduced").exists()
 
 
-# The `publications` guard: a named location holds one report, and the command must be for that report.
+# A location says which report it holds: `publications` reads the report from it, and refuses a mismatch.
 @pytest.fixture
 def located(tmp_path, monkeypatch):
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "reports.toml").write_text("")
     (tmp_path / "config" / "reports.local.toml").write_text(
-        '[storage]\ndefault = "macomb"\n'
-        '[locations.macomb]\nurl = "gdrive:a"\nreport = "analysis-macomb"\n'
-        '[locations.oakland]\nurl = "gdrive:b"\nreport = "analysis-cafe"\n'
-        '[locations.pax]\nurl = "gdrive:c"\n')
+        '[locations.macomb-test]\nurl = "gdrive:a"\nreport = "analysis-macomb"\n'
+        '[locations.macomb-release]\nurl = "gdrive:d"\nreport = "analysis-macomb"\n'
+        '[locations.oakland-test]\nurl = "gdrive:b"\nreport = "analysis-cafe"\n'
+        '[locations.pax-test]\nurl = "gdrive:c"\n')
     ran: list[list[str]] = []
     monkeypatch.setitem(COMMANDS, "publications", lambda argv: ran.append(argv) or 0)
     return tmp_path, ran
@@ -176,21 +177,31 @@ def publications(root, *args):
     return main(["publications", "--project-root", str(root), *args])
 
 
-def test_a_location_is_used_only_for_the_report_it_holds(located):
+def test_a_named_location_supplies_the_report(located):
     root, ran = located
-    assert publications(root, "--report", "analysis-macomb", "push", "--to", "macomb") == 0
-    assert publications(root, "--report", "analysis-macomb", "verify") == 0  # the default location, macomb
-    assert publications(root, "--report", "analysis-cafe", "pull", "--from", "oakland", "--to", "x") == 0
-    assert len(ran) == 3
+    assert publications(root, "push", "--to", "macomb-release") == 0
+    assert publications(root, "verify", "--at", "oakland-test") == 0
+    assert publications(root, "pull", "--from", "macomb-test", "--to", "../pulled/x") == 0
+    assert publications(root, "--report", "analysis-macomb", "push", "--to", "macomb-test") == 0  # agreeing is fine
+    assert [argv[argv.index("--report") + 1] for argv in ran] == ["analysis-macomb", "analysis-cafe", "analysis-macomb", "analysis-macomb"]
+
+
+def test_the_location_is_the_one_that_declares_the_report_when_it_is_unique(located):
+    root, ran = located
+    assert publications(root, "--report", "analysis-cafe", "verify") == 0
+    assert ran[0][-2:] == ["--at", "oakland-test"]
 
 
 @pytest.mark.parametrize("args, text", [
-    (["--report", "analysis-macomb", "push", "--to", "oakland"], "holds the report 'analysis-cafe'"),
-    (["--report", "analysis-cafe", "verify"], "holds the report 'analysis-macomb'"),  # via the default
-    (["--report", "analysis-1", "push", "--to", "pax"], "does not say which report"),
-    (["push", "--to", "macomb"], "needs --report"),
+    (["--report", "analysis-macomb", "push", "--to", "oakland-test"], "holds the report 'analysis-cafe'"),
+    (["--report", "analysis-1", "push", "--to", "pax-test"], "does not say which report"),
+    (["push", "--to", "pax-test"], "does not say which report"),
+    (["--report", "analysis-1", "push"], "no location declares the report 'analysis-1'"),
+    (["--report", "analysis-macomb", "push"], "several locations declare the report 'analysis-macomb'"),
+    (["push", "--to", "../rehearsal"], "needs a configured location"),
+    (["push"], "needs a configured location"),
 ])
-def test_a_mismatched_or_unclaimed_location_is_refused_before_anything_runs(located, capsys, args, text):
+def test_a_wrong_or_unclaimed_location_is_refused_before_anything_runs(located, capsys, args, text):
     root, ran = located
     assert publications(root, *args) == 2
     assert text in capsys.readouterr().err
@@ -199,6 +210,71 @@ def test_a_mismatched_or_unclaimed_location_is_refused_before_anything_runs(loca
 
 def test_a_folder_is_a_rehearsal_and_help_is_not_blocked(located):
     root, ran = located
-    assert publications(root, "--report", "analysis-macomb", "push", "--to", "../published-test/anything") == 0
+    assert publications(root, "--report", "analysis-macomb", "push", "--to", "../rehearsal") == 0
     assert publications(root, "push", "--help") == 0
     assert len(ran) == 2
+
+
+# `build-and-publish` checks first, then cleans, runs and pushes.
+@pytest.fixture
+def builder(located, monkeypatch):
+    root, _ = located
+    calls: list[list[str]] = []
+    for name in ("clean-exports", "execute", "publications"):
+        monkeypatch.setitem(COMMANDS, name, lambda argv, name=name: calls.append([name, *argv]) or 0)
+    fake = [Report(id=i, source="x", slug="X", title="t", input_root="..", required_templates=[], output_root="../exports")
+            for i in ("analysis-macomb", "analysis-cafe", "analysis-1")]
+    monkeypatch.setattr("deportation.project_cli.load_reports", lambda root, config="": fake)
+    monkeypatch.setattr("deportation.project_cli.git_state", lambda root: {"clean": True, "changed_files": []})
+    monkeypatch.setattr("deportation.project_cli.google_ready", lambda: True)
+    return root, calls
+
+
+def build(root, *args):
+    return main(["build-and-publish", "--project-root", str(root), *args])
+
+
+def test_build_and_publish_builds_the_locations_report_then_pushes_to_it(builder):
+    root, calls = builder
+    assert build(root, "--to", "oakland-test") == 0
+    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications"]
+    assert all("analysis-cafe" in call for call in calls)  # the report came from the location
+    assert calls[1][calls[1].index("--output-root"):] == ["--output-root", "../exports"]
+    assert calls[2][-3:] == ["push", "--to", "oakland-test"]
+
+
+def test_skip_build_only_pushes_and_dry_run_runs_nothing(builder, capsys):
+    root, calls = builder
+    assert build(root, "--to", "macomb-release", "--skip-build") == 0
+    assert [call[0] for call in calls] == ["publications"] and calls[0][-1] == "macomb-release"
+    calls.clear()
+    assert build(root, "--to", "macomb-release", "--dry-run") == 0
+    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 3
+
+
+def test_a_failing_step_stops_the_rest_and_says_which(builder, monkeypatch, capsys):
+    root, calls = builder
+    monkeypatch.setitem(COMMANDS, "execute", lambda argv: 3)
+    assert build(root, "--to", "macomb-test") == 3
+    assert "stopped at execute" in capsys.readouterr().err
+    assert [call[0] for call in calls] == ["clean-exports"]
+
+
+@pytest.mark.parametrize("args, change, text", [
+    (["--to", "pax-test"], None, "does not say which report"),                     # nothing deleted
+    (["--report", "analysis-1"], None, "no location declares the report 'analysis-1'"),
+    (["--to", "macomb-test", "--report", "analysis-cafe"], None, "holds the report 'analysis-macomb'"),
+    (["--to", "../rehearsal"], None, "build-and-publish needs a configured location"),
+    (["--report", "nonesuch", "--to", "../rehearsal"], None, "unknown report"),
+    (["--to", "macomb-test"], ("google_ready", False), "poetry install --with storage"),
+    (["--to", "macomb-test"], ("git_state", {"clean": False, "changed_files": ["README.md"]}),
+     "tree is not clean, so the run could not be published: README.md"),
+])
+def test_problems_are_found_before_anything_is_deleted(builder, monkeypatch, capsys, args, change, text):
+    root, calls = builder
+    if change:
+        name, value = change
+        monkeypatch.setattr(f"deportation.project_cli.{name}", (lambda: value) if name == "google_ready" else (lambda root: value))
+    assert build(root, *args) == 2
+    assert text in capsys.readouterr().err
+    assert calls == []
