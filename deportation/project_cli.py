@@ -16,13 +16,22 @@ replaced, in each module that builds one, and put back afterwards (as `project_s
 `execute` and `clean-exports` refuse to run without `--report`: the template defaults to a synthetic report that
 this project does not have, and `clean-exports` would otherwise delete every report's folder.
 
-`publications` also needs `--report`, and a named location must declare the one report it holds
-(`report = "<id>"` in `config/reports.local.toml`), because a location keeps one report's publication and the template
-does not stop a push of one report into another's folder. A folder given as `--to ../somewhere` is a rehearsal and is not checked.
+Each location in `config/reports.local.toml` declares the one report it holds (`report = "<id>"`), because a location
+keeps one report's publication and the template does not stop a push of one report into another's folder. A report may
+have several locations (test, release, ...). A command that names a location (`--to`, `--from`, `--at`) needs no
+`--report`: it is read from the location, and a `--report` that is given must agree. With no location, `--report` is
+needed and the location is the one that declares it. A folder given as `--to ../somewhere` is a rehearsal and is
+not checked.
+
+    python -m deportation.project_cli build-and-publish --to oakland-test [--report analysis-cafe] [--skip-build] [--dry-run]
+
+`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`.
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
+import importlib.util
 import sys
 import tomllib
 from collections.abc import Callable, Iterator
@@ -30,9 +39,10 @@ from pathlib import Path
 
 from . import cli, compare, reproduce, runner, snapshot_adapter
 from .config import load_reports
+from .git_provenance import git_state
 from .project_snapshot import ProjectSnapshotAdapter
 from .storage import cli as publications_cli
-from .storage import data_cli, locations
+from .storage import data_cli, gdrive_google, locations
 
 # Every module that builds a `SnapshotAdapter` by name: the three copied commands, and `snapshot_adapter` itself
 # (`storage/data_cli.py` imports the name from there inside its `main`).
@@ -79,32 +89,104 @@ LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
                    "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
 
 
-def location_problem(argv: list[str]) -> str | None:
-    """Why a `publications` command must not run: it names a location that belongs to another report, or to none.
-
-    The location is the command's `--to`, `--from` or `--at`, or `[storage] default` when none is given. A choice
-    that is not a configured name is a folder (a rehearsal) or an unknown name; the template deals with those.
-    """
-    subcommand = next((argument for argument in argv if argument in LOCATION_OPTION), None)
-    if subcommand is None:
-        return None
+def declared_locations(argv: list[str]) -> dict[str, dict]:
+    """The configured locations, by name (`config/reports.toml`, then `reports.local.toml` over it, key by key)."""
     root = Path(option_value(argv, "--project-root") or Path.cwd())
     config = root / (option_value(argv, "--config") or "config/reports.toml")
-    declared: dict[str, str | None] = {}
+    declared: dict[str, dict] = {}
     for path in (config, locations.local_overrides(config)):
         if path.is_file():
             for name, table in (tomllib.loads(path.read_text()).get("locations") or {}).items():
-                declared[name] = table.get("report", declared.get(name))
-    choice = option_value(argv, LOCATION_OPTION[subcommand]) or locations.storage_setting(config, "default")
-    if choice not in declared:
-        return None
-    report = option_value(argv, "--report")
-    if declared[choice] is None:
-        return (f"location {choice!r} does not say which report it holds. Add `report = \"{report}\"` to "
-                f"[locations.{choice}] in config/reports.local.toml (a location holds one report's publication).")
-    if declared[choice] != report:
-        return f"location {choice!r} holds the report {declared[choice]!r}, not {report!r}; refusing to {subcommand} it."
-    return None
+                declared[name] = {**declared.get(name, {}), **table}
+    return declared
+
+
+def locate(argv: list[str]) -> tuple[list[str], str | None]:
+    """The `publications` arguments with `--report` filled in from the location, or why the command must not run.
+
+    A named location says which report it holds; a `--report` that is given must be that one. With no location the
+    report is needed, and the location is the one that declares it. A choice that is not a configured name is a
+    folder (a rehearsal) or an unknown name, which the template deals with; it needs `--report`.
+    """
+    subcommand = next((argument for argument in argv if argument in LOCATION_OPTION), None)
+    if subcommand is None:
+        return argv, None
+    option, report, declared = LOCATION_OPTION[subcommand], option_value(argv, "--report"), declared_locations(argv)
+    choice = option_value(argv, option)
+    if choice in declared:
+        held = declared[choice].get("report")
+        if held is None:
+            return argv, (f"location {choice!r} does not say which report it holds. Add `report = \"<id>\"` to "
+                          f"[locations.{choice}] in config/reports.local.toml (a location holds one report's publication).")
+        if report not in (None, held):
+            return argv, f"location {choice!r} holds the report {held!r}, not {report!r}; refusing to {subcommand} it."
+        return (argv if report else ["--report", held, *argv]), None
+    if report is None:
+        known = ", ".join(sorted({str(table["report"]) for table in declared.values() if table.get("report")}))
+        return argv, f"{subcommand} needs a configured location (--{option[2:]}) or --report <id> ({known or 'see config/reports.toml'})."
+    if choice is not None:
+        return argv, None
+    holders = [name for name, table in declared.items() if table.get("report") == report]
+    if len(holders) == 1:
+        return [*argv, option, holders[0]], None
+    if holders:
+        return argv, f"several locations declare the report {report!r} ({', '.join(holders)}); choose one with {option}."
+    return argv, (f"no location declares the report {report!r}. Add a [locations.<name>] with url, mode and "
+                  f"report = \"{report}\" to config/reports.local.toml.")
+
+
+def google_ready() -> bool:
+    """Whether the Google packages are installed and a sign-in has been saved (nothing is sent to Google)."""
+    return importlib.util.find_spec("googleapiclient") is not None and gdrive_google.TOKEN_FILE.is_file()
+
+
+def build_and_publish(argv: list[str]) -> int:
+    """Rebuild one report as a sealed run and publish it to its location, checking first what could fail afterwards."""
+    parser = argparse.ArgumentParser(
+        prog="build-and-publish",
+        description="Delete a report's exports folder, run the report as a sealed run into it, then publish it to a "
+                    "location. Checks the location, the Git tree and the Google sign-in first.")
+    parser.add_argument("--to", help="The location to publish to (it says which report to build), or a folder to rehearse into")
+    parser.add_argument("--report", help="Report id; needed only with a folder, or with no --to when one location declares it")
+    parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
+    parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
+    parser.add_argument("--project-root", help="Project root (default: the current directory)")
+    parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
+    args = parser.parse_args(argv)
+    shared = [*(["--project-root", args.project_root] if args.project_root else []),
+              *(["--config", args.config] if args.config else [])]
+    root = Path(args.project_root or Path.cwd()).resolve()
+
+    def refuse(message: str) -> int:
+        print(f"error: {message}", file=sys.stderr)
+        return 2
+
+    reports = {report.id: report for report in load_reports(root, args.config or "config/reports.toml")}
+    push, problem = locate([*shared, *(["--report", args.report] if args.report else []), "push",
+                            *(["--to", args.to] if args.to else [])])
+    if problem:
+        return refuse(problem.replace("push needs", "build-and-publish needs"))
+    report = option_value(push, "--report") or ""
+    if report not in reports:
+        return refuse(f"unknown report {report!r} (known: {', '.join(reports)})")
+    where = option_value(push, "--to") or ""
+    url = declared_locations(push).get(where, {}).get("url", "")
+    if str(url).startswith("gdrive:") and not google_ready():
+        return refuse("Google Drive needs the optional packages and a saved sign-in: `poetry install --with storage`, "
+                      "then `poe gdrive-login --write`.")
+    if not args.skip_build and (state := git_state(root))["clean"] is not True:
+        return refuse("the Git tree is not clean, so the run could not be published: "
+                      + (", ".join(state["changed_files"][:6]) or state.get("note") or "unknown"))
+    build = [] if args.skip_build else [
+        ["clean-exports", *shared, "--report", report],
+        ["execute", *shared, "--report", report, "--output-root", reports[report].output_root]]
+    steps = [*build, ["publications", *shared, "--report", report, "push", "--to", where]]
+    for step in steps:
+        print(("would run: " if args.dry_run else "running: ") + "poe " + " ".join(step))
+        if not args.dry_run and (code := main(step)) != 0:
+            print(f"error: build-and-publish stopped at {step[0]}", file=sys.stderr)
+            return code
+    return 0
 
 
 def run_template_cli(argv: list[str]) -> int:
@@ -130,6 +212,7 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "reproduce": reproduce.main,
     "publications": publications_cli.main,
     "data": data_cli.main,
+    "build-and-publish": build_and_publish,
 }
 NEEDS_REPORT = {"execute", "clean-exports"}
 
@@ -144,9 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     if command in NEEDS_REPORT and not require_report(command, rest):
         return 2
     if command == "publications" and not {"-h", "--help"} & set(rest) and any(a in LOCATION_OPTION for a in rest):
-        if not require_report(command, rest):
-            return 2
-        if problem := location_problem(rest):
+        rest, problem = locate(rest)
+        if problem:
             print(f"error: {problem}", file=sys.stderr)
             return 2
     with project_adapter():

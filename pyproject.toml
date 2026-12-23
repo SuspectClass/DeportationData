@@ -86,29 +86,9 @@ help = "Delete one report's output directory (needs --report; it removes that fo
 cmd = "python -m deportation.project_cli publications"
 help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)."
 
-[tool.poe.tasks.publish-pax]
-sequence = [
-    { ref = "clean-exports --report analysis-1" },
-    { ref = "execute --report analysis-1 --output-root ../exports" },
-    { ref = "publications --report analysis-1 push --to pax" },
-]
-help = "Rebuild the Pax report as a sealed run, then publish it to the Drive location `pax` (config/reports.local.toml). Deletes exports/analysis-1 first."
-
-[tool.poe.tasks.publish-oakland]
-sequence = [
-    { ref = "clean-exports --report analysis-cafe" },
-    { ref = "execute --report analysis-cafe --output-root ../exports" },
-    { ref = "publications --report analysis-cafe push --to oakland" },
-]
-help = "Rebuild the Oakland County report as a sealed run, then publish it to the Drive location `oakland` (config/reports.local.toml). Deletes exports/analysis-cafe first."
-
-[tool.poe.tasks.publish-macomb]
-sequence = [
-    { ref = "clean-exports --report analysis-macomb" },
-    { ref = "execute --report analysis-macomb --output-root ../exports" },
-    { ref = "publications --report analysis-macomb push --to macomb" },
-]
-help = "Rebuild the Macomb County report as a sealed run, then publish it to the Drive location `macomb` (config/reports.local.toml). Deletes exports/analysis-macomb first."
+[tool.poe.tasks.build-and-publish]
+cmd = "python -m deportation.project_cli build-and-publish"
+help = "Rebuild one report as a sealed run and publish it (needs --report; deletes exports/<id> first; --dry-run, --skip-build, --to)."
 
 [tool.poe.tasks.data]
 cmd = "python -m deportation.project_cli data"
