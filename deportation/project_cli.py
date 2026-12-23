@@ -25,6 +25,7 @@ not checked.
 
     python -m deportation.project_cli build-and-publish --to oakland-test [--report analysis-cafe] [--skip-build] [--dry-run] [--check-reproduce]
     python -m deportation.project_cli reproduce-published --from oakland-test [--dir DIR] [--keep]
+    python -m deportation.project_cli compare-location --from oakland [--dir DIR] [--open]
 
 `build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`, and
 with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from this
@@ -40,15 +41,18 @@ import shutil
 import sys
 import tempfile
 import tomllib
+import webbrowser
+from datetime import datetime
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from . import cli, compare, reproduce, runner, snapshot_adapter
-from .config import load_reports
+from . import cli, compare, location_compare, reproduce, runner, snapshot_adapter
+from .config import load_reports, output_directory
 from .git_provenance import git_state
 from .project_snapshot import ProjectSnapshotAdapter
 from .storage import cli as publications_cli
-from .storage import data_cli, gdrive_google, locations
+from .storage import data_cli, gdrive, gdrive_google, local, locations
+from .storage.base import Storage, StorageError
 
 # Every module that builds a `SnapshotAdapter` by name: the three copied commands, and `snapshot_adapter` itself
 # (`storage/data_cli.py` imports the name from there inside its `main`).
@@ -270,6 +274,68 @@ def reproduce_published(argv: list[str]) -> int:
     return finish(code)
 
 
+def folder_storage(url: str, root: Path) -> Storage:
+    """The folder a location's address names, opened as it is (a publication is not needed there)."""
+    if (folder_id := gdrive.parse_url(url)) is not None:
+        return gdrive.GDriveStorage(gdrive.connect_client(), folder_id)  # a read-only sign-in is enough
+    folder = (root / (local.parse_url(url) or url)).resolve()
+    if not folder.is_dir():
+        raise ValueError(f"{url} is not a folder")
+    return local.LocalStorage(folder)
+
+
+def compare_location(argv: list[str]) -> int:
+    """Download what is in a location as it stands and compare it with the report's exports, with the snapshot review."""
+    parser = argparse.ArgumentParser(
+        prog="compare-location",
+        description="Download the files in a location (it need not hold a publication) and compare them with the report's "
+                    "exports, with the snapshot tool's HTML review: what a publish would change. Nothing is written to the location.")
+    parser.add_argument("--from", dest="source", required=True, help="The location (it says which report), or a folder")
+    parser.add_argument("--report", help="Report id; needed only with a folder")
+    parser.add_argument("--dir", help="Put the download, the comparison and review.html in this new or empty folder "
+                                      "(default: ../compare-<location>-<time>)")
+    parser.add_argument("--open", action="store_true", help="Open the review in the browser")
+    parser.add_argument("--project-root", help="Project root (default: the current directory)")
+    parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
+    args = parser.parse_args(argv)
+    shared = [*(["--project-root", args.project_root] if args.project_root else []),
+              *(["--config", args.config] if args.config else [])]
+    root = Path(args.project_root or Path.cwd()).resolve()
+    pull, problem = locate([*shared, *(["--report", args.report] if args.report else []), "pull", "--from", args.source])
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
+    report_id = option_value(pull, "--report") or ""
+    config = args.config or "config/reports.toml"
+    reports = {report.id: report for report in load_reports(root, config)}
+    if report_id not in reports:
+        print(f"error: unknown report {report_id!r} (known: {', '.join(reports)})", file=sys.stderr)
+        return 2
+    exports = output_directory(root, reports[report_id])
+    if not exports.is_dir():
+        print(f"error: {exports} does not exist; run the report first (`poe execute --report {report_id} ...`)", file=sys.stderr)
+        return 2
+    out = Path(args.dir or root.parent / f"compare-{args.source.strip('./').replace('/', '-')}-{datetime.now():%Y%m%dT%H%M%S}")
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        print(f"error: {out} exists and is not empty; choose a new folder", file=sys.stderr)
+        return 2
+    url = declared_locations(pull).get(args.source, {}).get("url", args.source)
+    try:
+        downloaded, skipped = location_compare.download(folder_storage(url, root), out / "location")
+    except (ValueError, StorageError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    baseline = location_compare.as_capture(out / "location", report_id, out / "baseline")
+    candidate = location_compare.as_capture(exports, report_id, out / "candidate")
+    result = location_compare.review(root, config, baseline, candidate, out / "review.html")
+    count = lambda folder: sum(path.is_file() for path in (folder / report_id).rglob("*"))  # noqa: E731
+    print("\n".join(location_compare.summary(result, count(baseline), count(candidate), skipped)))
+    print(f"\nDownloaded as found: {out / 'location'} ({len(downloaded)} files)\nReview: {result['html']}")
+    if args.open:
+        webbrowser.open_new_tab(Path(result["html"]).as_uri())
+    return 0
+
+
 def run_template_cli(argv: list[str]) -> int:
     """The template's `cli.main`, which reads `sys.argv`."""
     command, rest = argv[0], argv[1:]
@@ -295,6 +361,7 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "data": data_cli.main,
     "build-and-publish": build_and_publish,
     "reproduce-published": reproduce_published,
+    "compare-location": compare_location,
 }
 NEEDS_REPORT = {"execute", "clean-exports"}
 

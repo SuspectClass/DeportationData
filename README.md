@@ -458,6 +458,21 @@ poetry run poe publications verify --at oakland-test      # the folder on Drive 
 poetry run poe publications pull --from oakland-test --to ../pulled/analysis-cafe   # into a new folder
 ```
 
+Before the first publish into a folder that already holds files (made by hand, or an earlier version), see what it
+would change:
+
+```bash
+poetry run poe compare-location --from oakland --open
+```
+
+It downloads the folder as it stands (any files; it needs no publication), lays it beside `exports/<report id>`, and
+writes the snapshot tool's HTML review (`review.html`) with a summary: identical files, Office files that differ only
+in embedded timestamps, changed files, files only in the location and files only in the exports. Nothing is written
+to the location. The download and the review go in `../compare-<location>-<time>` (or `--dir DIR`); keep the download
+until you have published and are satisfied, because a publish overwrites files of the same name and the folder has
+no earlier publication to roll back to. A publish never deletes: files only in the location stay, listed as
+"No longer published". Native Google documents in the folder have no file content to read, so they are listed and skipped (a publish leaves them alone, and refuses to overwrite one that has the same name as a file it writes). It reads the exports as they are now, so run the report first.
+
 To rehearse a publication without Google, give `--to` a folder instead of a location name, for example
 `--report analysis-macomb push --to ../published-test/analysis-macomb` (then `verify --at` and `pull --from` the same folder); the same checks run.
 
