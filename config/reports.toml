@@ -68,6 +68,15 @@ output_root = "../exports"
 required_templates = []
 guide_location = "willow-run"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
+[reports.analysis-michigan-responses]
+source = "michigan_ice_detainer_responses_report.py"
+slug = "Michigan_ICE_Detainer_Responses"
+title = "Michigan ICE Detainer Responses"
+guide_sections = ["introduction", "methods", "data-tables"]
+input_root = ".."
+output_root = "../exports"
+required_templates = []
+
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
 [snapshot]
