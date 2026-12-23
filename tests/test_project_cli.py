@@ -4,6 +4,7 @@ Notebook execution is faked by the `project` fixture of `test_project_snapshot` 
 """
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -278,3 +279,106 @@ def test_problems_are_found_before_anything_is_deleted(builder, monkeypatch, cap
     assert build(root, *args) == 2
     assert text in capsys.readouterr().err
     assert calls == []
+
+
+# `reproduce-published` pulls a publication and reruns it from this checkout, which it never moves.
+@pytest.fixture
+def reproducer(located, monkeypatch):
+    root, _ = located
+    calls: list[list[str]] = []
+    state = {"code": 0, "commit": "abc1234", "published": "abc1234"}
+
+    def publications(argv):
+        calls.append(["publications", *argv])
+        if "pull" in argv:
+            destination = Path(argv[argv.index("--to") + 1])
+            destination.mkdir(parents=True, exist_ok=True)
+            (destination / "manifest.json").write_text(json.dumps({"git": {"commit": state["published"]}}))
+        return 0
+
+    def reproduce(argv):
+        calls.append(["reproduce", *argv])
+        (root / "exports" / "reproduced" / "rerun").mkdir(parents=True, exist_ok=True)
+        return state["code"]
+
+    def temporary(prefix, dir):
+        (root / "pulled-tmp").mkdir()
+        return str(root / "pulled-tmp")
+
+    monkeypatch.setitem(COMMANDS, "publications", publications)
+    monkeypatch.setitem(COMMANDS, "reproduce", reproduce)
+    monkeypatch.setattr("deportation.project_cli.tempfile.mkdtemp", temporary)
+    monkeypatch.setattr("deportation.project_cli.git_state", lambda root: {"commit": state["commit"], "clean": True, "changed_files": []})
+    return root, calls, state
+
+
+def reproduce_published(root, *args):
+    return main(["reproduce-published", "--project-root", str(root), *args])
+
+
+def test_an_identical_rerun_leaves_nothing_behind(reproducer):
+    root, calls, _ = reproducer
+    assert reproduce_published(root, "--from", "oakland-test") == 0
+    assert [call[0] for call in calls] == ["publications", "reproduce"]
+    assert "analysis-cafe" in calls[0] and calls[1][1:3] == ["run", str(root / "pulled-tmp")]  # the report came from the location
+    assert not (root / "pulled-tmp").exists() and not (root / "exports" / "reproduced" / "rerun").exists()
+
+
+def test_keep_and_dir_keep_the_pulled_copy_and_the_rerun(reproducer):
+    root, calls, _ = reproducer
+    assert reproduce_published(root, "--from", "oakland-test", "--keep") == 0
+    assert (root / "pulled-tmp").exists() and (root / "exports" / "reproduced" / "rerun").exists()
+    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine")) == 0
+    assert (root / "mine" / "manifest.json").exists()
+
+
+def test_a_folder_that_is_not_empty_is_refused_before_anything_is_pulled(reproducer, capsys):
+    root, calls, _ = reproducer
+    (root / "taken").mkdir()
+    (root / "taken" / "x").write_text("x")
+    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "taken")) == 2
+    assert "is not empty" in capsys.readouterr().err and calls == []
+
+
+def test_a_publication_from_another_commit_is_rerun_anyway_with_a_note_and_the_checkout_is_not_moved(reproducer, capsys):
+    root, calls, state = reproducer
+    state["published"] = "def5678"
+    assert reproduce_published(root, "--from", "oakland-test") == 0
+    err = capsys.readouterr().err
+    assert "made at commit def5678" in err and "git switch --detach def5678" in err and "was not moved" in err
+    assert calls[-1][0] == "reproduce" and calls[-1][-1] == "--force"
+    assert not (root / "pulled-tmp").exists()  # identical result: cleaned up as usual
+
+
+def test_a_checkout_at_the_same_commit_is_rerun_without_force(reproducer, capsys):
+    root, calls, _ = reproducer
+    assert reproduce_published(root, "--from", "oakland-test") == 0
+    assert "--force" not in calls[-1] and "note:" not in capsys.readouterr().err
+
+
+def test_a_rerun_that_differs_is_kept_and_its_code_returned(reproducer, capsys):
+    root, calls, state = reproducer
+    state["code"] = 1
+    assert reproduce_published(root, "--from", "oakland-test") == 1
+    assert (root / "pulled-tmp").exists() and (root / "exports" / "reproduced" / "rerun").exists()
+    assert "differs" in capsys.readouterr().err
+
+
+def test_a_location_with_no_report_is_refused_before_anything_is_pulled(reproducer, capsys):
+    root, calls, _ = reproducer
+    assert reproduce_published(root, "--from", "pax-test") == 2
+    assert "does not say which report" in capsys.readouterr().err and calls == []
+
+
+def test_check_reproduce_runs_after_the_push_and_says_the_push_stands_if_it_fails(builder, monkeypatch, capsys):
+    root, calls = builder
+    monkeypatch.setitem(COMMANDS, "reproduce-published", lambda argv: calls.append(["reproduce-published", *argv]) or 0)
+    assert build(root, "--to", "oakland-test", "--check-reproduce", "--keep") == 0
+    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications", "reproduce-published"]
+    assert calls[3][-3:] == ["--from", "oakland-test", "--keep"]
+    calls.clear()
+    assert build(root, "--to", "oakland-test", "--check-reproduce", "--dry-run") == 0
+    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 4
+    monkeypatch.setitem(COMMANDS, "reproduce-published", lambda argv: 1)
+    assert build(root, "--to", "oakland-test", "--check-reproduce") == 1
+    assert "already on the location" in capsys.readouterr().err

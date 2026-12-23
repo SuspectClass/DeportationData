@@ -23,16 +23,22 @@ have several locations (test, release, ...). A command that names a location (`-
 needed and the location is the one that declares it. A folder given as `--to ../somewhere` is a rehearsal and is
 not checked.
 
-    python -m deportation.project_cli build-and-publish --to oakland-test [--report analysis-cafe] [--skip-build] [--dry-run]
+    python -m deportation.project_cli build-and-publish --to oakland-test [--report analysis-cafe] [--skip-build] [--dry-run] [--check-reproduce]
+    python -m deportation.project_cli reproduce-published --from oakland-test [--dir DIR] [--keep]
 
-`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`.
+`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`, and
+with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from this
+checkout and compares; it never moves the checkout (a publication made at another commit is rerun anyway, with a note that names the commit).
 """
 from __future__ import annotations
 
 import argparse
 import contextlib
 import importlib.util
+import json
+import shutil
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -149,6 +155,10 @@ def build_and_publish(argv: list[str]) -> int:
     parser.add_argument("--to", help="The location to publish to (it says which report to build), or a folder to rehearse into")
     parser.add_argument("--report", help="Report id; needed only with a folder, or with no --to when one location declares it")
     parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
+    parser.add_argument("--check-reproduce", action="store_true",
+                        help="After the push, pull the publication back, rerun the report and compare (reproduce-published)")
+    parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder, and keep it")
+    parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy and the rerun")
     parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
     parser.add_argument("--project-root", help="Project root (default: the current directory)")
     parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
@@ -177,16 +187,87 @@ def build_and_publish(argv: list[str]) -> int:
     if not args.skip_build and (state := git_state(root))["clean"] is not True:
         return refuse("the Git tree is not clean, so the run could not be published: "
                       + (", ".join(state["changed_files"][:6]) or state.get("note") or "unknown"))
+    if args.dir and Path(args.dir).exists() and (not Path(args.dir).is_dir() or any(Path(args.dir).iterdir())):
+        return refuse(f"{args.dir} exists and is not empty; choose a new folder")
     build = [] if args.skip_build else [
         ["clean-exports", *shared, "--report", report],
         ["execute", *shared, "--report", report, "--output-root", reports[report].output_root]]
     steps = [*build, ["publications", *shared, "--report", report, "push", "--to", where]]
+    if args.check_reproduce:
+        steps.append(["reproduce-published", *shared, "--report", report, "--from", where,
+                      *(["--dir", args.dir] if args.dir else []), *(["--keep"] if args.keep else [])])
     for step in steps:
         print(("would run: " if args.dry_run else "running: ") + "poe " + " ".join(step))
         if not args.dry_run and (code := main(step)) != 0:
-            print(f"error: build-and-publish stopped at {step[0]}", file=sys.stderr)
+            print(f"error: build-and-publish stopped at {step[0]}"
+                  + (" (the publication is already on the location; `poe publications rollback` can restore the earlier one)"
+                     if step[0] == "reproduce-published" else ""), file=sys.stderr)
             return code
     return 0
+
+
+def reproduce_published(argv: list[str]) -> int:
+    """Pull a publication back and rerun its report from this checkout, and compare.
+
+    Best from the commit that made the publication; from another it still runs (with a note saying what to do to rerun
+    the exact code) and shows whether this code reproduces it. The checkout is never moved. Nothing is deleted if
+    the rerun differs or anything fails, so it can be looked at; with an identical result the pulled copy and the
+    rerun are deleted unless `--keep` or `--dir` was given.
+    """
+    parser = argparse.ArgumentParser(
+        prog="reproduce-published",
+        description="Pull a publication, rerun its report from this checkout and compare. This checkout is never moved; "
+                    "from a commit other than the one that made the publication it still runs, with a note saying so.")
+    parser.add_argument("--from", dest="source", required=True, help="The location to pull from (it says which report), or a folder")
+    parser.add_argument("--report", help="Report id; needed only with a folder")
+    parser.add_argument("--dir", help="Pull into this new or empty folder, and keep it")
+    parser.add_argument("--keep", action="store_true", help="Keep the pulled copy and the rerun, and print where they are")
+    parser.add_argument("--project-root", help="Project root (default: the current directory)")
+    parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
+    args = parser.parse_args(argv)
+    shared = [*(["--project-root", args.project_root] if args.project_root else []),
+              *(["--config", args.config] if args.config else [])]
+    root = Path(args.project_root or Path.cwd()).resolve()
+    pull, problem = locate([*shared, *(["--report", args.report] if args.report else []), "pull", "--from", args.source])
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
+    report = option_value(pull, "--report") or ""
+    if args.dir and Path(args.dir).exists() and (not Path(args.dir).is_dir() or any(Path(args.dir).iterdir())):
+        print(f"error: {args.dir} exists and is not empty; choose a new folder", file=sys.stderr)
+        return 2
+    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-", dir=root.parent))
+    reruns = root / "exports" / "reproduced"
+    before = set(reruns.iterdir()) if reruns.is_dir() else set()
+    keep = args.keep or bool(args.dir)
+
+    def finish(code: int) -> int:
+        made = (set(reruns.iterdir()) if reruns.is_dir() else set()) - before
+        if code == 0 and not keep:
+            for folder in [pulled, *made]:
+                shutil.rmtree(folder, ignore_errors=True)
+            return 0
+        print(f"Kept: the pulled copy {pulled}" + "".join(f"; the rerun {folder}" for folder in sorted(made)), file=sys.stderr if code else sys.stdout)
+        return code
+
+    code = main(["publications", *shared, "--report", report, "pull", "--from", args.source, "--to", str(pulled)])
+    if code != 0:
+        return finish(code)
+    published = json.loads((pulled / "manifest.json").read_text()).get("git", {}).get("commit")
+    here = git_state(root)
+    force: list[str] = []
+    if here["commit"] != published or here["clean"] is not True:
+        force = ["--force"]  # the rerun is still worth running: it shows whether this code still reproduces the publication
+        changed = ", ".join(here["changed_files"][:6])
+        print(f"note: the publication was made at commit {str(published)[:8]}; this checkout is at "
+              f"{str(here['commit'])[:8]}" + ("" if here["clean"] else f" and has uncommitted changes ({changed or 'unknown'})")
+              + ". The rerun uses this checkout's code, so a difference may come from changes since. To rerun the exact code "
+              f"instead: `git switch --detach {str(published)[:8]}` (your branch is untouched; `git switch -` returns) and run "
+              "this again. This checkout was not moved.", file=sys.stderr)
+    code = main(["reproduce", "run", str(pulled), *force])
+    if code != 0:
+        print("error: the rerun differs from the publication, or failed; see above", file=sys.stderr)
+    return finish(code)
 
 
 def run_template_cli(argv: list[str]) -> int:
@@ -213,6 +294,7 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "publications": publications_cli.main,
     "data": data_cli.main,
     "build-and-publish": build_and_publish,
+    "reproduce-published": reproduce_published,
 }
 NEEDS_REPORT = {"execute", "clean-exports"}
 
