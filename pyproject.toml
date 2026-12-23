@@ -51,7 +51,7 @@ cmd = "ruff check --fix"
 help = "Apply Ruff's safe lint fixes."
 
 [tool.poe.tasks.typecheck]
-cmd = "mypy deportation/ pax_report.py oakland_cafe_report.py macomb_county_report.py"
+cmd = "mypy deportation/ pax_report.py oakland_cafe_report.py macomb_county_report.py willow_run_pipeline_report.py"
 help = "Run MyPy on the package and Jupytext notebook sources."
 
 [tool.poe.tasks.check-static]

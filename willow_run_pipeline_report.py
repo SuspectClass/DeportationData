@@ -284,8 +284,8 @@ ax.spines[["top", "right"]].set_visible(False)
 order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 wk = weekday_counts.reindex(order).fillna(0)
 ax2.bar([d[:3] for d in order], wk.values, color=[TEAL if d in top_weekdays else GRAY for d in order])
-for xi, v in enumerate(wk.values):
-    ax2.text(xi, v + 1, int(v), ha="center", fontsize=10)
+for bar_x, v in enumerate(wk.values):
+    ax2.text(bar_x, v + 1, int(v), ha="center", fontsize=10)
 ax2.set_title("Days with a flight, by weekday", loc="left", fontweight="bold")
 ax2.set_ylim(0, wk.max() * 1.15)
 ax2.spines[["top", "right"]].set_visible(False)
@@ -635,7 +635,7 @@ _firsts = [(d, (d - _monday0).days // 7) for d in pd.date_range(WINDOW_START, WI
 ax.set_xticks([w + 0.5 for _, w in _firsts], [f"{d:%b}" for d, _ in _firsts])
 ax.tick_params(length=0); ax.spines[:].set_visible(False)
 ax.set_title("Large groups leave on Sundays, Tuesdays, Wednesdays and Thursdays", loc="left", fontweight="bold", fontsize=12, pad=14)
-_cax = fig.add_axes([0.80, 0.90, 0.13, 0.03])
+_cax = fig.add_axes((0.80, 0.90, 0.13, 0.03))
 _cax.imshow(np.linspace(0, 1, 100)[None, :], aspect="auto", cmap=_cmap); _cax.set_yticks([])
 _cax.set_xticks([0, 99], [f"{BATCH_MIN}", "60+"]); _cax.tick_params(labelsize=8, length=0)
 fig.text(0.80, 0.955, "People leaving Michigan that day", fontsize=8.5, color="#444")
@@ -667,17 +667,17 @@ figman.render(fig, "willow_run_watch_window_chances",
 # %%
 # Figure: when book-outs happen, one dot per batch day
 fig, ax = plt.subplots(figsize=(11, 3.4))
-_rows = [("North Lake, current", "NRLKCMI", "current", TEAL), ("Calhoun County, current", "CALHOMI", "current", "#edae49"),
+_series = [("North Lake, current", "NRLKCMI", "current", TEAL), ("Calhoun County, current", "CALHOMI", "current", "#edae49"),
          ("North Lake, earlier months", "NRLKCMI", "earlier", GRAY)]
 _rng = np.random.default_rng(0)
 ax.axvspan(6, 12, color="#f2f2f2", zorder=0)
-for _i, (_label, _origin, _period, _color) in enumerate(_rows):
+for _i, (_label, _origin, _period, _color) in enumerate(_series):
     _f = book_out_days(_origin, _period)
     ax.scatter(_f["median_hour"], _i + _rng.uniform(-0.18, 0.18, len(_f)), s=28, color=_color, alpha=0.75, edgecolor="none", zorder=3)
     ax.plot([_f["median_hour"].quantile(0.25), _f["median_hour"].quantile(0.75)], [_i + 0.34, _i + 0.34], color=DARK, lw=3, solid_capstyle="butt")
     ax.plot([_f["median_hour"].median()] * 2, [_i + 0.27, _i + 0.41], color=DARK, lw=2)
     ax.text(15.1, _i, f"{len(_f)} days", va="center", fontsize=9, color="#555")
-ax.set_yticks(range(len(_rows)), [r[0] for r in _rows]); ax.set_ylim(len(_rows) - 0.4, -0.55)
+ax.set_yticks(range(len(_series)), [r[0] for r in _series]); ax.set_ylim(len(_series) - 0.4, -0.55)
 ax.set_xlim(5, 15); ax.set_xticks(range(5, 16), ["5 a.m." if h == 5 else "noon" if h == 12 else "1 p.m." if h == 13 else str(h if h <= 12 else h - 12) for h in range(5, 16)])
 ax.set_xlabel("Median book-out time on the day (Eastern)")
 ax.spines[["top", "right", "left"]].set_visible(False); ax.tick_params(axis="y", length=0)
@@ -807,7 +807,7 @@ fig, ax = plt.subplots(figsize=(10, 4.8))
 _bins = np.arange(0, 10.01, 0.5)
 _cur_l, _old_l = _cur_lag["lag_hours"].clip(0, 9.99), takeoff_lag.loc[takeoff_lag["date"] < CURRENT_START, "lag_hours"].clip(0, 9.99)
 ax.axvspan(2, 4, color=TEAL, alpha=0.08, lw=0)
-ax.hist([_cur_l, _old_l], bins=_bins, stacked=True, color=[TEAL, GRAY], label=[f"{CURRENT_START:%B %-d} onward", f"Before {CURRENT_START:%B %-d}"], edgecolor="white")
+ax.hist([_cur_l, _old_l], bins=list(_bins), stacked=True, color=[TEAL, GRAY], label=[f"{CURRENT_START:%B %-d} onward", f"Before {CURRENT_START:%B %-d}"], edgecolor="white")
 ax.set_xlabel("Hours from the day's median book-out to takeoff from Willow Run")
 ax.set_ylabel("Days with a group")
 ax.set_title(f"Takeoff follows book-out by a median {TAKE['lag_med']:.1f} hours", loc="left", fontweight="bold")
@@ -897,7 +897,7 @@ for code, n in dest_flow.items():
     state = facilities.loc[code, "state"]
     pts = arc(yip_xy, xy, bend=-0.12)
     ax.plot(pts[:, 0], pts[:, 1], color=MAP_COLORS.get(state, GRAY), linewidth=0.8 + 9 * n / max_flow, alpha=0.55, solid_capstyle="round", zorder=3)
-    ax.scatter(*xy, s=30 + 220 * n / max_flow, color=MAP_COLORS.get(state, GRAY), edgecolor="white", linewidth=0.8, zorder=5)
+    ax.scatter(xy[0], xy[1], s=30 + 220 * n / max_flow, color=MAP_COLORS.get(state, GRAY), edgecolor="white", linewidth=0.8, zorder=5)
 origin_flow = origin_flow[origin_flow >= 25]   # drop facilities with only a handful of transfers (e.g., one from Chippewa County)
 for code, n in origin_flow.items():
     if code not in facilities.index:
@@ -905,7 +905,7 @@ for code, n in origin_flow.items():
     xy = facility_xy(code)
     pts = arc(xy, yip_xy, bend=0.25)
     ax.plot(pts[:, 0], pts[:, 1], color=TEAL, linewidth=0.8 + 9 * n / max_flow, alpha=0.5, solid_capstyle="round", zorder=3)
-ax.scatter(*yip_xy, marker="*", s=420, color=DARK, edgecolor="white", linewidth=1.2, zorder=7)
+ax.scatter(yip_xy[0], yip_xy[1], marker="*", s=420, color=DARK, edgecolor="white", linewidth=1.2, zorder=7)
 
 label_point(ax, yip_xy, "Willow Run\nAirport (YIP)", 14, 14, weight="bold")
 label_point(ax, facility_xy("JENATLA"), "Louisiana facilities\n(Jena, Alexandria, Winn)", -14, -4, ha="right")
@@ -930,10 +930,10 @@ for code, n in origin_flow.items():
     xy = facility_xy(code)
     pts = arc(xy, yip_xy, bend=0.25)
     axm.plot(pts[:, 0], pts[:, 1], color=TEAL, linewidth=0.8 + 9 * n / max_flow, alpha=0.5, solid_capstyle="round", zorder=3)
-    axm.scatter(*xy, s=40 + 260 * n / max_flow, color=ORIGIN_COLORS.get(code, GRAY), edgecolor="white", linewidth=0.8, zorder=5)
+    axm.scatter(xy[0], xy[1], s=40 + 260 * n / max_flow, color=ORIGIN_COLORS.get(code, GRAY), edgecolor="white", linewidth=0.8, zorder=5)
     short = facility_label(code).split(" (")[0]
     label_point(axm, xy, f"{short}\n{int(n):,} transfers", 10 if code != "CALHOMI" else -10, {"NRLKCMI": 0, "CALHOMI": -14, "MONROMI": -20, "STCLAMI": 12}.get(code, 0), ha="left" if code != "CALHOMI" else "right", size=9)
-axm.scatter(*yip_xy, marker="*", s=420, color=DARK, edgecolor="white", linewidth=1.2, zorder=7)
+axm.scatter(yip_xy[0], yip_xy[1], marker="*", s=420, color=DARK, edgecolor="white", linewidth=1.2, zorder=7)
 label_point(axm, yip_xy, "Willow Run (YIP)", -12, 16, ha="right", weight="bold", size=9.5)
 axm.set_xlim(mx[0], mx[1])
 axm.set_ylim(my[0], my[1])
@@ -992,7 +992,7 @@ markdown(render_markdown_template("wr-sankey-summary", dict(
 ), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "wr-sankey-summary")
 
 # %%
-fig = create_layered_sankey(
+_sankey_fig = create_layered_sankey(
     sankey_paths, ["origin", "airport", "next_facility", "outcome"],
     ["Michigan facility", "Airport", "Next facility", "Recorded destination country"],
     color_col="color", colors=sankey_colors, color_order=list(sankey_colors),
@@ -1002,6 +1002,8 @@ fig = create_layered_sankey(
     tail_nodes={"next_facility": ["Other facilities"], "outcome": ["Other countries", "No recorded departure"], "origin": ["Other Michigan facilities"]},
     hatched_stage="airport",
 )
+assert _sankey_fig is not None, "No transfers to draw the Sankey diagram."
+fig = _sankey_fig
 figman.render(fig, "willow_run_pipeline_sankey",
                alt_text="Sankey diagram following transfers from Michigan facilities through Willow Run Airport to the next facility and the recorded destination country")
 
@@ -1264,11 +1266,11 @@ _plot = visits[visits["same_day"] & visits["ground_hours"].gt(0) & visits["groun
 _plot["day"] = _plot["arrival_et"].dt.normalize()
 _days = list(pd.date_range(visits["arrival_et"].min().normalize(), visits["arrival_et"].max().normalize()))
 _ypos = {d: i for i, d in enumerate(_days)}
-_colors = {"Alexandria shuttle": TEAL, "U.S. Marshals (JPATS) 737": "#edae49", "Other jet (737)": RED, "Other (regional jet or turboprop)": GRAY}
+_group_colors = {"Alexandria shuttle": TEAL, "U.S. Marshals (JPATS) 737": "#edae49", "Other jet (737)": RED, "Other (regional jet or turboprop)": GRAY}
 fig, ax = plt.subplots(figsize=(11, 8.5))
 for _, r in _plot.iterrows():
-    ax.plot([r["arr_h"], r["dep_h"]], [_ypos[r["day"]]] * 2, color=_colors[r["aircraft_group"]], lw=5, solid_capstyle="butt", alpha=.9)
-for g, c in _colors.items():
+    ax.plot([r["arr_h"], r["dep_h"]], [_ypos[r["day"]]] * 2, color=_group_colors[r["aircraft_group"]], lw=5, solid_capstyle="butt", alpha=.9)
+for g, c in _group_colors.items():
     ax.plot([], [], color=c, lw=5, label=g)
 ax.set_yticks(range(0, len(_days), 7), [_days[i].strftime("%b %-d") for i in range(0, len(_days), 7)])
 ax.invert_yaxis()
@@ -1586,10 +1588,10 @@ TABLE_DOCS = {
 _missing = set(OUTPUT_TABLES) - set(TABLE_DOCS)
 _extra = set(TABLE_DOCS) - set(OUTPUT_TABLES)
 assert not _missing and not _extra, f"Table docs out of date. Undocumented: {sorted(_missing)}; documented but not exported: {sorted(_extra)}"
-for _name, (_description, _columns) in TABLE_DOCS.items():
-    _undocumented = set(OUTPUT_TABLES[_name].columns) - set(_columns)
-    _stale = set(_columns) - set(OUTPUT_TABLES[_name].columns)
-    assert not _undocumented and not _stale, f"{_name}: undocumented columns {sorted(_undocumented)}, stale columns {sorted(_stale)}"
+for _table_name, (_description, _columns) in TABLE_DOCS.items():
+    _undocumented = set(OUTPUT_TABLES[_table_name].columns) - set(_columns)
+    _stale = set(_columns) - set(OUTPUT_TABLES[_table_name].columns)
+    assert not _undocumented and not _stale, f"{_table_name}: undocumented columns {sorted(_undocumented)}, stale columns {sorted(_stale)}"
 
 report_data_tables = "\n\n".join(
     f"### `{name}`\n\n{description}\n\nData sheet: `{name}.tsv`\n\n" + "\n".join(f"* **{col}**: {text}" for col, text in columns.items())
