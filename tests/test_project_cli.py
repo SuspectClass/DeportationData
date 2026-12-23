@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from deportation import compare, reproduce, runner, snapshot_adapter
-from deportation.project_cli import ADAPTER_MODULES, main, project_adapter
+from deportation.project_cli import ADAPTER_MODULES, COMMANDS, main, project_adapter
 from deportation.project_snapshot import ProjectSnapshotAdapter
 from deportation.snapshot_adapter import SnapshotAdapter
 from tests.test_project_snapshot import GUIDE, project  # noqa: F401  (the fixture)
@@ -155,3 +155,50 @@ def test_reproduce_does_not_rerun_from_a_checkout_the_run_was_not_made_from(repo
     assert main(["reproduce", "--project-root", str(root), "run", str(published)]) == 2
     assert "a rerun would prove nothing" in capsys.readouterr().err
     assert not (root / "exports/reproduced").exists()
+
+
+# The `publications` guard: a named location holds one report, and the command must be for that report.
+@pytest.fixture
+def located(tmp_path, monkeypatch):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "reports.toml").write_text("")
+    (tmp_path / "config" / "reports.local.toml").write_text(
+        '[storage]\ndefault = "macomb"\n'
+        '[locations.macomb]\nurl = "gdrive:a"\nreport = "analysis-macomb"\n'
+        '[locations.oakland]\nurl = "gdrive:b"\nreport = "analysis-cafe"\n'
+        '[locations.pax]\nurl = "gdrive:c"\n')
+    ran: list[list[str]] = []
+    monkeypatch.setitem(COMMANDS, "publications", lambda argv: ran.append(argv) or 0)
+    return tmp_path, ran
+
+
+def publications(root, *args):
+    return main(["publications", "--project-root", str(root), *args])
+
+
+def test_a_location_is_used_only_for_the_report_it_holds(located):
+    root, ran = located
+    assert publications(root, "--report", "analysis-macomb", "push", "--to", "macomb") == 0
+    assert publications(root, "--report", "analysis-macomb", "verify") == 0  # the default location, macomb
+    assert publications(root, "--report", "analysis-cafe", "pull", "--from", "oakland", "--to", "x") == 0
+    assert len(ran) == 3
+
+
+@pytest.mark.parametrize("args, text", [
+    (["--report", "analysis-macomb", "push", "--to", "oakland"], "holds the report 'analysis-cafe'"),
+    (["--report", "analysis-cafe", "verify"], "holds the report 'analysis-macomb'"),  # via the default
+    (["--report", "analysis-1", "push", "--to", "pax"], "does not say which report"),
+    (["push", "--to", "macomb"], "needs --report"),
+])
+def test_a_mismatched_or_unclaimed_location_is_refused_before_anything_runs(located, capsys, args, text):
+    root, ran = located
+    assert publications(root, *args) == 2
+    assert text in capsys.readouterr().err
+    assert ran == []
+
+
+def test_a_folder_is_a_rehearsal_and_help_is_not_blocked(located):
+    root, ran = located
+    assert publications(root, "--report", "analysis-macomb", "push", "--to", "../published-test/anything") == 0
+    assert publications(root, "push", "--help") == 0
+    assert len(ran) == 2

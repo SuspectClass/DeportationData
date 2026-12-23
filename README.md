@@ -422,18 +422,23 @@ push that wrote nothing all passed):
    [locations.pax]
    url = "gdrive:<folder id>"      # the last part of the folder's Drive address
    mode = "update"
+   report = "analysis-1"
 
    [locations.oakland]
    url = "gdrive:<folder id>"
    mode = "update"
+   report = "analysis-cafe"
 
    [locations.macomb]
    url = "gdrive:<folder id>"
    mode = "update"
+   report = "analysis-macomb"
    ```
 
    `update` keeps one Drive folder, overwritten by each push, so there are no piles of copies. A location holds one
-   report's publication, so two reports must not share one.
+   report's publication, so two reports must not share one. `report` says which: `poe publications` (through
+   `deportation/project_cli.py`) needs `--report` and refuses a location whose `report` is missing or is another
+   report, before anything is sent. A folder given to `--to` (a rehearsal) is not checked.
 
 To rebuild a report and publish it in one step, use its task (`publish-pax`, `publish-oakland`, `publish-macomb`; each
 pairs the report with its location of the same name):
