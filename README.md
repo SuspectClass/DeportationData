@@ -415,25 +415,47 @@ push that wrote nothing all passed):
 2. Put an OAuth "Desktop" client file at `~/.config/notebook-project/google_client.json` (outside the repository; never
    commit it), then `poetry run poe gdrive-login --write`. While the Google consent screen is in Testing mode the
    sign-in expires after 7 days; run the login again.
-3. Create `config/reports.local.toml` (Git-ignored) naming each report's Drive folder. There is no tracked default
-   location on purpose: a push with none configured fails instead of writing somewhere unintended.
+3. Create `config/reports.local.toml` (Git-ignored) with one Drive folder, and so one location, per report. There is no
+   tracked default location on purpose: a push with none configured fails instead of writing somewhere unintended.
 
    ```toml
-   [locations.macomb]
+   [locations.pax]
    url = "gdrive:<folder id>"      # the last part of the folder's Drive address
    mode = "update"
+   report = "analysis-1"
+
+   [locations.oakland]
+   url = "gdrive:<folder id>"
+   mode = "update"
+   report = "analysis-cafe"
+
+   [locations.macomb]
+   url = "gdrive:<folder id>"
+   mode = "update"
+   report = "analysis-macomb"
    ```
 
    `update` keeps one Drive folder, overwritten by each push, so there are no piles of copies. A location holds one
-   report's publication, so use one Drive folder and one location per report, and name it with `--to`
-   (`push --to macomb`) when more than one is configured.
+   report's publication, so two reports must not share one. `report` says which: `poe publications` (through
+   `deportation/project_cli.py`) needs `--report` and refuses a location whose `report` is missing or is another
+   report, before anything is sent. A folder given to `--to` (a rehearsal) is not checked.
 
-Then, after a sealed run (above):
+To rebuild a report and publish it in one step, use its task (`publish-pax`, `publish-oakland`, `publish-macomb`; each
+pairs the report with its location of the same name):
 
 ```bash
-poetry run poe publications --report analysis-macomb push     # --report goes BEFORE push; without it the first report is used
-poetry run poe publications --report analysis-macomb verify   # the folder on Drive matches its publication.json
-poetry run poe publications --report analysis-macomb pull --to ../pulled/analysis-macomb   # fetch it into a new folder
+poetry run poe publish-macomb     # clean-exports, then execute (a sealed run), then publications push --to macomb
+```
+
+It deletes `exports/<report id>` first, and stops at the first step that fails. To publish what is already in
+`exports/<report id>` without rebuilding, or to verify or pull, use the commands below.
+
+The individual commands, after a sealed run (above):
+
+```bash
+poetry run poe publications --report analysis-macomb push --to macomb   # --report goes BEFORE push; without it the first report is used
+poetry run poe publications --report analysis-macomb verify --at macomb # the folder on Drive matches its publication.json
+poetry run poe publications --report analysis-macomb pull --from macomb --to ../pulled/analysis-macomb   # fetch it into a new folder
 ```
 
 To rehearse a publication without Google, give `--to` a folder instead of a location name, for example

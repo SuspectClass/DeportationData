@@ -15,11 +15,16 @@ replaced, in each module that builds one, and put back afterwards (as `project_s
 
 `execute` and `clean-exports` refuse to run without `--report`: the template defaults to a synthetic report that
 this project does not have, and `clean-exports` would otherwise delete every report's folder.
+
+`publications` also needs `--report`, and a named location must declare the one report it holds
+(`report = "<id>"` in `config/reports.local.toml`), because a location keeps one report's publication and the template
+does not stop a push of one report into another's folder. A folder given as `--to ../somewhere` is a rehearsal and is not checked.
 """
 from __future__ import annotations
 
 import contextlib
 import sys
+import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -27,7 +32,7 @@ from . import cli, compare, reproduce, runner, snapshot_adapter
 from .config import load_reports
 from .project_snapshot import ProjectSnapshotAdapter
 from .storage import cli as publications_cli
-from .storage import data_cli
+from .storage import data_cli, locations
 
 # Every module that builds a `SnapshotAdapter` by name: the three copied commands, and `snapshot_adapter` itself
 # (`storage/data_cli.py` imports the name from there inside its `main`).
@@ -70,6 +75,38 @@ def require_report(command: str, argv: list[str]) -> bool:
     return False
 
 
+LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
+                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
+
+
+def location_problem(argv: list[str]) -> str | None:
+    """Why a `publications` command must not run: it names a location that belongs to another report, or to none.
+
+    The location is the command's `--to`, `--from` or `--at`, or `[storage] default` when none is given. A choice
+    that is not a configured name is a folder (a rehearsal) or an unknown name; the template deals with those.
+    """
+    subcommand = next((argument for argument in argv if argument in LOCATION_OPTION), None)
+    if subcommand is None:
+        return None
+    root = Path(option_value(argv, "--project-root") or Path.cwd())
+    config = root / (option_value(argv, "--config") or "config/reports.toml")
+    declared: dict[str, str | None] = {}
+    for path in (config, locations.local_overrides(config)):
+        if path.is_file():
+            for name, table in (tomllib.loads(path.read_text()).get("locations") or {}).items():
+                declared[name] = table.get("report", declared.get(name))
+    choice = option_value(argv, LOCATION_OPTION[subcommand]) or locations.storage_setting(config, "default")
+    if choice not in declared:
+        return None
+    report = option_value(argv, "--report")
+    if declared[choice] is None:
+        return (f"location {choice!r} does not say which report it holds. Add `report = \"{report}\"` to "
+                f"[locations.{choice}] in config/reports.local.toml (a location holds one report's publication).")
+    if declared[choice] != report:
+        return f"location {choice!r} holds the report {declared[choice]!r}, not {report!r}; refusing to {subcommand} it."
+    return None
+
+
 def run_template_cli(argv: list[str]) -> int:
     """The template's `cli.main`, which reads `sys.argv`."""
     command, rest = argv[0], argv[1:]
@@ -106,6 +143,12 @@ def main(argv: list[str] | None = None) -> int:
     command, rest = args[0], args[1:]
     if command in NEEDS_REPORT and not require_report(command, rest):
         return 2
+    if command == "publications" and not {"-h", "--help"} & set(rest) and any(a in LOCATION_OPTION for a in rest):
+        if not require_report(command, rest):
+            return 2
+        if problem := location_problem(rest):
+            print(f"error: {problem}", file=sys.stderr)
+            return 2
     with project_adapter():
         # `execute` and `clean-exports` are subcommands of the template's one command
         return COMMANDS[command]([command, *rest] if command in NEEDS_REPORT else rest)
