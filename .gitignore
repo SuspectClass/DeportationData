@@ -40,3 +40,6 @@ tmp/
 .notebook-baselines/
 /.snapshots/
 .snapshot-work-*/
+
+# Scratch folder for trial sealed runs inside the checkout
+/.runs-scratch/

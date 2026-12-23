@@ -67,6 +67,42 @@ help = "Run the unit test suite."
 cmd = "python -m deportation.project_snapshot"
 help = "Snapshot tool: capture, repeat, compare, verify, cleanup, accept (see `snapshot help`)."
 
+[tool.poe.tasks.execute]
+cmd = "python -m deportation.project_cli execute"
+help = "Run one report into its sealed folder <output_root>/<report id>/ (needs --report; options: --output-root, --input-root, --parameters)."
+
+[tool.poe.tasks.clean-exports]
+cmd = "python -m deportation.project_cli clean-exports"
+help = "Delete one report's output directory (needs --report; it removes that folder entirely)."
+
+[tool.poe.tasks.publications]
+cmd = "python -m deportation.project_cli publications"
+help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)."
+
+[tool.poe.tasks.data]
+cmd = "python -m deportation.project_cli data"
+help = "Publish or fetch the data a run read: data push|pull (--help). Not used: this project does not publish its inputs."
+
+[tool.poe.tasks.reproduce]
+cmd = "python -m deportation.project_cli reproduce run"
+help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force]."
+
+[tool.poe.tasks.checkout-run]
+cmd = "python -m deportation.project_cli reproduce checkout"
+help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE."
+
+[tool.poe.tasks.compare-exports]
+cmd = "python -m deportation.project_cli compare-exports"
+help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]."
+
+[tool.poe.tasks.gdrive-login]
+cmd = "python -m deportation.storage.gdrive_google"
+help = "Sign in to Google Drive (once; --write to publish; needs the optional Google packages)."
+
+[tool.poe.tasks.gdrive-token]
+cmd = "python -m deportation.storage.gdrive_google --print-token"
+help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)."
+
 [tool.poe.tasks.sync]
 cmd = "jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py"
 help = "Sync each notebook's .py source and .ipynb working copy (Jupytext)."
