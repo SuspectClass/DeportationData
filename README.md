@@ -444,7 +444,12 @@ interactive. Two warnings are expected: the "reproduce from nothing" line cannot
 repository is private, and the run's input files are not published (this project does not publish its inputs; `poe data`
 exists but is unused).
 
-`poe reproduce`, `poe checkout-run` and `poe compare-exports` are in place but have not been tried on a real publication.
+To check that a published run can be regenerated: `poe publications --report <id> pull --to ../pulled/<id>`, then
+`poe checkout-run ../pulled/<id>` (moves this checkout to the commit and lockfile the run names; needs a clean tree, and
+removes the optional Google packages, so run `poetry install --with storage` afterwards), then
+`poe reproduce ../pulled/<id>` (reruns with the run's settings and compares; the rerun goes into `exports/reproduced/`
+inside the checkout, which is Git-ignored, and can be deleted). Tried on the Macomb report: the rerun was identical,
+apart from timestamps inside Office files. Anyone else also needs the input files; see issue #38.
 
 ## Spreadsheet Exports
 
