@@ -46,3 +46,6 @@ tmp/
 
 # Local publication settings (Drive folder ids)
 /config/reports.local.toml
+
+# `poe reproduce` writes its rerun here (inside the checkout); it must not make the tree unclean
+/exports/
