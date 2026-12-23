@@ -50,5 +50,5 @@ tmp/
 # `poe reproduce` writes its rerun here (inside the checkout); it must not make the tree unclean
 /exports/
 willow_run_pipeline_report.ipynb
-washtenaw_oakland_comparison_report.ipynb
+ice_detainer_responses_oakland_vs_washtenaw_report.ipynb
 michigan_ice_detainer_responses_report.ipynb
