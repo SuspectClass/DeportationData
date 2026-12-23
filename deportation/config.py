@@ -67,6 +67,17 @@ REFERENCE_FILES: Dict[str, str] = {
 }
 
 
+def _relative_to_data_root(files: Mapping[str, str]) -> Dict[str, str]:
+    """Each path as a ``/``-separated name relative to the data root (``BASE_DIR``), as ``InputFiles`` expects."""
+    return {key: Path(os.path.relpath(path, BASE_DIR)).as_posix() for key, path in files.items()}
+
+
+# The same files by name relative to the data root (the report registry's ``input_root``), for
+# reading them through ``InputFiles``. Derived from the absolute paths above so the two cannot differ.
+DATASET_INPUTS: Dict[str, str] = _relative_to_data_root(DATASET_FILES)
+REFERENCE_INPUTS: Dict[str, str] = _relative_to_data_root(REFERENCE_FILES)
+
+
 def validate_required_files(
     files: Mapping[str, str],
     *,
@@ -138,6 +149,13 @@ RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH
 def safe_name(value: str) -> str:
     if not re.fullmatch(r"[a-z][a-z0-9_-]*", value):
         raise ValueError(f"Unsafe semantic name: {value!r}")
+    return value
+
+
+def safe_slug(value: str) -> str:
+    """Like `safe_name`, but letters may be upper case: a slug names a report's files (ANALYSIS-1.md)."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", value):
+        raise ValueError(f"Unsafe report slug: {value!r}")
     return value
 
 
@@ -266,7 +284,7 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         # Earlier registries (a past run's saved copy included) listed the run's outputs; they are the notebook's now.
         report = Report(**{key: value for key, value in entry.items() if key not in UNUSED_KEYS})
         safe_name(report.id)
-        safe_name(report.slug)
+        safe_slug(report.slug)
         if report.id in seen_ids or report.slug in seen_slugs:
             raise ValueError("Duplicate report ID or output slug")
         seen_ids.add(report.id)

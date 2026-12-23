@@ -23,11 +23,15 @@
 # ## Internal: Setup
 
 # %% tags=["parameters"]
-# Papermill may override this with a temporary output directory during tests.
-# Leave it as None for normal interactive runs, which write to ../exports.
-OUTPUT_ROOT = None
-# Papermill overrides this with the path to the input .ipynb it is executing.
-TEMPLATE_NOTEBOOK_PATH = None
+# A snapshot or automated run injects every value here. Interactively the defaults apply:
+# inputs come from the registry's input_root, the report goes to ../exports/analysis-1.
+PROJECT_ROOT = ".."
+INPUT_ROOT = None
+OUTPUT_ROOT = None  # the report's own folder, used when AUTOMATED_RUN is True
+TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
+REPORT_CONFIG = "config/reports.toml"
+REPORT_ID = "analysis-1"
+AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
 
 
 # %%
@@ -42,7 +46,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from IPython.display import Markdown, display
+from IPython.display import display
 
 # Locate the code directory even when Jupyter was launched from its parent.
 NOTEBOOK_DIR = os.getcwd()
@@ -63,31 +67,60 @@ REPORT_TEMPLATE_NOTEBOOK_PATH = (
 
 # Import project utilities
 from deportation.config import (
-    BASE_DIR,
     CODE_DIR,
     PARQUET_DIR,
-    DATASET_FILES,
-    REFERENCE_FILES,
-    validate_required_files,
+    DATASET_INPUTS,
+    REFERENCE_INPUTS,
+    SOURCE_DATA_URL,
+    load_report,
+    location_base,
+    output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.report_templates import render_markdown_template
-from deportation.report_figures import FigureManager, create_journey_sankey
+from deportation.figures import FigureManager
+from deportation.input_files import InputFiles
+from deportation.report_adapter import ProjectInteractiveReport
+from deportation.report_display import emit, markdown
+from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
+from deportation.report_figures import create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
     get_oakland_county_summary,
     fmt_table,
 )
 
-# Fail early with paths and setup instructions instead of a later missing-view or
-# missing-file error.  The reference inputs include the County Jails utilization
-# file used by the Pax population analysis.
-validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
-validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
-
-# Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
 REPORT_NAME = 'Pax'
-OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
+
+# Resolve the registry entry, the input root and the report's own folder explicitly. A snapshot
+# injects absolute PROJECT_ROOT, INPUT_ROOT and OUTPUT_ROOT; interactively the project root is
+# the directory found above and the report goes to the registry's output location.
+project_root = Path(PROJECT_ROOT).resolve() if AUTOMATED_RUN else Path(NOTEBOOK_DIR)
+report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
+input_location = INPUT_ROOT or report.input_root
+input_root = location_base(project_root, input_location) / input_location
+if AUTOMATED_RUN:
+    if not OUTPUT_ROOT:
+        raise ValueError("An automated run needs OUTPUT_ROOT, the report's own folder.")
+    OUTPUT_DIRECTORY = Path(OUTPUT_ROOT)
+else:
+    OUTPUT_DIRECTORY = output_directory(project_root, report)
+
+# Read every input through InputFiles: an automated run records the files named here in the
+# manifest (and only these). Each name is resolved once, because every call hashes the file.
+# A missing file fails with its name and the folder searched.
+inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+try:
+    dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
+    mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
+    michigan_aliases_path = inputs.file(REFERENCE_INPUTS['michigan_place_aliases'])
+    offense_codebook_path = inputs.file(REFERENCE_INPUTS['offense_codebook'])
+    county_jail_utilization_path = inputs.file(REFERENCE_INPUTS['county_jail_utilization'])
+except FileNotFoundError as error:
+    raise FileNotFoundError(
+        f"{error}\nDownload the Deportation Data Project ICE files from {SOURCE_DATA_URL} "
+        "and place the five core Parquet files in parquet/ beside this repository; the reference "
+        "files go under data/ and County Jails/ (see the README), then rerun the notebook."
+    ) from error
 
 # Plotting & Display Configuration
 warnings.filterwarnings('ignore')
@@ -99,7 +132,7 @@ plt.rcParams['font.size'] = 11
 
 # Reproducible tab-separated exports for spreadsheet review. The export cell
 # creates this directory when it runs; no files are written during setup.
-EXPORT_DIR = str(OUTPUT_BASE_DIR)
+EXPORT_DIR = str(OUTPUT_DIRECTORY)
 EXPORT_FILES = {
     "oakland_arrest_journeys": "oakland_arrest_journeys.tsv",
     "four_county_jail_admissions": "four_county_jail_admissions.tsv",
@@ -111,7 +144,7 @@ SANKEY_PNG_PATH = os.path.join(EXPORT_DIR, "oakland_arrest_journeys_sankey.png")
 
 # %%
 # Initialize DuckDB connection with views registered over all source Parquet files
-con = get_default_con()
+con = get_default_con(dataset_paths)
 print("DuckDB virtual views registered successfully:")
 print(f"Source data directory: {PARQUET_DIR}")
 for row in con.execute("SHOW TABLES").fetchall():
@@ -124,7 +157,7 @@ for row in con.execute("SHOW TABLES").fetchall():
 # High-level summary of the five core tables: row counts, unique individuals (`unique_identifier`), date ranges, and on-disk file sizes.
 
 # %%
-inventory_df = get_dataset_inventory(con=con)
+inventory_df = get_dataset_inventory(con=con, files=dataset_paths)
 fmt_table(inventory_df, title="Core Parquet Datasets Inventory")
 
 display(inventory_df[[
@@ -154,7 +187,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mcdc_place_counties AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['mcdc_place_county_crosswalk']}',
+    '{mcdc_crosswalk_path}',
     header=true, all_varchar=true, encoding='latin-1'
 )
 """)
@@ -163,7 +196,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mi_place_aliases AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['michigan_place_aliases']}',
+    '{michigan_aliases_path}',
     header=true, all_varchar=true
 )
 """)
@@ -208,7 +241,6 @@ query("""
 
 # %%
 # Load and preview the locally converted ICE offense-code crosswalk.
-offense_codebook_path = os.path.join(BASE_DIR, 'data', 'ice_criminal_offense_levels_business_rules.tsv')
 offense_codebook = pd.read_csv(offense_codebook_path, sep='\t', dtype=str).fillna('')
 offense_codebook.columns = [column.strip() for column in offense_codebook.columns]
 display(offense_codebook.head(10))
@@ -605,25 +637,24 @@ plt.show()
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Pax handoff artifact setup
 #
-# These constants and the ordered narrative map are shared by the five question subsections. Each question replaces its own entry when its cells are rerun; the final report-generation cells assemble the entries in Pax's original order and write all outputs under `exports/analysis-1/`.
+# These constants are shared by the five question subsections. Each question emits its report text with `markdown()` as its cells run, in Pax's original order; the final cell writes the report, its DOCX and the guide under `exports/analysis-1/`. To preview a partial run in JupyterLab, run that cell with `allow_partial=True`.
 
 # %%
-# Initialize Pax handoff artifact paths and the ordered report-section map.
+# Initialize Pax handoff artifact paths.
 from collections import OrderedDict
 from pathlib import Path
 
-ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-1'
+ANALYSIS_DIR = OUTPUT_DIRECTORY
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-1.md'
-REPORT_DOCX_PATH = ANALYSIS_DIR / 'ANALYSIS-1.docx'
 Q2_FIGURE_PATH = ANALYSIS_DIR / 'origin_categories_by_jail.png'
 Q4_FIGURE_PATH = ANALYSIS_DIR / 'county_jail_north_lake_lags.png'
 Q5_FIGURE_PATH = ANALYSIS_DIR / 'county_jail_population_comparison.png'
-REPORT_QUESTION_ORDER = tuple(f'question_{n}' for n in range(1, 6))
-report_sections = OrderedDict()
 print(f'{REPORT_NAME} handoff output directory: {ANALYSIS_DIR}')
 
-figman = FigureManager(ANALYSIS_DIR, number_figures=False)
+figman = FigureManager(number_figures=False)
+# Record what each cell displays, so the last cell can write the report.
+session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Shared setup
@@ -732,10 +763,15 @@ four_jail_admissions = (
 
 # %%
 report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(report_intro))
+# The template cell ends in blank lines; the report has always dropped them.
+markdown(report_intro.rstrip(), 'pax-intro')
 
 # %% [markdown] tags=["markdown-template:pax-question-1-heading"]
 # ## 1. How many interactions begin at Oakland County Jail?
+
+# %%
+question_1_heading = render_markdown_template('pax-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_1_heading, 'pax-question-1-heading')
 
 # %% [markdown] tags=["report_internal"]
 # For this notebook, Oakland County Jail starts are defined from ICE arrest records whose exact `event_landmark` is Oakland County Jail. The current detention-stints data does not represent Oakland County Jail as an ICE detention facility, so it is not used to create a second stay-start measure.
@@ -783,7 +819,16 @@ print(
 #
 # **Definition and limitation.**  The detention-stints source represents ICE detention facilities and does not provide a supported Oakland County Jail stint-start measure. Therefore these counts answer how many ICE arrest records begin at the jail; they should not be interpreted as a count of detention stays or stints beginning there, or as evidence that no such interactions occurred.
 
-# %% [markdown] tags=["pax-data-guide:03-question-1", "report_internal"]
+# %% [markdown] tags=["data-guide:introduction", "report_internal"]
+# # Pax Data and Methods Guide
+#
+# This guide accompanies the Pax selected-facility network report. It documents supporting data, selection rules, field definitions, and derivations for the five numbered questions only; supplemental Oakland exports are outside this guide. The main report presents findings and reader-facing limitations.
+
+# %% [markdown] tags=["data-guide:supporting-data", "report_internal"]
+# ## Supporting data by report question
+#
+
+# %% [markdown] tags=["data-guide:question-1", "report_internal"]
 # {question_1_heading}
 #
 # **Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
@@ -814,13 +859,14 @@ print(f'Question 1 report entry recorded: {q1_records:,} arrest records; {q1_peo
 
 # %%
 q1_summary = render_markdown_template('pax-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q1_summary))
-
-# %%
-report_sections['question_1'] = '\n\n'.join([render_markdown_template('pax-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q1_summary])
+markdown(q1_summary, 'pax-question-1-summary')
 
 # %% [markdown] tags=["markdown-template:pax-question-2-heading"]
 # ## 2. Where were people arrested before entering the four county ICE jails?
+
+# %%
+question_2_heading = render_markdown_template('pax-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_2_heading, 'pax-question-2-heading')
 
 # %% [markdown] tags=["report_internal"]
 # This analysis starts with every recorded admission to the four provisional county-jail groups during the main period, including stays without a linked arrest and arrests outside Michigan. The primary origin table has one row per person/stay/destination-jail combination. A stay that visits two selected jails contributes one row to each jail; network totals are calculated separately and are not obtained by adding jail columns.
@@ -1104,7 +1150,7 @@ print(f"Wrote {q2_data_path}")
 
 # %%
 q2_summary = render_markdown_template('pax-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q2_summary))
+markdown(q2_summary, 'pax-question-2-summary')
 
 # %%
 # Compact visual: all admissions remain in the denominator, and unresolved
@@ -1185,7 +1231,8 @@ ax.set_title("Recorded arrest origins by destination county jail")
 ax.legend(title="Origin category", bbox_to_anchor=(1.02, 1), loc="upper left")
 ax.invert_yaxis()
 plt.tight_layout()
-figman.render(fig, Q2_FIGURE_PATH.stem)
+figman.render(fig, Q2_FIGURE_PATH.stem,
+               alt_text='Recorded arrest origin category by destination county jail')
 
 # %% [markdown] tags=["markdown-template:pax-question-2-data-sheet-note"]
 # **City and landmark checks.** **{q2_same_county:,} admissions** have a recorded arrest city assigned to the destination jail’s county. This is not an estimate of all local admissions: many admissions lack linked arrest geography. The source records show **{q2_conflicts:,} city–landmark conflicts** against the reviewed jail landmarks.
@@ -1198,7 +1245,7 @@ figman.render(fig, Q2_FIGURE_PATH.stem)
 #
 #
 # **Limitations.** The four-jail mapping is provisional.  These classifications describe recorded events and do not establish residence, county authorization, or causation.
-# %% [markdown] tags=["pax-data-guide:04-question-2", "report_internal"]
+# %% [markdown] tags=["data-guide:question-2", "report_internal"]
 # {question_2_heading}
 #
 # **Spreadsheet check.** To verify admission totals, sum the `admissions` rows in the displayed summaries, excluding any total row if one is added. The `people` columns are distinct-person counts and should be checked separately rather than added across jails.
@@ -1219,13 +1266,14 @@ figman.render(fig, Q2_FIGURE_PATH.stem)
 
 # %%
 q2_data_sheet_note = render_markdown_template('pax-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q2_data_sheet_note))
-
-# %%
-report_sections['question_2'] = '\n\n'.join([render_markdown_template('pax-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, f'![Recorded arrest origin category by destination county jail]({Q2_FIGURE_PATH.name})', q2_data_sheet_note])
+markdown(q2_data_sheet_note, 'pax-question-2-data-sheet-note')
 
 # %% [markdown] tags=["markdown-template:pax-question-3-heading"]
 # ## 3. How many people are deported through Willow Run Airport?
+
+# %%
+question_3_heading = render_markdown_template('pax-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_3_heading, 'pax-question-3-heading')
 
 # %% [markdown] tags=["report_internal"]
 # See the detailed search notes in [Willow Run investigation](WILLOW_RUN_INVESTIGATION.md). The source assessment below tests the available event files and records the exact airport and port labels found in the detainer data.
@@ -1309,7 +1357,7 @@ print('Willow Run value matches in local sources:', int(q3_source_assessment['wi
 #
 # **Interpretation and limitation.** A detainer is a request to hold a person and may record a subsequent outcome; it is not a removal event. The Detroit and Oakland County airport values therefore must not be presented as deportation counts. The available data support a documented source gap, not a measured zero.
 #
-# %% [markdown] tags=["pax-data-guide:05-question-3", "report_internal"]
+# %% [markdown] tags=["data-guide:question-3", "report_internal"]
 # {question_3_heading}
 #
 # **Spreadsheet check.** There is no deportation total to verify from the current sources. To inspect the source assessment, filter `willow_run_value_matches` and confirm that every value is zero; the Detroit and Oakland airport rows are contextual detainer labels and should not be summed as deportations.
@@ -1340,13 +1388,15 @@ print(f'Wrote {q3_data_path}')
 
 # %%
 q3_summary = render_markdown_template('pax-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q3_summary))
-
-# %%
-report_sections['question_3'] = '\n\n'.join([render_markdown_template('pax-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q3_summary])
+# The template cell ends in blank lines; the report has always dropped them.
+markdown(q3_summary.rstrip(), 'pax-question-3-summary')
 
 # %% [markdown] tags=["markdown-template:pax-question-4-heading"]
 # ## 4. What is the lag from county jail to North Lake?
+
+# %%
+question_4_heading = render_markdown_template('pax-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_4_heading, 'pax-question-4-heading')
 
 # %% [markdown] tags=["report_internal"]
 # This first-pass analysis uses `pax_four_jail_entries` and the complete paths loaded in Shared setup. For each selected person/stay, it finds the first later North Lake stint in that same stay. It computes elapsed days from county-jail admission to North Lake admission and, when timestamps exist, from county-jail departure to North Lake admission. These intervals are not driving times.
@@ -1565,7 +1615,7 @@ display(county_north_lake_lag.head(10))
 #
 
 
-# %% [markdown] tags=["pax-data-guide:06-question-4", "report_internal"]
+# %% [markdown] tags=["data-guide:question-4", "report_internal"]
 # {question_4_heading}
 #
 # **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. First filter `in_main_period` to true for every cohort check. Count the remaining rows to verify admissions. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
@@ -1632,7 +1682,7 @@ print(f"Question 4 report entry recorded: {q4_admissions:,} admissions; {q4_arri
 
 # %%
 q4_summary = render_markdown_template('pax-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q4_summary))
+markdown(q4_summary, 'pax-question-4-summary')
 
 # %%
 if not county_north_lake_lag.empty and county_north_lake_lag["north_lake_stint_observed"].any():
@@ -1655,20 +1705,22 @@ if not county_north_lake_lag.empty and county_north_lake_lag["north_lake_stint_o
         axes[1].set_visible(False)
     fig.suptitle("Observed same-stay transitions to North Lake; valid arrivals only", y=1.02)
     plt.tight_layout()
-    figman.render(fig, Q4_FIGURE_PATH.stem)
+    figman.render(fig, Q4_FIGURE_PATH.stem,
+               alt_text='Observed same-stay county-jail to North Lake lags')
 
 # %% [markdown] tags=["markdown-template:pax-question-4-data-sheet-note"]
 # **Limitations.** The source provides recorded facility stints and dates, not a complete transport log. The follow-up cutoff is the latest dated event in the selected paths; continuity through that date is not independently documented. The four-jail mapping is provisional, and visits to different jail groups can overlap across the network, so per-jail counts should not be added as a unique-person total.
 
 # %%
 q4_data_sheet_note = render_markdown_template('pax-question-4-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q4_data_sheet_note))
-
-# %%
-report_sections['question_4'] = '\n\n'.join([render_markdown_template('pax-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, f'![Observed same-stay county-jail to North Lake lags]({Q4_FIGURE_PATH.name})', q4_data_sheet_note])
+markdown(q4_data_sheet_note, 'pax-question-4-data-sheet-note')
 
 # %% [markdown] tags=["markdown-template:pax-question-5-heading"]
 # ## 5. How do county jails contribute to the detention network's capacity?
+
+# %%
+question_5_heading = render_markdown_template('pax-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_5_heading, 'pax-question-5-heading')
 
 # %% [markdown] tags=["report_internal"]
 # This first-pass analysis uses the County Jails utilization file's `daily_pop` measure for the four selected county-jail groups and North Lake. It reports daily population, person-days, monthly average population, monthly maximum, and coverage. The source records population measurements; it does not establish contractual capacity or what North Lake would have held without county jails.
@@ -1677,9 +1729,7 @@ report_sections['question_4'] = '\n\n'.join([render_markdown_template('pax-quest
 
 # %%
 # First-pass capacity and population comparison from the County Jails utilization file.
-capacity_source_path = os.path.join(
-    BASE_DIR, "County Jails", "Detention Utilization ", "michigan.csv"
-)
+capacity_source_path = county_jail_utilization_path
 capacity_codes = {
     "CALHOMI": "Calhoun County Jail",
     "MONROMI": "Monroe County Jail (dorm)",
@@ -1897,7 +1947,7 @@ print(f"Question 5 report entry recorded: {q5_total_entries:,} county-jail entri
 
 # %%
 q5_summary = render_markdown_template('pax-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q5_summary))
+markdown(q5_summary, 'pax-question-5-summary')
 
 # %%
 # Keep the visual focused on the question: how the selected county-jail
@@ -1918,7 +1968,8 @@ ax.set_xlabel("Date")
 ax.set_ylabel("People recorded in daily population measure")
 ax.legend(title="Facility group", loc="upper left")
 plt.tight_layout()
-figman.render(fig, Q5_FIGURE_PATH.stem)
+figman.render(fig, Q5_FIGURE_PATH.stem,
+               alt_text='Recorded daily population: selected county jails and North Lake')
 
 
 # %% [markdown] tags=["markdown-template:pax-question-5-data-sheet-note"]
@@ -1926,7 +1977,7 @@ figman.render(fig, Q5_FIGURE_PATH.stem)
 #
 #
 # **Limitations.** The population measures have limited source documentation. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
-# %% [markdown] tags=["pax-data-guide:07-question-5", "report_internal"]
+# %% [markdown] tags=["data-guide:question-5", "report_internal"]
 # {question_5_heading}
 #
 # **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
@@ -1938,15 +1989,12 @@ figman.render(fig, Q5_FIGURE_PATH.stem)
 
 # %%
 q5_data_sheet_note = render_markdown_template('pax-question-5-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q5_data_sheet_note))
-
-# %%
-report_sections['question_5'] = '\n\n'.join([render_markdown_template('pax-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, f'![Recorded daily population: selected county jails and North Lake]({Q5_FIGURE_PATH.name})', q5_data_sheet_note])
+markdown(q5_data_sheet_note, 'pax-question-5-data-sheet-note')
 
 # %% [markdown] tags=["report_internal"]
 # #### Generate Pax handoff artifacts
 #
-# Assemble the Pax report, convert it to DOCX, and write its companion data files and reference document.
+# Write the companion data files and reference documents. The report and guide are written by the final cell.
 
 # %% tags=["pax_table_metadata"]
 # Register the Pax data sheets with the shared metadata-aware export boundary.
@@ -2050,17 +2098,10 @@ for _name, _frame in table_frames.items():
 
 # %%
 report_faq = render_markdown_template('pax-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(report_faq))
+markdown(report_faq, 'pax-faq')
 
 # %%
-# Assemble the current report from the ordered narrative map.
-expected_report_keys = ['question_1', 'question_2', 'question_3', 'question_4', 'question_5']
-missing_report_keys = [
-    key for key in expected_report_keys if key not in report_sections
-]
-if missing_report_keys:
-    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
-
+# Build the Data Tables guide section from the table metadata.
 report_data_table_lines = [
     '## Data Tables', '',
     'The analysis is accompanied by five data sheets. Each has the row grain described below. Paired definitions and derivations documents explain the fields and how they were produced. Names are shown without file extensions so they can be used as spreadsheet or document names.', '',
@@ -2078,25 +2119,7 @@ for _table_name, _table_spec in table_specs.items():
     ])
 report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
-report_text = (
-    report_intro.rstrip() + '\n\n'
-    + '\n\n'.join(report_sections[key].strip() for key in expected_report_keys)
-    + '\n\n## Frequently asked questions\n\n' + report_faq.strip()
-    + '\n'
-)
-REPORT_PATH.write_text(report_text, encoding='utf-8')
-print(f'Wrote {REPORT_PATH}')
-
-# %% [markdown] tags=["pax-data-guide:01-introduction", "report_internal"]
-# # Pax Data and Methods Guide
-#
-# This guide accompanies the Pax selected-facility network report. It documents supporting data, selection rules, field definitions, and derivations for the five numbered questions only; supplemental Oakland exports are outside this guide. The main report presents findings and reader-facing limitations.
-
-# %% [markdown] tags=["pax-data-guide:02-supporting-data", "report_internal"]
-# ## Supporting data by report question
-#
-
-# %% [markdown] tags=["pax-data-guide:20-methods", "report_internal"]
+# %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods and source records
 #
 # **What period and geography does the report cover?** The main arrest and admission window is {window_label}. Question 1 concerns arrests recorded at Oakland County Jail. Questions 2 and 4 concern admissions to four selected Michigan county-jail groups and their linked detention paths; origins may be outside Michigan. Question 3 states its departure-date window, and Question 5 states the usable population window in its answer. This is a selected-facility network analysis, not a comprehensive statewide arrest report. Linked detention paths may extend beyond the admission cutoff; the latest event observed in the lag analysis is {q4_followup_end_text}, which does not establish complete follow-up for every person.
@@ -2125,7 +2148,7 @@ print(f'Wrote {REPORT_PATH}')
 
 
 
-# %% [markdown] tags=["pax-data-guide:25-source-sheet-references", "report_internal"]
+# %% [markdown] tags=["data-guide:source-sheet-references", "report_internal"]
 # ## Additional source-sheet references
 #
 # The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
@@ -2138,47 +2161,15 @@ print(f'Wrote {REPORT_PATH}')
 #
 # The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
 
-# %% [markdown] tags=["pax-data-guide:30-data-tables", "report_internal"]
+# %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # {report_data_tables}
 
 # %%
-from deportation.data_methods_export import write_data_and_methods_guide
-from deportation.report_templates import render_tagged_markdown_cells
-
-guide_values = dict(globals())
-for _question_number in range(1, 6):
-    guide_values[f'question_{_question_number}_heading'] = render_markdown_template(
-        f'pax-question-{_question_number}-heading', globals(),
-        notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-    )
-
-report_guide = '\n\n'.join(render_tagged_markdown_cells(
-    'pax-data-guide', guide_values, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-))
-guide_path, guide_docx_path = write_data_and_methods_guide(
-    report_guide, ANALYSIS_DIR,
-    title='Pax Data and Methods Guide', stem='Pax_Data_and_Methods_Guide',
-)
-print(f'Wrote {guide_path}')
-print(f'Wrote {guide_docx_path}')
-
-
-
-# %%
-# Convert the current report to DOCX for handoff review.
-import shutil
-import subprocess
-pandoc_path = shutil.which('pandoc')
-if pandoc_path is None:
-    raise RuntimeError('Pandoc is required to create ANALYSIS-1.docx; install it and rerun this cell.')
-conversion = subprocess.run(
-    [pandoc_path, str(REPORT_PATH.name), '-o', str(REPORT_DOCX_PATH.name), '-f', 'markdown-implicit_figures'],
-    capture_output=True, text=True, cwd=str(ANALYSIS_DIR)
-)
-if conversion.returncode:
-    raise RuntimeError(f'Pandoc conversion failed: {conversion.stderr}')
-print(f'Wrote {REPORT_DOCX_PATH}')
-
+# Render after all calculations; the exporter writes the companion guide from these sections.
+for section_name, section_text in render_tagged_markdown_cells(
+    'data-guide', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+):
+    emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
 
 # %%
 os.makedirs(EXPORT_DIR, exist_ok=True)
@@ -2341,9 +2332,6 @@ _write_export(four_county_jail_admissions_export, "four_county_jail_admissions")
 # County Jails' daily population file supports a daily-population extract. The
 # wide format has one daily_pop column per selected facility code. Missing dates
 # are retained as missing values rather than filled with zero.
-county_jail_utilization_path = os.path.join(
-    BASE_DIR, "County Jails", "Detention Utilization ", "michigan.csv"
-)
 util = pd.read_csv(county_jail_utilization_path, usecols=[
     "detention_facility_code", "date", "daily_pop", "midnight_pop"
 ])
@@ -2438,7 +2426,18 @@ import shutil
 import subprocess
 
 exports_markdown = Path(CODE_DIR) / "EXPORTS.md"
-exports_docx = OUTPUT_BASE_DIR / "EXPORTS.docx"
+exports_docx = Path(EXPORT_DIR) / "EXPORTS.docx"
 assert shutil.which("pandoc"), "Pandoc is required for this conversion"
 subprocess.run(["pandoc", str(exports_markdown), "-o", str(exports_docx)], check=True)
 print(f"Wrote {exports_docx}")
+
+# %% [markdown] tags=["report_internal"]
+# # Internal: Report final output
+
+# %% tags=["report_internal"]
+# Write the report, its Word copy and the companion guide. A full run (papermill) must be complete,
+# so this stays strict. To preview a partly run notebook in JupyterLab, run this cell as
+# session.write(report, ANALYSIS_DIR, allow_partial=True, guide_stem='Pax_Data_and_Methods_Guide')
+# (the preview says what is still missing).
+session.write(report, ANALYSIS_DIR, guide_stem='Pax_Data_and_Methods_Guide')
+print(f'Wrote {REPORT_PATH}')

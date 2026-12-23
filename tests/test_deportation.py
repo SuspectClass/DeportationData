@@ -79,3 +79,47 @@ def test_oakland_county_summary():
     assert len(summary['destinations']) > 0
     assert len(summary['oakland_detainers']) > 0
 
+
+
+def test_input_names_are_the_same_files_relative_to_the_data_root():
+    from deportation.config import DATASET_INPUTS, REFERENCE_FILES, REFERENCE_INPUTS
+    assert DATASET_INPUTS['arrests'] == 'parquet/arrests-latest.parquet'
+    assert REFERENCE_INPUTS['offense_codebook'] == 'data/ice_criminal_offense_levels_business_rules.tsv'
+    assert REFERENCE_INPUTS['county_jail_utilization'] == 'County Jails/Detention Utilization /michigan.csv'
+    assert set(DATASET_INPUTS) == set(DATASET_FILES) and set(REFERENCE_INPUTS) == set(REFERENCE_FILES)
+    for name, path in {**DATASET_FILES, **REFERENCE_FILES}.items():
+        relative = {**DATASET_INPUTS, **REFERENCE_INPUTS}[name]
+        assert os.path.join(BASE_DIR, relative) == path
+
+
+def test_get_db_and_inventory_use_the_files_they_are_given(tmp_path):
+    import duckdb
+    import pytest
+    from deportation import db
+    paths = {}
+    for name in DATASET_FILES:
+        path = tmp_path / f"{name}.parquet"
+        duckdb.connect().execute(
+            f"COPY (SELECT 1 AS unique_identifier, DATE '2025-01-02' AS apprehension_date, "
+            f"TIMESTAMP '2025-01-02 03:04:05' AS stay_book_in_date_time, "
+            f"TIMESTAMP '2025-01-02 03:04:05' AS book_in_date_time) TO '{path}' (FORMAT PARQUET)"
+        )
+        paths[name] = str(path)
+    con = db.get_db(files=paths)
+    inventory = get_dataset_inventory(con=con, files=paths)
+    assert set(inventory['dataset']) == set(DATASET_FILES) and (inventory['records'] == 1).all()
+    assert (inventory['file_size_mb'] >= 0).all()
+    missing = {**paths, 'arrests': str(tmp_path / 'absent.parquet')}
+    with pytest.raises(FileNotFoundError, match='absent.parquet'):
+        db.get_db(files=missing)
+
+
+def test_default_connection_is_replaced_only_when_files_are_given(monkeypatch):
+    from deportation import db
+    made = []
+    monkeypatch.setattr(db, '_DEFAULT_CON', None)
+    monkeypatch.setattr(db, 'get_db', lambda files=None: made.append(files) or object())
+    first = db.get_default_con()
+    assert db.get_default_con() is first and made == [None]
+    explicit = db.get_default_con({'arrests': 'x'})
+    assert explicit is not first and db.get_default_con() is explicit and made == [None, {'arrests': 'x'}]

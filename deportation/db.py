@@ -4,7 +4,7 @@ Provides in-memory virtual views over Parquet files for fast, memory-efficient
 SQL analytics and seamless integration with pandas DataFrames.
 """
 
-from typing import List, Optional
+from typing import List, Mapping, Optional
 import duckdb
 import pandas as pd
 from deportation.config import DATASET_FILES, validate_required_files
@@ -12,13 +12,16 @@ from deportation.config import DATASET_FILES, validate_required_files
 _DEFAULT_CON: Optional[duckdb.DuckDBPyConnection] = None
 
 
-def get_db(db_path: str = ":memory:") -> duckdb.DuckDBPyConnection:
+def get_db(db_path: str = ":memory:", files: Optional[Mapping[str, str]] = None) -> duckdb.DuckDBPyConnection:
     """Create a DuckDB connection with views registered over all parquet datasets.
     
     Parameters
     ----------
     db_path : str
         DuckDB database path (defaults to in-memory ':memory:').
+    files : Optional[Mapping[str, str]]
+        View name -> Parquet file path. Defaults to ``DATASET_FILES``; a notebook that reads its
+        inputs through ``InputFiles`` passes the paths it was given there.
 
     Returns
     -------
@@ -28,17 +31,24 @@ def get_db(db_path: str = ":memory:") -> duckdb.DuckDBPyConnection:
     """
     # Fail at setup with the missing path and download instructions instead of
     # silently creating an incomplete set of views.
-    validate_required_files(DATASET_FILES, label='core Deportation Data Parquet files')
+    files = DATASET_FILES if files is None else files
+    validate_required_files(files, label='core Deportation Data Parquet files')
     con = duckdb.connect(db_path)
-    for view_name, file_path in DATASET_FILES.items():
+    for view_name, file_path in files.items():
         con.execute(f"CREATE OR REPLACE VIEW {view_name} AS SELECT * FROM read_parquet('{file_path}')")
     return con
 
 
-def get_default_con() -> duckdb.DuckDBPyConnection:
-    """Return cached default DuckDB connection."""
+def get_default_con(files: Optional[Mapping[str, str]] = None) -> duckdb.DuckDBPyConnection:
+    """Return cached default DuckDB connection.
+
+    With ``files`` (view name -> path) the connection is built over those files and replaces the
+    cached one, so helpers that call this without arguments use the same files.
+    """
     global _DEFAULT_CON
-    if _DEFAULT_CON is None:
+    if files is not None:
+        _DEFAULT_CON = get_db(files=files)
+    elif _DEFAULT_CON is None:
         _DEFAULT_CON = get_db()
     return _DEFAULT_CON
 

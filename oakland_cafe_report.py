@@ -23,11 +23,15 @@
 # ## Internal: Setup
 
 # %% tags=["parameters"]
-# Papermill may override this with a temporary output directory during tests.
-# Leave it as None for normal interactive runs, which write to ../exports.
-OUTPUT_ROOT = None
-# Papermill overrides this with the path to the input .ipynb it is executing.
-TEMPLATE_NOTEBOOK_PATH = None
+# A snapshot or automated run injects every value here. Interactively the defaults apply:
+# inputs come from the registry's input_root, the report goes to ../exports/analysis-cafe.
+PROJECT_ROOT = ".."
+INPUT_ROOT = None
+OUTPUT_ROOT = None  # the report's own folder, used when AUTOMATED_RUN is True
+TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
+REPORT_CONFIG = "config/reports.toml"
+REPORT_ID = "analysis-cafe"
+AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
 
 
 # %%
@@ -42,7 +46,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from IPython.display import Markdown, display
+from IPython.display import display
 
 # Locate the code directory even when Jupyter was launched from its parent.
 NOTEBOOK_DIR = os.getcwd()
@@ -63,27 +67,26 @@ REPORT_TEMPLATE_NOTEBOOK_PATH = (
 
 # Import project utilities
 from deportation.config import (
-    BASE_DIR,
     PARQUET_DIR,
-    DATASET_FILES,
-    REFERENCE_FILES,
-    validate_required_files,
+    DATASET_INPUTS,
+    REFERENCE_INPUTS,
+    SOURCE_DATA_URL,
+    load_report,
+    location_base,
+    output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.report_templates import render_markdown_template
-from deportation.report_figures import FigureManager, create_journey_sankey
+from deportation.figures import FigureManager
+from deportation.input_files import InputFiles
+from deportation.report_adapter import ProjectInteractiveReport
+from deportation.report_display import emit, markdown
+from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
+from deportation.report_figures import create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
     fmt_table,
 )
 
-# Fail early with paths and setup instructions instead of a later missing-view or
-# missing-file error. The reference inputs include the County Jails utilization
-# file used by the Pax population analysis.
-validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
-validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
-
-# Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
 REPORT_NAME = 'CAFE'
 LOCALITY_NAME = "Oakland"
 COUNTY_FIPS = "26125"
@@ -92,7 +95,36 @@ JAIL_NAME = f"{COUNTY_NAME} Jail"
 JAIL_LANDMARK = "OAKLAND COUNTY JAIL"
 DATA_GUIDE_TITLE = f"{COUNTY_NAME} Data and Methods Guide"
 DATA_GUIDE_STEM = DATA_GUIDE_TITLE.replace(" ", "_")
-OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
+
+# Resolve the registry entry, the input root and the report's own folder explicitly. A snapshot
+# injects absolute PROJECT_ROOT, INPUT_ROOT and OUTPUT_ROOT; interactively the project root is
+# the directory found above and the report goes to the registry's output location.
+project_root = Path(PROJECT_ROOT).resolve() if AUTOMATED_RUN else Path(NOTEBOOK_DIR)
+report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
+input_location = INPUT_ROOT or report.input_root
+input_root = location_base(project_root, input_location) / input_location
+if AUTOMATED_RUN:
+    if not OUTPUT_ROOT:
+        raise ValueError("An automated run needs OUTPUT_ROOT, the report's own folder.")
+    OUTPUT_DIRECTORY = Path(OUTPUT_ROOT)
+else:
+    OUTPUT_DIRECTORY = output_directory(project_root, report)
+
+# Read every input through InputFiles: an automated run records the files named here in the
+# manifest (and only these). Each name is resolved once, because every call hashes the file.
+# A missing file fails with its name and the folder searched.
+inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+try:
+    dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
+    mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
+    michigan_aliases_path = inputs.file(REFERENCE_INPUTS['michigan_place_aliases'])
+    offense_codebook_path = inputs.file(REFERENCE_INPUTS['offense_codebook'])
+except FileNotFoundError as error:
+    raise FileNotFoundError(
+        f"{error}\nDownload the Deportation Data Project ICE files from {SOURCE_DATA_URL} "
+        "and place the five core Parquet files in parquet/ beside this repository; the reference "
+        "files go under data/ (see the README), then rerun the notebook."
+    ) from error
 
 # Plotting & Display Configuration
 warnings.filterwarnings('ignore')
@@ -105,7 +137,7 @@ plt.rcParams['font.size'] = 11
 
 # %%
 # Initialize DuckDB connection with views registered over all source Parquet files
-con = get_default_con()
+con = get_default_con(dataset_paths)
 print("DuckDB virtual views registered successfully:")
 print(f"Source data directory: {PARQUET_DIR}")
 for row in con.execute("SHOW TABLES").fetchall():
@@ -118,7 +150,7 @@ for row in con.execute("SHOW TABLES").fetchall():
 # High-level summary of the five core tables: row counts, unique individuals (`unique_identifier`), date ranges, and on-disk file sizes.
 
 # %%
-inventory_df = get_dataset_inventory(con=con)
+inventory_df = get_dataset_inventory(con=con, files=dataset_paths)
 fmt_table(inventory_df, title="Core Parquet Datasets Inventory")
 
 display(inventory_df[[
@@ -148,7 +180,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mcdc_place_counties AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['mcdc_place_county_crosswalk']}',
+    '{mcdc_crosswalk_path}',
     header=true, all_varchar=true, encoding='latin-1'
 )
 """)
@@ -157,7 +189,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mi_place_aliases AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['michigan_place_aliases']}',
+    '{michigan_aliases_path}',
     header=true, all_varchar=true
 )
 """)
@@ -202,7 +234,6 @@ query("""
 
 # %%
 # Load and preview the locally converted ICE offense-code crosswalk.
-offense_codebook_path = os.path.join(BASE_DIR, 'data', 'ice_criminal_offense_levels_business_rules.tsv')
 offense_codebook = pd.read_csv(offense_codebook_path, sep='\t', dtype=str).fillna('')
 offense_codebook.columns = [column.strip() for column in offense_codebook.columns]
 display(offense_codebook.head(10))
@@ -348,7 +379,7 @@ ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
 DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
 ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
 
-ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-cafe'
+ANALYSIS_DIR = OUTPUT_DIRECTORY
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 TABLE_DOCS_DIR = ANALYSIS_DIR
 TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
@@ -358,7 +389,6 @@ Q2_FIGURE_PATH = ANALYSIS_DIR / 'oakland_detainer_disposition_groups.png'
 Q3_FIGURE_PATH = ANALYSIS_DIR / 'oakland_honored_detainers_criminality_by_month.png'
 Q4_FIGURE_PATH = ANALYSIS_DIR / 'oakland_county_arrests_by_month.png'
 Q5_FIGURE_PATH = ANALYSIS_DIR / 'oakland_local_jail_arrests_by_month.png'
-report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
 print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
@@ -377,7 +407,9 @@ HANDOFF_PATHS = OrderedDict([
     (ARREST_DETAINER_MATCHES_TABLE, ARREST_DETAINER_MATCHES_PATH),
 ])
 
-figman = FigureManager(ANALYSIS_DIR, number_figures=False)
+figman = FigureManager(number_figures=False)
+# Record what each cell displays, so the last cell can write the report.
+session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 
 
 # %% [markdown] tags=["markdown-template:cafe-intro"]
@@ -390,10 +422,15 @@ figman = FigureManager(ANALYSIS_DIR, number_figures=False)
 
 # %%
 report_intro = render_markdown_template('cafe-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(report_intro))
+# The template cell ends in blank lines; the report has always dropped them.
+markdown(report_intro.rstrip(), 'cafe-intro')
 
 # %% [markdown] tags=["markdown-template:cafe-question-1-heading"]
 # ## 1. How many {JAIL_NAME} detainer requests are recorded?
+
+# %%
+question_1_heading = render_markdown_template('cafe-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_1_heading, 'cafe-question-1-heading')
 
 
 # %%
@@ -458,7 +495,7 @@ q1_requests_missing_person_id = int(q1_period['requests_missing_person_id'])
 
 # %%
 q1_summary = render_markdown_template('cafe-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q1_summary))
+markdown(q1_summary, 'cafe-question-1-summary')
 
 # %%
 import matplotlib.dates as mdates
@@ -472,10 +509,18 @@ ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, Q1_FIGURE_PATH.stem)
-print(f'Wrote {Q1_FIGURE_PATH}')
+figman.render(fig, Q1_FIGURE_PATH.stem,
+               alt_text=f'Monthly {COUNTY_NAME} Jail detainer requests')
 
-# %% [markdown] tags=["markdown-template:cafe-question-1-data-sheet-note", "cafe-data-guide:03-question-1", "report_internal"]
+# %% [markdown] tags=["data-guide:introduction", "report_internal"]
+# # {DATA_GUIDE_TITLE}
+#
+# This guide accompanies the {REPORT_NAME} {COUNTY_NAME} report. It documents supporting data, selection rules, field definitions, and derivations for the six numbered questions. The main report presents findings and reader-facing limitations.
+
+# %% [markdown] tags=["data-guide:supporting-data", "report_internal"]
+# ## Supporting data by report question
+
+# %% [markdown] tags=["markdown-template:cafe-question-1-data-sheet-note", "data-guide:question-1", "report_internal"]
 # {question_1_heading}
 #
 # The data sheet `{DETAINER_REQUESTS_TABLE}` contains one row per retained request, including the preparation date and month, person identifier, exact source fields, and duplicate flag.
@@ -483,11 +528,12 @@ print(f'Wrote {Q1_FIGURE_PATH}')
 # **Check this answer in the data sheets.** In `{DETAINER_REQUESTS_TABLE}`, count `request_id` to count requests, then group by `detainer_prepare_month` to reproduce the monthly line. Every row is one retained request, including requests with a blank person identifier. Count distinct nonblank `unique_identifier` values only when asking about people. Include all calendar months in the stated reporting period.
 
 
-# %%
-report_sections['question_1'] = '\n\n'.join([render_markdown_template('cafe-question-1-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q1_summary, f'![Monthly {COUNTY_NAME} Jail detainer requests]({Q1_FIGURE_PATH.name})'])
-
 # %% [markdown] tags=["markdown-template:cafe-question-2-heading"]
 # ## 2. What dispositions were recorded for the requests?
+
+# %%
+question_2_heading = render_markdown_template('cafe-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_2_heading, 'cafe-question-2-heading')
 
 
 # %%
@@ -648,7 +694,7 @@ q2_booked_request_share_pct = float(q2_booked['request_share_pct'])
 
 # %%
 q2_summary = render_markdown_template('cafe-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q2_summary))
+markdown(q2_summary, 'cafe-question-2-summary')
 
 # %%
 q2_group_colors = ['#2e7d32', '#b71c1c', '#9e9e9e', '#3569a8']
@@ -672,10 +718,10 @@ ax.set_title(f'{JAIL_NAME} detainer requests by recorded disposition', pad=16)
 ax.legend(wedges, q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
 ax.axis('equal')
 fig.tight_layout()
-figman.render(fig, Q2_FIGURE_PATH.stem)
-print(f'Wrote {Q2_FIGURE_PATH}')
+figman.render(fig, Q2_FIGURE_PATH.stem,
+               alt_text=f'{COUNTY_NAME} Jail detainer disposition groups')
 
-# %% [markdown] tags=["markdown-template:cafe-question-2-data-sheet-note", "cafe-data-guide:04-question-2", "report_internal"]
+# %% [markdown] tags=["markdown-template:cafe-question-2-data-sheet-note", "data-guide:question-2", "report_internal"]
 # {question_2_heading}
 #
 # The data sheet `{DETAINER_REQUESTS_TABLE}` retains each request's exact `detainer_lift_reason` alongside the presentation `disposition_group`, preparation month, person identifier, and duplicate flag. It does not replace smaller source categories with `Other`.
@@ -694,11 +740,12 @@ print(f'Wrote {Q2_FIGURE_PATH}')
 # The pie chart uses the same four period-level groups as the table. The exact denominator is {q1_requests:,} deduplicated requests.
 
 
-# %%
-report_sections['question_2'] = '\n\n'.join([render_markdown_template('cafe-question-2-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q2_summary, f'![{COUNTY_NAME} Jail detainer disposition groups]({Q2_FIGURE_PATH.name})'])
-
 # %% [markdown] tags=["markdown-template:cafe-question-3-heading"]
 # ## 3. What criminality classifications were recorded for requests that resulted in ICE custody?
+
+# %%
+question_3_heading = render_markdown_template('cafe-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_3_heading, 'cafe-question-3-heading')
 
 # %% [markdown] tags=["report_internal"]
 # This question describes the criminality classification ICE recorded when it prepared a detainer that was later recorded as `Booked into Detention`. The unit is a retained detainer request, summarized by the month of detainer preparation. Missing or unrecognized values remain visible as `Missing / Unknown`.
@@ -846,7 +893,7 @@ q3_unknown_share_pct = 100 * q3_unknown_requests / q3_booked_requests
 
 # %%
 q3_summary = render_markdown_template('cafe-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q3_summary))
+markdown(q3_summary, 'cafe-question-3-summary')
 
 # %%
 # Stacked monthly bars show the composition of ICE-recorded criminality classifications.
@@ -870,10 +917,10 @@ ax.set_xticklabels([q3_plot.index[position].strftime('%b\n%Y') for position in q
 ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, Q3_FIGURE_PATH.stem)
-print(f'Wrote {Q3_FIGURE_PATH}')
+figman.render(fig, Q3_FIGURE_PATH.stem,
+               alt_text='Monthly criminality classifications for requests that resulted in ICE custody')
 
-# %% [markdown] tags=["markdown-template:cafe-question-3-data-sheet-note", "cafe-data-guide:05-question-3", "report_internal"]
+# %% [markdown] tags=["markdown-template:cafe-question-3-data-sheet-note", "data-guide:question-3", "report_internal"]
 # {question_3_heading}
 #
 # The chart and counts describe recorded classifications among requests with a recorded booked outcome. They do not establish why ICE took custody, whether the underlying charge led to detention, or a causal relationship between criminality and the outcome.
@@ -886,11 +933,12 @@ print(f'Wrote {Q3_FIGURE_PATH}')
 # `Missing / Unknown` combines blank values and values outside the three documented source labels so that unclassified records remain in the denominator.
 
 
-# %%
-report_sections['question_3'] = '\n\n'.join([render_markdown_template('cafe-question-3-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q3_summary, f'![Monthly criminality classifications for requests that resulted in ICE custody]({Q3_FIGURE_PATH.name})'])
-
 # %% [markdown] tags=["markdown-template:cafe-question-4-heading"]
 # ## 4. How many ICE arrests are recorded in {COUNTY_NAME}, and how does this compare with CAFE's count?
+
+# %%
+question_4_heading = render_markdown_template('cafe-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_4_heading, 'cafe-question-4-heading')
 
 # %%
 # Question 4: build the Oakland County arrest cohort and explicit local-jail evidence fields.
@@ -1072,7 +1120,7 @@ q4_2026_people = q4_2026["unique_identifier"].nunique()
 
 # %%
 q4_summary = render_markdown_template('cafe-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q4_summary))
+markdown(q4_summary, 'cafe-question-4-summary')
 
 # %% [markdown] tags=["markdown-template:cafe-question-4-comparison"]
 #
@@ -1082,7 +1130,7 @@ display(Markdown(q4_summary))
 
 # %%
 q4_comparison = render_markdown_template('cafe-question-4-comparison', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q4_comparison))
+markdown(q4_comparison, 'cafe-question-4-comparison')
 
 # %%
 
@@ -1102,10 +1150,10 @@ ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]], ro
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-figman.render(fig, Q4_FIGURE_PATH.stem)
-print(f"Wrote {Q4_FIGURE_PATH}")
+figman.render(fig, Q4_FIGURE_PATH.stem,
+               alt_text=f'{COUNTY_NAME} ICE arrest records by month')
 
-# %% [markdown] tags=["markdown-template:cafe-question-4-data-sheet-note", "cafe-data-guide:06-question-4", "report_internal"]
+# %% [markdown] tags=["markdown-template:cafe-question-4-data-sheet-note", "data-guide:question-4", "report_internal"]
 # {question_4_heading}
 #
 # The `{ARRESTS_TABLE}` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
@@ -1125,11 +1173,13 @@ print(f"Wrote {Q4_FIGURE_PATH}")
 #
 # A city matching multiple counties is included in each matching county cohort, so county totals can overlap and should not be summed as unique arrests; the city name alone does not identify the county of an individual arrest.
 
-# %%
-report_sections['question_4'] = '\n\n'.join([render_markdown_template('cafe-question-4-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q4_summary, q4_comparison, f'![{COUNTY_NAME} ICE arrest records by month]({Q4_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-5-heading"]
 # ## 5. What ICE arrests are recorded in local jails?
+
+# %%
+question_5_heading = render_markdown_template('cafe-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_5_heading, 'cafe-question-5-heading')
 
 # %%
 # Question 5: classify the Oakland County arrest cohort around Oakland County Jail.
@@ -1209,7 +1259,7 @@ q5_jail_share = 100 * q5_jail_records / q5_records if q5_records else float("nan
 
 # %%
 q5_summary = render_markdown_template('cafe-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q5_summary))
+markdown(q5_summary, 'cafe-question-5-summary')
 
 # %%
 # Question 5 visualization: monthly arrest records by jail evidence category.
@@ -1238,10 +1288,10 @@ ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 ax.legend(loc="upper left", frameon=False)
 fig.tight_layout()
-figman.render(fig, Q5_FIGURE_PATH.stem)
-print(f"Wrote {Q5_FIGURE_PATH}")
+figman.render(fig, Q5_FIGURE_PATH.stem,
+               alt_text=f'{COUNTY_NAME} ICE arrest records by jail evidence category')
 
-# %% [markdown] tags=["markdown-template:cafe-question-5-data-sheet-note", "cafe-data-guide:07-question-5", "report_internal"]
+# %% [markdown] tags=["markdown-template:cafe-question-5-data-sheet-note", "data-guide:question-5", "report_internal"]
 # {question_5_heading}
 #
 # The data sheet `{ARRESTS_TABLE}` contains the monthly arrest fields, all four jail-evidence categories, the underlying landmark, method, city, person identifier, and source fields for manual review.
@@ -1256,11 +1306,13 @@ print(f"Wrote {Q5_FIGURE_PATH}")
 #
 # This question focuses on the {JAIL_NAME} signal within the county-wide {LOCALITY_NAME} arrest cohort. It separates records with a named {JAIL_NAME} landmark, the one other named jail in the cohort, other `Custodial Arrest` records, and records with no explicit local-jail reference. The last category does not mean a street arrest; it means the recorded fields do not identify a jail under these rules.
 
-# %%
-report_sections['question_5'] = '\n\n'.join([render_markdown_template('cafe-question-5-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q5_summary, f'![{COUNTY_NAME} ICE arrest records by jail evidence category]({Q5_FIGURE_PATH.name})'])
 
 # %% [markdown] tags=["markdown-template:cafe-question-6-heading"]
 # ## 6. What happens to people detained by ICE in {COUNTY_NAME}?
+
+# %%
+question_6_heading = render_markdown_template('cafe-question-6-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+markdown(question_6_heading, 'cafe-question-6-heading')
 
 # %%
 # Question 6: build one journey per accepted Oakland County arrest.
@@ -1439,7 +1491,7 @@ q6_latest_event_text = (
 
 # %%
 q6_summary = render_markdown_template('cafe-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(q6_summary))
+markdown(q6_summary, 'cafe-question-6-summary')
 
 # %%
 q6_fig = create_journey_sankey(
@@ -1450,11 +1502,11 @@ q6_fig = create_journey_sankey(
 )
 if q6_fig is None:
     raise RuntimeError(f"No flows were available to draw the {LOCALITY_NAME} {REPORT_NAME} journey Sankey.")
-figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
+figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem,
+               alt_text=f"{COUNTY_NAME} arrest-to-ICE-detention journeys")
 print(f"Question 6 linked-stint journeys: {total:,}")
-print(f"Wrote {Q6_JOURNEY_FIGURE_PATH}")
 
-# %% [markdown] tags=["markdown-template:cafe-question-6-data-sheet-note", "cafe-data-guide:08-question-6", "report_internal"]
+# %% [markdown] tags=["markdown-template:cafe-question-6-data-sheet-note", "data-guide:question-6", "report_internal"]
 # {question_6_heading}
 #
 # The data sheet `{ARRESTS_TABLE}` contains one row per arrest record, with journey information where a journey could be constructed: starting location, detainer relationship, canonical journey location labels, and terminal outcome. The data sheet `{DETENTION_STINTS_TABLE}` contains the linked facility stints and transfers. Outcomes use a combined hierarchy: a recorded departure, an open detention record, a recorded release or transfer, and `Unknown` when the available fields do not support a clearer label. These are observed administrative sequences, not proof that a detainer or local agency caused a later arrest, detention, transfer, or departure.
@@ -1470,9 +1522,6 @@ print(f"Wrote {Q6_JOURNEY_FIGURE_PATH}")
 #
 # Leading facilities and cities remain visible; less-common locations are grouped by state.
 
-
-# %%
-report_sections['question_6'] = '\n\n'.join([render_markdown_template('cafe-question-6-heading', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), q6_summary, f'![{COUNTY_NAME} arrest-to-ICE-detention journeys]({Q6_JOURNEY_FIGURE_PATH.name})'])
 
 # %%
 # Four self-contained event tables support the complete CAFE report.
@@ -1637,15 +1686,11 @@ faq_other_reason_bullets = '\n'.join(
 
 # %%
 report_faq = render_markdown_template('cafe-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-display(Markdown(report_faq))
+markdown(report_faq, 'cafe-faq')
 
 # %%
-# All six CAFE questions have completed report entries by this point.
-expected_report_keys = [f'question_{number}' for number in range(1, 7)]
-missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
-if missing_report_keys:
-    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
-for required_path in [*HANDOFF_PATHS.values(), Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
+# Every figure and table the report names is written below; check the data sheets exist.
+for required_path in HANDOFF_PATHS.values():
     if not required_path.exists():
         raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
 
@@ -1672,24 +1717,7 @@ for _table_name, _table_spec in handoff_table_specs.items():
     ])
 report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
-report_text = (
-    report_intro.rstrip() + '\n\n'
-    + '\n\n'.join(report_sections[key].strip() for key in expected_report_keys)
-    + '\n\n## Frequently asked questions\n\n' + report_faq.strip()
-    + '\n'
-)
-REPORT_PATH.write_text(report_text, encoding='utf-8')
-print(f'Wrote {REPORT_PATH}')
-
-# %% [markdown] tags=["cafe-data-guide:01-introduction", "report_internal"]
-# # {DATA_GUIDE_TITLE}
-#
-# This guide accompanies the {REPORT_NAME} {COUNTY_NAME} report. It documents supporting data, selection rules, field definitions, and derivations for the six numbered questions. The main report presents findings and reader-facing limitations.
-
-# %% [markdown] tags=["cafe-data-guide:02-supporting-data", "report_internal"]
-# ## Supporting data by report question
-
-# %% [markdown] tags=["cafe-data-guide:20-methods", "report_internal"]
+# %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods and source records
 #
 # **What period does the report cover?** Detainer requests and arrests cover {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}. The end date is the last day of the latest complete month with {JAIL_NAME} detainer data. Requests are selected by detainer preparation date and arrests by arrest date within the same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_event_text}. Follow-up varies by arrest date; the latest observed event does not establish complete follow-up for every person.
@@ -1732,7 +1760,7 @@ print(f'Wrote {REPORT_PATH}')
 #
 #
 
-# %% [markdown] tags=["cafe-data-guide:25-source-sheet-references", "report_internal"]
+# %% [markdown] tags=["data-guide:source-sheet-references", "report_internal"]
 # ## Additional source-sheet references
 #
 # The four companion data sheets are `{DETAINER_REQUESTS_TABLE}`, `{ARRESTS_TABLE}`, `{DETENTION_STINTS_TABLE}`, and `{ARREST_DETAINER_MATCHES_TABLE}`; each is self-contained at its stated row grain.
@@ -1747,44 +1775,22 @@ print(f'Wrote {REPORT_PATH}')
 #
 # The exact disposition remains in `detainer_lift_reason` in `{DETAINER_REQUESTS_TABLE}` and `{ARREST_DETAINER_MATCHES_TABLE}`.
 
-# %% [markdown] tags=["cafe-data-guide:30-data-tables", "report_internal"]
+# %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # {report_data_tables}
 
 # %%
-from deportation.data_methods_export import write_data_and_methods_guide
-from deportation.report_templates import render_tagged_markdown_cells
+# Render after all calculations; the exporter writes the companion guide from these sections.
+for section_name, section_text in render_tagged_markdown_cells(
+    'data-guide', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+):
+    emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
 
-guide_values = dict(globals())
-for _question_number in range(1, 7):
-    guide_values[f'question_{_question_number}_heading'] = render_markdown_template(
-        f'cafe-question-{_question_number}-heading', globals(),
-        notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-    )
+# %% [markdown] tags=["report_internal"]
+# # Internal: Report final output
 
-report_guide = '\n\n'.join(render_tagged_markdown_cells(
-    'cafe-data-guide', guide_values, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-))
-guide_path, guide_docx_path = write_data_and_methods_guide(
-    report_guide, ANALYSIS_DIR,
-    title=DATA_GUIDE_TITLE, stem=DATA_GUIDE_STEM,
-)
-print(f'Wrote {guide_path}')
-print(f'Wrote {guide_docx_path}')
-
-
-# %%
-# Convert the current CAFE report to DOCX for handoff review.
-import shutil
-import subprocess
-
-REPORT_DOCX_PATH = ANALYSIS_DIR / 'ANALYSIS-CAFE.docx'
-pandoc_path = shutil.which('pandoc')
-if pandoc_path is None:
-    raise RuntimeError(f'Pandoc is required to create ANALYSIS-{REPORT_NAME}.docx; install it and rerun this cell.')
-conversion = subprocess.run(
-    [pandoc_path, str(REPORT_PATH.name), '-o', str(REPORT_DOCX_PATH.name), '-f', 'markdown-implicit_figures'],
-    capture_output=True, text=True, cwd=str(ANALYSIS_DIR)
-)
-if conversion.returncode:
-    raise RuntimeError(f'Pandoc conversion failed: {conversion.stderr}')
-print(f'Wrote {REPORT_DOCX_PATH}')
+# %% tags=["report_internal"]
+session.write(report, ANALYSIS_DIR, guide_stem=DATA_GUIDE_STEM)
+for required_path in [Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
+    if not required_path.is_file():
+        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
+print(f'Wrote {REPORT_PATH}')

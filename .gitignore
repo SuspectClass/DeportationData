@@ -38,3 +38,14 @@ Thumbs.db
 *.log
 tmp/
 .notebook-baselines/
+/.snapshots/
+.snapshot-work-*/
+
+# Scratch folder for trial sealed runs inside the checkout
+/.runs-scratch/
+
+# Local publication settings (Drive folder ids)
+/config/reports.local.toml
+
+# `poe reproduce` writes its rerun here (inside the checkout); it must not make the tree unclean
+/exports/

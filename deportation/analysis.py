@@ -1,7 +1,7 @@
 """Analytical helpers and aggregations for ICE deportation data."""
 
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Mapping, Optional
 import duckdb
 import pandas as pd
 from IPython.display import display
@@ -16,12 +16,18 @@ def _require_row(row: tuple[Any, ...] | None, *, context: str) -> tuple[Any, ...
     return row
 
 
-def get_dataset_inventory(con: Optional[duckdb.DuckDBPyConnection] = None) -> pd.DataFrame:
+def get_dataset_inventory(
+    con: Optional[duckdb.DuckDBPyConnection] = None,
+    files: Optional[Mapping[str, str]] = None,
+) -> pd.DataFrame:
     """Generate a high-level inventory and health check of all 5 parquet datasets.
     
+    ``files`` (view name -> path, default ``DATASET_FILES``) says where each file is, for its size.
+
     Returns DataFrame with columns:
         Dataset, Label, Records, Unique Individuals, Start Date, End Date, File Size (MB)
     """
+    files = DATASET_FILES if files is None else files
     if con is None:
         con = get_default_con()
 
@@ -35,7 +41,7 @@ def get_dataset_inventory(con: Optional[duckdb.DuckDBPyConnection] = None) -> pd
 
     rows = []
     for table_name, min_col, max_col in queries:
-        file_path = DATASET_FILES[table_name]
+        file_path = files[table_name]
         size_mb = os.path.getsize(file_path) / (1024 * 1024) if os.path.exists(file_path) else 0.0
 
         stats = _require_row(con.execute(f"""

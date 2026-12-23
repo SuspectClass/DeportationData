@@ -7,8 +7,9 @@
 [[reports]]
 id = "analysis-1"
 source = "pax_report.py"
-slug = "analysis-1"
+slug = "ANALYSIS-1"
 title = "Pax Questions: Michigan detention and county jails"
+guide_sections = ["introduction", "supporting-data", "question-1", "question-2", "question-3", "question-4", "question-5", "methods", "source-sheet-references", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
@@ -16,8 +17,9 @@ required_templates = []
 [[reports]]
 id = "analysis-cafe"
 source = "oakland_cafe_report.py"
-slug = "analysis-cafe"
+slug = "ANALYSIS-CAFE"
 title = "Oakland County: CAFE"
+guide_sections = ["introduction", "supporting-data", "question-1", "question-2", "question-3", "question-4", "question-5", "question-6", "methods", "source-sheet-references", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
@@ -25,8 +27,21 @@ required_templates = []
 [[reports]]
 id = "analysis-macomb"
 source = "macomb_county_report.py"
-slug = "analysis-macomb"
+slug = "ANALYSIS-MACOMB"
 title = "Macomb County ICE Data Report"
+guide_sections = ["introduction", "supporting-data", "detainers", "arrests", "locations", "journeys", "methods", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+
+# Settings of the snapshot tool (template feature `baselines`).
+# timeout is seconds per notebook cell; directory is where captures go, in the checkout.
+[snapshot]
+png = "pixels"
+tsv = "unordered"
+timeout = 30
+directory = ".snapshots"
+
+[snapshot.cleanup]
+enabled = true
+keep_newest = 5

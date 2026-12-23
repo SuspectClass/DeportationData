@@ -13,7 +13,7 @@ import pytest
 
 from deportation.config import (
     CODE_DIR, expand_inputs, load_report, load_reports, location_base, location_path, output_directory,
-    relative_path, safe_name, shared_root,
+    relative_path, safe_name, safe_slug, shared_root,
 )
 
 ROOT = Path(CODE_DIR)
@@ -36,9 +36,11 @@ def test_the_registry_lists_the_reports_whose_notebooks_are_tracked():
 
 
 def test_each_report_writes_to_the_folder_its_notebook_already_uses():
-    # The notebooks write ../exports/<id> themselves (OUTPUT_BASE_DIR / 'analysis-1' ...).
+    # Each notebook names its report id (REPORT_ID) and writes to that report's own folder.
     for report in load_reports(ROOT):
-        assert f"'{report.id}'" in (ROOT / report.source).read_text()
+        source = (ROOT / report.source).read_text()
+        # on the runner contract: OUTPUT_ROOT is the report's own folder
+        assert f'REPORT_ID = "{report.id}"' in source
         assert output_directory(ROOT, report).parts[-2:] == ("exports", report.id)
 
 
@@ -112,3 +114,24 @@ def test_a_worktree_measures_locations_that_leave_the_project_from_the_main_chec
 def test_the_override_names_the_main_checkout(tmp_path, monkeypatch):
     monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(tmp_path))
     assert shared_root(ROOT) == tmp_path.resolve()
+
+
+def test_a_slug_may_have_capitals_but_a_name_may_not():
+    assert safe_slug("ANALYSIS-1") == "ANALYSIS-1" and safe_slug("analysis_1") == "analysis_1"
+    assert safe_name("analysis-1") == "analysis-1"
+    with pytest.raises(ValueError):
+        safe_name("ANALYSIS-1")
+    for bad in ("", "1-analysis", "-A", "A/B", "A B", "A.md", "..", "A\\B"):
+        with pytest.raises(ValueError):
+            safe_slug(bad)
+
+
+def test_the_registry_accepts_an_upper_case_slug_and_still_requires_a_lower_case_id(tmp_path):
+    entry = ('[[reports]]\nid = "{id}"\nsource = "n.py"\nslug = "{slug}"\ntitle = "T"\ninput_root = "data"\n'
+             'required_templates = ["a"]\n')
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "reports.toml").write_text(entry.format(id="analysis-1", slug="ANALYSIS-1"))
+    assert load_report(tmp_path, report_id="analysis-1").slug == "ANALYSIS-1"
+    (tmp_path / "config" / "reports.toml").write_text(entry.format(id="ANALYSIS-1", slug="ANALYSIS-1"))
+    with pytest.raises(ValueError, match="Unsafe semantic name"):
+        load_report(tmp_path, report_id="ANALYSIS-1")

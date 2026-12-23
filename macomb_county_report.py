@@ -21,11 +21,15 @@
 # ## Internal: Notebook setup and data checks
 
 # %% tags=["parameters"]
-# Papermill may override this with a temporary output directory during tests.
-# Leave it as None for normal interactive runs, which write to ../exports.
-OUTPUT_ROOT = None
-# Papermill overrides this with the path to the input .ipynb it is executing.
-TEMPLATE_NOTEBOOK_PATH = None
+# A snapshot or automated run injects every value here. Interactively the defaults apply:
+# inputs come from the registry's input_root, the report goes to ../exports/analysis-macomb.
+PROJECT_ROOT = ".."
+INPUT_ROOT = None
+OUTPUT_ROOT = None  # the report's own folder, used when AUTOMATED_RUN is True
+TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
+REPORT_CONFIG = "config/reports.toml"
+REPORT_ID = "analysis-macomb"
+AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
 
 
 # %%
@@ -41,7 +45,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from IPython.display import Markdown, display
+from IPython.display import display
 
 # Locate the code directory even when Jupyter was launched from its parent.
 NOTEBOOK_DIR = os.getcwd()
@@ -62,28 +66,56 @@ REPORT_TEMPLATE_NOTEBOOK_PATH = (
 
 # Import project utilities
 from deportation.config import (
-    BASE_DIR,
     PARQUET_DIR,
-    DATASET_FILES,
-    REFERENCE_FILES,
-    validate_required_files,
+    DATASET_INPUTS,
+    REFERENCE_INPUTS,
+    SOURCE_DATA_URL,
+    load_report,
+    location_base,
+    output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.report_templates import render_markdown_template
+from deportation.figures import FigureManager
+from deportation.input_files import InputFiles
+from deportation.report_adapter import ProjectInteractiveReport
+from deportation.report_display import emit, markdown
+from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.analysis import (
     get_dataset_inventory,
     fmt_table,
 )
 
-# Fail early with paths and setup instructions instead of a later missing-view or
-# missing-file error.  The reference inputs include the County Jails utilization
-# file used by the Pax population analysis.
-validate_required_files(DATASET_FILES, label="core Deportation Data Parquet files")
-validate_required_files(REFERENCE_FILES, label="project reference and County Jails input files")
-
-# Route generated artifacts to a test directory when Papermill supplies OUTPUT_ROOT.
 REPORT_NAME = 'Macomb County'
-OUTPUT_BASE_DIR = Path(OUTPUT_ROOT) if OUTPUT_ROOT else Path(BASE_DIR) / "exports"
+
+# Resolve the registry entry, the input root and the report's own folder explicitly. A snapshot
+# injects absolute PROJECT_ROOT, INPUT_ROOT and OUTPUT_ROOT; interactively the project root is
+# the directory found above and the report goes to the registry's output location.
+project_root = Path(PROJECT_ROOT).resolve() if AUTOMATED_RUN else Path(NOTEBOOK_DIR)
+report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
+input_location = INPUT_ROOT or report.input_root
+input_root = location_base(project_root, input_location) / input_location
+if AUTOMATED_RUN:
+    if not OUTPUT_ROOT:
+        raise ValueError("An automated run needs OUTPUT_ROOT, the report's own folder.")
+    OUTPUT_DIRECTORY = Path(OUTPUT_ROOT)
+else:
+    OUTPUT_DIRECTORY = output_directory(project_root, report)
+
+# Read every input through InputFiles: an automated run records the files named here in the
+# manifest (and only these). Each name is resolved once, because every call hashes the file.
+# A missing file fails with its name and the folder searched.
+inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+try:
+    dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
+    mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
+    michigan_aliases_path = inputs.file(REFERENCE_INPUTS['michigan_place_aliases'])
+    offense_codebook_path = inputs.file(REFERENCE_INPUTS['offense_codebook'])
+except FileNotFoundError as error:
+    raise FileNotFoundError(
+        f"{error}\nDownload the Deportation Data Project ICE files from {SOURCE_DATA_URL} "
+        "and place the five core Parquet files in parquet/ beside this repository; the reference "
+        "files go under data/ (see the README), then rerun the notebook."
+    ) from error
 
 # Report configuration. Set arrest dates here to limit the county cohort;
 # None keeps the full available arrest-date range.
@@ -97,7 +129,7 @@ ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
 DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
 ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
 
-ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-macomb'
+ANALYSIS_DIR = OUTPUT_DIRECTORY
 TABLE_DOCS_DIR = ANALYSIS_DIR
 REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-MACOMB.md'
 Q1_FIGURE_PATH = ANALYSIS_DIR / 'macomb_detainer_requests_by_month.png'
@@ -119,24 +151,12 @@ plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.
 plt.rcParams['figure.figsize'] = (11, 5)
 plt.rcParams['font.size'] = 11
 
-from deportation.report_figures import FigureManager, create_journey_sankey
-
-
-# Reproducible tab-separated exports for spreadsheet review. The export cell
-# creates this directory when it runs; no files are written during setup.
-EXPORT_DIR = str(OUTPUT_BASE_DIR)
-EXPORT_FILES = {
-    "macomb_arrest_journeys": "macomb_arrest_journeys.tsv",
-    "four_county_jail_admissions": "four_county_jail_admissions.tsv",
-    "facility_daily_population": "facility_daily_population.tsv",
-    "macomb_detainers": "macomb_detainers.tsv",
-}
-SANKEY_PNG_PATH = os.path.join(EXPORT_DIR, "macomb_arrest_journeys_sankey.png")
+from deportation.report_figures import create_journey_sankey
 
 
 # %%
 # Initialize DuckDB connection with views registered over all source Parquet files
-con = get_default_con()
+con = get_default_con(dataset_paths)
 print("DuckDB virtual views registered successfully:")
 print(f"Source data directory: {PARQUET_DIR}")
 for row in con.execute("SHOW TABLES").fetchall():
@@ -150,7 +170,7 @@ for row in con.execute("SHOW TABLES").fetchall():
 #
 
 # %%
-inventory_df = get_dataset_inventory(con=con)
+inventory_df = get_dataset_inventory(con=con, files=dataset_paths)
 fmt_table(inventory_df, title="Core Parquet Datasets Inventory")
 
 display(inventory_df[[
@@ -174,7 +194,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mcdc_place_counties AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['mcdc_place_county_crosswalk']}',
+    '{mcdc_crosswalk_path}',
     header=true, all_varchar=true, encoding='latin-1'
 )
 """)
@@ -183,7 +203,7 @@ con.execute(f"""
 CREATE OR REPLACE VIEW mi_place_aliases AS
 SELECT *
 FROM read_csv_auto(
-    '{REFERENCE_FILES['michigan_place_aliases']}',
+    '{michigan_aliases_path}',
     header=true, all_varchar=true
 )
 """)
@@ -231,7 +251,6 @@ query("""
 
 # %%
 # Load and preview the locally converted ICE offense-code crosswalk.
-offense_codebook_path = os.path.join(BASE_DIR, 'data', 'ice_criminal_offense_levels_business_rules.tsv')
 offense_codebook = pd.read_csv(offense_codebook_path, sep='\t', dtype=str).fillna('')
 offense_codebook.columns = [column.strip() for column in offense_codebook.columns]
 display(offense_codebook.head(10))
@@ -332,7 +351,9 @@ if END_DATE < START_DATE:
 REPORTING_PERIOD = f"{START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}"
 
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
-figman = FigureManager(ANALYSIS_DIR, number_figures=False)
+figman = FigureManager(number_figures=False)
+# Record what each cell displays, so the last cell can write the report.
+session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
 report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
@@ -363,7 +384,7 @@ HANDOFF_PATHS = OrderedDict([
 report_intro = render_markdown_template(
     'macomb-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
 )
-display(Markdown(report_intro))
+markdown(report_intro, 'macomb-intro')
 
 
 # %% [markdown] tags=["report_internal"]
@@ -438,7 +459,7 @@ q1_duplicates = int(q1_source_audit['duplicate_rows_excluded'])
 # %%
 q1_summary = render_markdown_template('macomb-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections['question_1'] = q1_summary
-display(Markdown(q1_summary))
+markdown(q1_summary, 'macomb-question-1-summary')
 
 # %%
 import matplotlib.dates as mdates
@@ -453,7 +474,8 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
 
-figman.render(fig, Q1_FIGURE_PATH.stem)
+figman.render(fig, Q1_FIGURE_PATH.stem,
+               alt_text="Monthly Macomb County Jail detainer requests")
 
 # %% [markdown]
 # ## 2. What dispositions were recorded for the requests?
@@ -640,7 +662,7 @@ q2_booked_request_share_pct = float(q2_booked['request_share_pct'])
 # %%
 q2_summary = render_markdown_template('macomb-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections['question_2'] = q2_summary
-display(Markdown(q2_summary))
+markdown(q2_summary, 'macomb-question-2-summary')
 
 # %%
 q2_group_colors = ['#2e7d32', '#b71c1c', '#9e9e9e', '#3569a8']
@@ -664,9 +686,20 @@ ax.set_title('Macomb County Jail detainer requests by recorded disposition', pad
 ax.legend(wedges, q2_group_legend, title='Report group', loc='center left', bbox_to_anchor=(0.98, 0.5), frameon=True)
 ax.axis('equal')
 fig.tight_layout()
-figman.render(fig, Q2_FIGURE_PATH.stem)
+figman.render(fig, Q2_FIGURE_PATH.stem,
+               alt_text="Macomb County Jail detainer disposition groups")
 
-# %% [markdown] tags=["markdown-template:macomb-question-2-data-sheet-note", "macomb-data-guide:03-detainers", "report_internal"]
+# %% [markdown] tags=["data-guide:introduction", "report_internal"]
+# # Macomb County Data and Methods Guide
+#
+# This guide accompanies “ICE detainers, arrests, and detention outcomes in Macomb County.” It documents the supporting data for {REPORTING_PERIOD}, including source selection, field definitions, and derivations. The main report presents the findings and their limitations.
+
+# %% [markdown] tags=["data-guide:supporting-data", "report_internal"]
+# ## Supporting data by report question
+#
+# ### Questions 1 through 3 Detainer requests and classifications
+
+# %% [markdown] tags=["markdown-template:macomb-question-2-data-sheet-note", "data-guide:detainers", "report_internal"]
 # For more details see the data sheet `macomb_detainer_requests`, in particular the `detainer_lift_reason` field.
 #
 # The data sheet `macomb_detainer_requests` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request.
@@ -823,7 +856,7 @@ q3_unknown_share_pct = 100 * q3_unknown_requests / q3_booked_requests
 # %%
 q3_summary = render_markdown_template('macomb-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections['question_3'] = q3_summary
-display(Markdown(q3_summary))
+markdown(q3_summary, 'macomb-question-3-summary')
 
 # %%
 # Stacked monthly bars show the composition of ICE-recorded criminality classifications.
@@ -847,7 +880,8 @@ ax.set_xticklabels([q3_plot.index[position].strftime('%b\n%Y') for position in q
 ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
 ax.grid(True, axis='y', alpha=0.3)
 fig.tight_layout()
-figman.render(fig, Q3_FIGURE_PATH.stem)
+figman.render(fig, Q3_FIGURE_PATH.stem,
+               alt_text="Monthly criminality classifications for requests that resulted in ICE custody")
 
 # %% [markdown]
 # ## 4. How many ICE arrests are recorded in Macomb County?
@@ -1033,7 +1067,7 @@ q4_method_preview = q4_methods.to_string(index=False)
 # %%
 q4_summary = render_markdown_template('macomb-question-4-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections["question_4"] = q4_summary
-display(Markdown(q4_summary))
+markdown(q4_summary, 'macomb-question-4-summary')
 
 # %%
 # Question 4 visualization: monthly Macomb County arrest-record count.
@@ -1051,9 +1085,10 @@ ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]], ro
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-figman.render(fig, Q4_FIGURE_PATH.stem)
+figman.render(fig, Q4_FIGURE_PATH.stem,
+               alt_text="Macomb County ICE arrest records by month")
 
-# %% [markdown] tags=["markdown-template:macomb-question-4-data-sheet-note", "macomb-data-guide:04-arrests", "report_internal"]
+# %% [markdown] tags=["markdown-template:macomb-question-4-data-sheet-note", "data-guide:arrests", "report_internal"]
 # ### Question 4 Arrests
 #
 # The `macomb_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
@@ -1154,7 +1189,7 @@ q5_jail_share = 100 * q5_jail_records / q5_records if q5_records else float("nan
 # %%
 q5_summary = render_markdown_template('macomb-question-5-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections["question_5"] = q5_summary
-display(Markdown(q5_summary))
+markdown(q5_summary, 'macomb-question-5-summary')
 
 # %%
 # Question 5 visualization: arrest records by recorded location.
@@ -1190,9 +1225,10 @@ ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="x", alpha=0.3)
 ax.set_axisbelow(True)
 fig.tight_layout()
-figman.render(fig, Q5_FIGURE_PATH.stem)
+figman.render(fig, Q5_FIGURE_PATH.stem,
+               alt_text="ICE arrest records by recorded location in Macomb County")
 
-# %% [markdown] tags=["markdown-template:macomb-question-5-data-sheet-note", "macomb-data-guide:05-locations", "report_internal"]
+# %% [markdown] tags=["markdown-template:macomb-question-5-data-sheet-note", "data-guide:locations", "report_internal"]
 # ### Question 5 Arrest locations
 #
 # The data sheet `macomb_arrests` contains the arrest date, city, underlying landmark, method, person identifier, and source fields.
@@ -1229,8 +1265,6 @@ display(q5_landmark_review)
 # The analysis period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records.
 #
 # The diagram shows the facilities people passed through. **{q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** It displays up to three detention stints; {q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their paths are truncated in the diagram, but their final recorded outcomes are included in the totals above.
-#
-#
 
 # %%
 # Question 6: build one journey per accepted Macomb County arrest.
@@ -1389,7 +1423,7 @@ q6_latest_detention_event = q6_event_dates.max().tz_convert('America/Detroit')
 # %%
 q6_summary = render_markdown_template('macomb-question-6-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_sections["question_6"] = q6_summary
-display(Markdown(q6_summary))
+markdown(q6_summary, 'macomb-question-6-summary')
 
 # %%
 total = q6_chart_journeys.loc[q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
@@ -1401,9 +1435,10 @@ q6_fig = create_journey_sankey(
 )
 if q6_fig is None:
     raise RuntimeError("No flows were available to draw the Macomb journey Sankey.")
-figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
+figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem,
+               alt_text="Macomb County arrest-to-ICE-detention journeys")
 
-# %% [markdown] tags=["markdown-template:macomb-question-6-data-sheet-note", "macomb-data-guide:06-journeys", "report_internal"]
+# %% [markdown] tags=["markdown-template:macomb-question-6-data-sheet-note", "data-guide:journeys", "report_internal"]
 # ### Question 6 Detention journeys and outcomes
 #
 # The arrest data sheet `macomb_arrests` contains one row per arrest record and includes journey information where a journey could be constructed: the starting location, detainer relationship, intermediate locations, and final outcome. The data sheet `macomb_detention_stints` contains the linked facility stints and transfers.
@@ -1549,7 +1584,7 @@ print(_example_tsv.splitlines()[0])
 #
 # **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Macomb County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
 
-# %% [markdown] tags=["markdown-template:macomb-guide-methods", "macomb-data-guide:07-methods", "report_internal"]
+# %% [markdown] tags=["markdown-template:macomb-guide-methods", "data-guide:methods", "report_internal"]
 # ## Methods and source records
 #
 # **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month with Macomb County Jail detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_detention_event:%B %-d, %Y}.
@@ -1627,27 +1662,17 @@ for _table_name, _table_spec in handoff_table_specs.items():
     ])
 report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
-# %% [markdown] tags=["macomb-data-guide:01-introduction", "report_internal"]
-# # Macomb County Data and Methods Guide
-#
-# This guide accompanies “ICE detainers, arrests, and detention outcomes in Macomb County.” It documents the supporting data for {REPORTING_PERIOD}, including source selection, field definitions, and derivations. The main report presents the findings and their limitations.
-
-# %% [markdown] tags=["macomb-data-guide:02-supporting-data", "report_internal"]
-# ## Supporting data by report question
-#
-# ### Questions 1 through 3 Detainer requests and classifications
-
-# %% [markdown] tags=["macomb-data-guide:08-data-tables", "report_internal"]
+# %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # {report_data_tables}
 
 # %%
-display(Markdown(report_faq))
+markdown(report_faq, 'macomb-faq')
 
 # %%
 # Copy the project-maintained Michigan aliases alongside the report outputs so
 # readers can review the exact local reference data used for place matching.
-ALIAS_EXPORT_PATH = ANALYSIS_DIR / Path(REFERENCE_FILES['michigan_place_aliases']).name
-shutil.copy2(REFERENCE_FILES['michigan_place_aliases'], ALIAS_EXPORT_PATH)
+ALIAS_EXPORT_PATH = ANALYSIS_DIR / michigan_aliases_path.name
+shutil.copy2(michigan_aliases_path, ALIAS_EXPORT_PATH)
 print(f'Copied Michigan place aliases to {ALIAS_EXPORT_PATH}')
 
 # Export the validated, previewed sheets. Dates use ISO notation and source
@@ -1659,9 +1684,9 @@ for _sheet_name, _sheet in handoff_tables.items():
         _sheet.to_csv(HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
     print(f'Wrote {HANDOFF_PATHS[_sheet_name]}')
 
-# Validate handoff outputs after creating the tables in this cell. Figure files
-# are produced earlier in the notebook; table files are produced here.
-for required_path in [*HANDOFF_PATHS.values(), ALIAS_EXPORT_PATH, Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
+# Validate handoff outputs after creating the tables in this cell. Table files
+# are produced here; figure files are written with the report in the last cell.
+for required_path in [*HANDOFF_PATHS.values(), ALIAS_EXPORT_PATH]:
     if not required_path.is_file():
         raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
 
@@ -1701,32 +1726,20 @@ for _table_name, _table_spec in handoff_table_specs.items():
         print(f"Wrote {_table_docx_path}")
 
 # %%
-from deportation.data_methods_export import write_data_and_methods_guide
-from deportation.report_templates import render_tagged_markdown_cells
-
-report_guide = '\n\n'.join(render_tagged_markdown_cells(
-    'macomb-data-guide',
-    globals(),
-    notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-))
-GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
-    report_guide, ANALYSIS_DIR,
-    title='Macomb County Data and Methods Guide',
-    stem='Macomb_County_Data_and_Methods_Guide',
-)
-print(f'Wrote {GUIDE_PATH}')
-print(f'Wrote {GUIDE_DOCX_PATH}')
+# Render after all calculations; the exporter writes the companion guide from these sections.
+for section_name, section_text in render_tagged_markdown_cells(
+    'data-guide', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
+):
+    emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Report final output
 
-# %%
-from deportation.macomb_report_export import write_macomb_report
-
-REPORT_PATH, REPORT_DOCX_PATH = write_macomb_report(
-    REPORT_TEMPLATE_NOTEBOOK_PATH, ANALYSIS_DIR,
-)
+# %% tags=["report_internal"]
+session.write(report, ANALYSIS_DIR, guide_stem='Macomb_County_Data_and_Methods_Guide')
+for required_path in [Q1_FIGURE_PATH, Q2_FIGURE_PATH, Q3_FIGURE_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
+    if not required_path.is_file():
+        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
 print(f'Wrote {REPORT_PATH}')
-print(f'Wrote {REPORT_DOCX_PATH}')
 
 # %%

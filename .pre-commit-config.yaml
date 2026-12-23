@@ -13,7 +13,7 @@ repos:
         stages: [pre-commit]
 
       - id: poe-check
-        name: Poe full check
+        name: Poe check (static checks and unit tests)
         entry: poetry run poe check
         language: system
         pass_filenames: false

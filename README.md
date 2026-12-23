@@ -40,8 +40,11 @@ codebook](https://deportationdata.org/docs/ice/codebook.html). Unzip the five
 files listed above into:
 
 ```text
-/Users/sgifford/Documents/DeportationData/parquet/
+<data folder>/parquet/
 ```
+
+The data folder is the parent of this repository's checkout (the folder that
+contains `code/`, `parquet/`, `data/` and `County Jails/`).
 
 Keep the filenames exactly as shown in the Datasets table. The code does not
 include copies of these large source files and does not recreate them; they
@@ -72,7 +75,7 @@ County Jails/Detention Utilization /michigan.csv
 That utilization file is an external local input and cannot be regenerated
 from the Deportation Data Project files. The notebook validates every required
 path before opening DuckDB and raises an error listing the missing paths and
-the download location. The TSV spreadsheet extracts and `exports/EXPORTS.docx`
+the download location. The TSV spreadsheet extracts and `exports/analysis-1/EXPORTS.docx`
 are generated outputs; rerun the notebook's export cells to recreate them.
 
 
@@ -83,7 +86,7 @@ are generated outputs; rerun the notebook's export cells to recreate them.
 Install the locked Python dependencies with [Poetry](https://python-poetry.org/):
 
 ```bash
-cd /Users/sgifford/Documents/DeportationData/code
+cd <data folder>/code    # this repository's checkout
 poetry config virtualenvs.in-project true --local
 poetry sync
 ```
@@ -100,7 +103,7 @@ poetry run python -m ipykernel install --user \
 ```
 
 Pandoc is a system dependency used by the notebook to convert
-[`EXPORTS.md`](EXPORTS.md) into `exports/EXPORTS.docx`. It is not installed by
+[`EXPORTS.md`](EXPORTS.md) into `exports/analysis-1/EXPORTS.docx`. It is not installed by
 pip; on macOS with Homebrew, install it with:
 
 ```bash
@@ -144,8 +147,7 @@ Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### 4. Headless notebook execution
 
-The integration test and baseline tool execute both report notebooks in fresh
-kernels. To run one notebook manually, first materialize its `.ipynb` and use:
+The snapshot tool executes the report notebooks in fresh kernels. To run one notebook manually, first materialize its `.ipynb` and use:
 
 ```bash
 poetry run jupyter nbconvert --to notebook --execute \
@@ -154,8 +156,8 @@ poetry run jupyter nbconvert --to notebook --execute \
   --ExecutePreprocessor.timeout=300
 ```
 
-This writes that report's TSVs and figures to the project-level `exports/`
-directory. The CAFE notebook uses the same output root for its companion files.
+This writes that report's TSVs and figures to `exports/analysis-1/`. The CAFE
+notebook writes to `exports/analysis-cafe/`.
 Jupyter starts a local kernel using a loopback socket;
 restricted execution environments may need permission to create that socket.
 
@@ -164,10 +166,10 @@ restricted execution environments may need permission to create that socket.
 ## Project Structure
 
 ```text
-/Users/sgifford/Documents/DeportationData/
+<data folder>/
 ├── County Jails/                     # Local reports, FOIA files, and inspection documents
 ├── parquet/                          # Core Parquet datasets (read-only data layer)
-├── exports/                          # Denormalized TSV extracts for spreadsheet review
+├── exports/                          # One folder per report: exports/<report id>/
 └── code/                             # Code repository (mirrors NoviDems pattern)
     ├── .venv/                        # Dedicated Python 3.14 virtual environment
     ├── .gitignore                    # Data, venv, and cache exclusions
@@ -192,10 +194,8 @@ restricted execution environments may need permission to create that socket.
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
     │   ├── pax.py                    # Pax Questions facility cohorts and paths
-    │   ├── baseline_runner.py        # Shared notebook capture and comparison workflow
-    │   └── baseline_adapter.py      # DeportationData paths and mirror behavior
-    ├── scripts/
-    │   └── notebook_baseline.py      # Compatibility entry point
+    │   ├── baseline_runner.py        # Template notebook capture and comparison workflow
+    │   └── project_snapshot.py       # The `snapshot` command with this project's adapter
     └── tests/
         └── test_deportation.py       # Pytest unit test suite
 ```
@@ -379,15 +379,124 @@ Township aliases retain their explicit county assignments and match types;
 these are name-based classifications using 2020 reference geography, not exact
 arrest-address geocoding.
 
+## Running a report as a sealed run
+
+`poe execute` runs one report from the top in a fresh kernel and puts its files, sealed with a
+`manifest.json`, in the report's one folder, `exports/<report id>/` (the same folder an interactive session
+writes to; there are no timestamped copies):
+
+```bash
+poetry run poe clean-exports --report analysis-macomb                  # first: removes ../exports/analysis-macomb
+poetry run poe execute --report analysis-macomb --output-root ../exports
+poetry run poe compare-exports <an earlier sealed folder>              # compare a run with the report's exports
+```
+
+Read before running it:
+
+- `--report` is required (`execute` and `clean-exports` refuse without it).
+- The git working tree must be clean (anything modified, staged or untracked and not ignored makes the run
+  `unclean`, and a published run must be clean), and the installed packages must match `poetry.lock` (`poetry sync`).
+- The folder should be empty: files the run did not write (older exports, a Word `~$` lock file) make its status
+  `mixed`, which cannot be published. `clean-exports` deletes the whole report folder, including anything you made
+  by hand there, so do not run it casually over interactive work.
+- Running the notebook interactively afterwards writes into the same folder and makes it `mixed` again; run
+  `clean-exports` and `execute` again to get a `complete` folder.
+- A run records its settings, inputs, git state and a hash of every file; it reads the inputs in place. The run
+  is a long one for the larger reports.
+- To try a run without touching `../exports`, use a folder inside the checkout that Git ignores, for example
+  `--output-root .runs-scratch`.
+
+### Publishing a sealed run to Google Drive
+
+One-time setup (the first Drive test was run on 2026-12-22 for `analysis-macomb`: push, verify, pull and a second
+push that wrote nothing all passed):
+
+1. `poetry install --with storage` (the optional Google packages).
+2. Put an OAuth "Desktop" client file at `~/.config/notebook-project/google_client.json` (outside the repository; never
+   commit it), then `poetry run poe gdrive-login --write`. While the Google consent screen is in Testing mode the
+   sign-in expires after 7 days; run the login again.
+3. Create `config/reports.local.toml` (Git-ignored) with a location for each place you publish to. A location is one
+   Drive folder holding one report's publication, and says which report with `report`. A report can have several
+   locations (test, release, ...); name them as you like, for example `<report>-<stage>`. There is no tracked
+   location on purpose: a push with none configured fails instead of writing somewhere unintended.
+
+   ```toml
+   [locations.oakland-test]
+   url = "gdrive:<folder id>"      # the last part of the folder's Drive address
+   mode = "update"
+   report = "analysis-cafe"
+
+   [locations.oakland-release]
+   url = "gdrive:<another folder id>"
+   mode = "update"
+   report = "analysis-cafe"
+   ```
+
+   `update` keeps one Drive folder, overwritten by each push, so there are no piles of copies. A command that names a
+   location (`--to`, `--from`, `--at`) needs no `--report`: the report is read from the location, and a `--report`
+   that is given must agree. A location with no `report`, or one that holds another report, is refused before
+   anything is sent (`deportation/project_cli.py`). A folder given to `--to` (a rehearsal) is not checked and needs
+   `--report`.
+
+To rebuild a report and publish it in one step, name the location:
+
+```bash
+poetry run poe build-and-publish --to oakland-test
+```
+
+It first checks that the location exists and names a known report, that the Git tree is clean and that the Google
+packages and sign-in are there, so a mistake costs nothing. Then it deletes `exports/<report id>`, runs the report
+as a sealed run into it, and pushes it to the location, stopping at the first step that fails. `--dry-run` runs the
+checks and prints the steps; `--skip-build` publishes what is already in `exports/<report id>`; `--check-reproduce`
+then pulls the publication back and reruns the report to compare (below).
+
+The individual commands, after a sealed run (above):
+
+```bash
+poetry run poe publications push --to oakland-test
+poetry run poe publications verify --at oakland-test      # the folder on Drive matches its publication.json
+poetry run poe publications pull --from oakland-test --to ../pulled/analysis-cafe   # into a new folder
+```
+
+To rehearse a publication without Google, give `--to` a folder instead of a location name, for example
+`--report analysis-macomb push --to ../published-test/analysis-macomb` (then `verify --at` and `pull --from` the same folder); the same checks run.
+
+A push uploads only what changed (a second push prints `0 written`). It refuses a run that is `mixed`, `unclean` or
+interactive. Two warnings are expected: the "reproduce from nothing" line cannot be fetched while the GitHub
+repository is private, and the run's input files are not published (this project does not publish its inputs; `poe data`
+exists but is unused).
+
+To check that a published run can be regenerated from this checkout:
+
+```bash
+poetry run poe reproduce-published --from oakland-test                    # pull to a temporary folder, rerun, compare
+poetry run poe reproduce-published --from oakland-test --dir ../pulled/analysis-cafe   # pull there, and keep it
+poetry run poe reproduce-published --from oakland-test --keep             # keep the pulled copy and the rerun
+poetry run poe build-and-publish --to oakland-test --check-reproduce      # publish, then do the above
+```
+
+The pulled copy is checked against its published hashes, then the report is run again and its files compared with
+the published ones (Office files that differ only in embedded timestamps count as equal). It never moves your
+checkout. Best run from the commit that made the publication, with a clean tree; from another it still runs, with a
+note naming the commit and the `git switch --detach <commit>` that would rerun the exact code, and shows whether
+this code still reproduces the publication. If the rerun differs or anything fails, nothing is deleted. Otherwise the pulled copy and
+the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` or `--dir` is given. The rerun doubles
+the time of the report. Tried by hand on all three reports (Pax, Oakland, Macomb): identical, apart from timestamps inside
+Office files. Anyone else also needs the input files; see issue #38.
+
+`poe checkout-run <pulled folder>` is the template's command for a publication made at another commit. It **moves
+this checkout** to that commit (detached) and **syncs the installed packages to that commit's lockfile**, which
+removes the optional Google packages (`poetry install --with storage` puts them back); then `poe reproduce <pulled
+folder>` reruns it. Use it knowingly.
+
 ## Spreadsheet Exports
 
-The Pax notebook writes the common tab-separated extracts to the project-level
-`exports/` directory for review in spreadsheet software. The Oakland report
+The Pax notebook writes the common tab-separated extracts to `exports/analysis-1/`
+for review in spreadsheet software. The Oakland report
 writes its report-specific artifacts under `exports/analysis-cafe/`; the Macomb
 report writes to `exports/analysis-macomb/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
-[`EXPORTS.md`](EXPORTS.md). A copy is placed beside the TSV files at
-[`../exports/EXPORTS.md`](../exports/EXPORTS.md) for sharing.
+[`EXPORTS.md`](EXPORTS.md).
 
 ## Running Tests
 
@@ -403,18 +512,12 @@ Run both static checks together with:
 poetry run poe check-static
 ```
 
-For the full local check, run `poetry run poe check`. It runs the static checks,
-unit tests, and then repeats the notebook baseline. The baseline step needs the
-local report inputs, creates a timestamped capture, and updates `.latest`; it
-does not promote that run to `.current`. The static-only task is useful when
+`poetry run poe check` runs the static checks and the unit tests; it needs no
+private inputs. `poetry run poe check-full` runs `check` and then
+`snapshot repeat`, which executes the reports and compares them with the
+accepted snapshot (see below); that step needs the local report inputs and an
+accepted snapshot, and does not accept anything itself. The static-only task is useful when
 you want a quick check without executing the reports.
-
-The full notebook execution test uses [Papermill](https://papermill.readthedocs.io/)
-and is marked as an integration test because it requires the local source data:
-
-```bash
-poetry run poe integration
-```
 
 ### Ruff
 
@@ -466,10 +569,8 @@ poetry run poe enable-hooks
 ```
 
 The commit hook runs `poetry run poe check-static` (Ruff and MyPy). The push
-hook runs `poetry run poe check`, including unit tests and the notebook baseline
-repeat. The baseline repeat requires the local report inputs, creates a
-timestamped capture, and updates `.latest`; it does not promote the run to
-`.current`.
+hook runs `poetry run poe check` (static checks and unit tests). Run
+`poetry run poe check-full` yourself when you want the snapshot comparison.
 
 To verify or run the configured hooks manually:
 
@@ -482,75 +583,40 @@ poetry run pre-commit run --hook-stage pre-push --all-files
 Git hooks are enabled per clone, so run `poetry run poe enable-hooks` after
 setting up a fresh checkout.
 
-### Notebook baseline captures and comparison
+### Snapshots: capture, compare, accept
 
-For a routine rerun against the accepted baseline, use the Poe task. With no
-arguments, it uses the current baseline and creates a timestamped candidate
-under `.notebook-baselines/`:
+`poetry run poe snapshot help` lists the commands. Snapshots are immutable
+captures stored under the ignored `.snapshots/` directory; `latest` and
+`accepted` are links in it. Each capture runs all three reports in fresh
+kernels in a temporary mirror and keeps the executed notebooks, every export,
+and a manifest (input SHA-256 fingerprints, source revision, versions, time).
+Keep snapshots local: reports and exports may contain sensitive content.
 
-```bash
-poetry run poe baseline --html
-```
+| Goal | Command |
+| --- | --- |
+| Capture a new snapshot (updates `latest`) | `poetry run poe snapshot capture [DIR]` |
+| Rerun and compare with the accepted snapshot | `poetry run poe snapshot repeat --open` |
+| Compare two snapshots (default: accepted vs latest) | `poetry run poe snapshot compare [OLD NEW] --open` |
+| Check a snapshot's files against its manifest | `poetry run poe snapshot verify [DIR]` |
+| Preview or apply retention cleanup | `poetry run poe snapshot cleanup` / `--apply` |
+| Accept a reviewed snapshot (owner only) | `poetry run poe snapshot accept [DIR]` |
 
-Poe forwards additional arguments to the baseline runner, so the repeat
-command's paths and flags can be overridden:
+`--report analysis-1`, `analysis-cafe` or `analysis-macomb` limits capture or
+repeat to one report. `compare` and `repeat` write a JSON discrepancy list and a
+`review.html` with line-by-line text and table diffs and side-by-side figures
+inside the newer snapshot. Row order in TSV files is ignored, figures are
+compared by pixels, executed notebooks are checked for errors, and DOCX content
+is compared as derived from Markdown. The repeat comparison checks determinism
+for the recorded inputs and environment; it does not validate the analysis.
 
-```bash
-# Choose only the candidate output directory; use the current baseline.
-poetry run poe baseline -- .notebook-baselines/review-run --html
+First-time setup: `repeat` needs an accepted snapshot to compare against. The
+owner creates it by hand: `poetry run poe snapshot capture`, review the output,
+then `poetry run poe snapshot accept`. Nothing else accepts, moves or recaptures
+over `accepted`. Old `.notebook-baselines/` captures are not read by this tool.
 
-# Choose both the baseline and candidate directories.
-poetry run poe baseline -- .notebook-baselines/baseline .notebook-baselines/candidate --html
-
-# Accept the latest completed run as the current baseline without rerunning.
-poetry run poe baseline -- --accept
-```
-
-`repeat` accepts no paths (current baseline plus a timestamped candidate), one
-path (candidate directory), or two paths (baseline and candidate). `--html`
-generates a local visual comparison. `--accept [RUN]` only promotes a completed
-run; it cannot be combined with paths or `--html`. See
-`poetry run poe baseline --help` for the underlying repeat options.
-
-To create independent captures and compare them explicitly, use unique local
-directories:
-
-After changing the console entry point, run `poetry install` once to register it
-in the virtual environment.
-
-```bash
-poetry run poe baseline-capture -- .notebook-baselines/run-1
-poetry run poe baseline-capture -- .notebook-baselines/run-2
-poetry run poe baseline-compare -- .notebook-baselines/run-1 .notebook-baselines/run-2
-poetry run poe baseline-html -- .notebook-baselines/run-1 .notebook-baselines/run-2
-```
-
-Clean up old snapshots with `poetry run poe baseline-cleanup`, or preview with
-`poetry run poe baseline-cleanup --dry-run`. The equivalent Poetry command is
-`poetry run deportation-notebook-baseline cleanup`. Cleanup keeps the five newest
-captures by manifest capture time, plus any captures targeted by `.current`,
-`.latest`, or the legacy `current` symlink. It removes entire older capture
-directories, including their notebooks and exports. Loose files, symlinks, and
-directories without a `manifest.json` are left alone. Invalid capture manifests
-abort cleanup before deletion.
-
-Captures are immutable and stored under the ignored `.notebook-baselines/`
-directory. Each candidate capture runs both standalone notebooks in sequence
-in a clean temporary project mirror. The runner links
-the parquet and reference inputs for reading, and writes notebook outputs only
-inside the mirror. Each capture contains both executed notebooks, all generated
-exports, and a manifest with input SHA-256 fingerprints, source revision and
-dirty-tree state, Python/Papermill versions, and capture time. Inputs remain
-outside the repository. The comparison produces a local HTML review with
-line-by-line text/table diffs and side-by-side PNGs, plus a JSON discrepancy
-list. TSV row order is ignored, figures are compared by pixels, executed
-notebooks are checked for errors, and DOCX content is treated as derived from
-Markdown. The older single-run captures remain readable and can still be
-compared or verified. Keep captures local because reports and exports may
-contain sensitive content. The repeat comparison checks determinism for the
-recorded inputs and environment; it does not validate the analysis itself.
-When no `.current` or `current` baseline link exists, `repeat` uses the local
-Phase 0 capture at `.notebook-baselines/pre-refactor-1` as its starting point.
+Cleanup keeps the newest captures (see `[snapshot.cleanup]` in
+`config/reports.toml`) plus `latest` and `accepted`; `capture` and `repeat` run
+it automatically when enabled (`--no-cleanup` skips it).
 
 ---
 
