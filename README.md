@@ -66,7 +66,8 @@ in the run's `manifest.json` under `input_sources`, where each file it read came
 | `download_url` | The link the file itself came from; blank for a file made by hand |
 | `landing_url` | The page that links to it |
 | `captured_utc` | When you downloaded or made it, ISO 8601 with an offset (`2026-09-19T15:55:47+00:00`) |
-| `capture_basis` | How that time is known (for example `recorded by the person who downloaded it; not an independently verified publication time`) |
+| `capture_basis` | How you know where it came from; required, even for a file made by hand (for example `recorded by the person who downloaded it; not an independently verified publication time`, or `made by hand from the county's list`) |
+| `notes` | Anything else worth keeping: what it is for, a cleaning step, who to ask |
 | `sha256` | The file's SHA-256 (the manifest records it; `shasum -a 256 <file>`) |
 
 When you download a newer release, replace the file, then update its row (`release`, links, time and `sha256`) in

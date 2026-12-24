@@ -11,8 +11,10 @@ a silently changed download cannot slip in. The columns are:
     download_url   where the file itself is downloaded from (blank for a file made by hand)
     landing_url    the page that links to it
     captured_utc   when it was downloaded or made, ISO 8601 with an offset, as recorded by whoever did it
-    capture_basis  how that time is known (for example: "recorded by the person who downloaded it; not an
-                   independently verified publication time")
+    capture_basis  how the file's origin is known; required, even for a file made by hand (for example: "recorded
+                   by the person who downloaded it; not an independently verified publication time", or
+                   "made by hand from the county's published list")
+    notes          anything else worth keeping: what the file is for, a cleaning step, who to ask
     sha256         the file's SHA-256 (what the manifest records)
 """
 import csv
@@ -22,7 +24,7 @@ from pathlib import Path
 from .run_manifest import read_manifest, write_manifest
 
 SOURCES_FILE = "input_sources.csv"
-COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "sha256"]
+COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "notes", "sha256"]
 
 
 def load(input_root: Path) -> dict[str, dict[str, str]]:
@@ -56,6 +58,9 @@ def describe(input_root: Path, recorded: dict[str, str]) -> list[dict[str, str]]
             raise ValueError(f"{name} is not the file {SOURCES_FILE} describes (its row says "
                              f"{row['sha256'][:12] or 'no hash'}, the file is {digest[:12]}): if you replaced it on "
                              "purpose, update its row, with where the new file came from")
+        if not row["capture_basis"]:
+            raise ValueError(f"{SOURCES_FILE}: {name} has no capture_basis; say how you know where it came from "
+                             "(even \"made by hand\")")
         if row["captured_utc"]:
             try:
                 captured = datetime.fromisoformat(row["captured_utc"])

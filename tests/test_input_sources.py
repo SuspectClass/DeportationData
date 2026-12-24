@@ -11,7 +11,7 @@ def write_rows(root, *rows):
 
 
 def row(name="parquet/a.parquet", digest="a" * 64, captured="2026-09-19T15:55:47+00:00"):
-    return f"{name},Aug 2026,https://example.org/a,https://example.org,{captured},downloaded by hand,{digest}"
+    return f"{name},Aug 2026,https://example.org/a,https://example.org,{captured},downloaded by hand,a note,{digest}"
 
 
 def test_the_rows_for_the_inputs_a_run_read_are_returned_and_other_rows_are_ignored(tmp_path):
@@ -30,7 +30,8 @@ def test_the_manifest_gets_each_inputs_origin_but_not_its_hash_again(tmp_path):
     assert manifest["status"] == "complete" and manifest["inputs"] == {"parquet/a.parquet": "a" * 64}
     assert manifest["input_sources"] == {"parquet/a.parquet": {
         "release": "Aug 2026", "download_url": "https://example.org/a", "landing_url": "https://example.org",
-        "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "downloaded by hand"}}
+        "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "downloaded by hand",
+        "notes": "a note"}}
 
 
 def test_recording_without_a_manifest_is_an_error(tmp_path):
@@ -45,6 +46,7 @@ def test_recording_without_a_manifest_is_an_error(tmp_path):
     ([row(digest="")], {"parquet/a.parquet": "a" * 64}, "no hash"),
     ([row(), row()], {"parquet/a.parquet": "a" * 64}, "two rows for parquet/a.parquet"),
     ([row(captured="2026-09-19T15:55:47")], {"parquet/a.parquet": "a" * 64}, "needs an offset"),
+    ([row().replace("downloaded by hand", "")], {"parquet/a.parquet": "a" * 64}, "has no capture_basis"),
     ([row(captured="last Tuesday")], {"parquet/a.parquet": "a" * 64}, "not an ISO 8601 time"),
 ])
 def test_problems_are_refused_with_what_to_do(tmp_path, rows, recorded, text):
@@ -61,5 +63,5 @@ def test_the_wrong_columns_are_refused(tmp_path):
 
 
 def test_blank_download_details_are_allowed_for_a_file_made_by_hand(tmp_path):
-    write_rows(tmp_path, "data/b.csv,,,,,made by hand," + "b" * 64)
+    write_rows(tmp_path, "data/b.csv,,,,,made by hand,," + "b" * 64)
     assert input_sources.describe(tmp_path, {"data/b.csv": "b" * 64})[0]["download_url"] == ""
