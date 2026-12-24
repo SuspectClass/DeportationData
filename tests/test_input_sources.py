@@ -3,6 +3,7 @@ import pytest
 
 from deportation import input_sources
 from deportation.input_sources import COLUMNS
+from deportation.run_manifest import read_manifest, write_manifest
 
 
 def write_rows(root, *rows):
@@ -19,13 +20,22 @@ def test_the_rows_for_the_inputs_a_run_read_are_returned_and_other_rows_are_igno
     assert [r["source_file"] for r in rows] == ["parquet/a.parquet"] and rows[0]["release"] == "Aug 2026"
 
 
-def test_the_exports_get_a_tsv_with_the_same_columns(tmp_path):
+def test_the_manifest_gets_each_inputs_origin_but_not_its_hash_again(tmp_path):
     write_rows(tmp_path, row())
     out = tmp_path / "exports"
     out.mkdir()
-    input_sources.write(out, input_sources.describe(tmp_path, {"parquet/a.parquet": "a" * 64}))
-    lines = (out / "input_sources.tsv").read_text().splitlines()
-    assert lines[0].split("\t") == COLUMNS and lines[1].split("\t")[0] == "parquet/a.parquet"
+    write_manifest(out, {"status": "complete", "inputs": {"parquet/a.parquet": "a" * 64}})
+    input_sources.record(out, input_sources.describe(tmp_path, {"parquet/a.parquet": "a" * 64}))
+    manifest = read_manifest(out)
+    assert manifest["status"] == "complete" and manifest["inputs"] == {"parquet/a.parquet": "a" * 64}
+    assert manifest["input_sources"] == {"parquet/a.parquet": {
+        "release": "Aug 2026", "download_url": "https://example.org/a", "landing_url": "https://example.org",
+        "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "downloaded by hand"}}
+
+
+def test_recording_without_a_manifest_is_an_error(tmp_path):
+    with pytest.raises(RuntimeError, match="no manifest"):
+        input_sources.record(tmp_path, [])
 
 
 @pytest.mark.parametrize("rows, recorded, text", [

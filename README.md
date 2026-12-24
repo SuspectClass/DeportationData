@@ -55,8 +55,9 @@ update the inventory dates after checking the schema against the codebook.
 ### Where each input came from: `input_sources.csv`
 
 Keep a hand-maintained `input_sources.csv` in the data folder (the input root, beside `parquet/` and `data/`), one
-row per input file. A run refuses an input that has no row, or whose bytes no longer match its row, and copies the
-rows for the files it read into its exports as `input_sources.tsv`, so a published run says where its data came from.
+row per input file. A run refuses an input that has no row, or whose bytes no longer match its row, and records,
+in the run's `manifest.json` under `input_sources`, where each file it read came from (everything but the hash, which
+`inputs` already holds), so the manifest alone says what to download and what the download must hash to.
 
 | Column | What to put |
 | :--- | :--- |

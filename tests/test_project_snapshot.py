@@ -135,12 +135,13 @@ def test_main_runs_the_command_with_the_project_adapter_and_puts_the_template_on
     assert snapshot_cli.SnapshotAdapter is SnapshotAdapter
 
 
-def test_a_run_copies_the_inputs_provenance_into_its_exports_and_refuses_an_unknown_input(project):
+def test_a_run_records_where_its_inputs_came_from_in_its_manifest_and_refuses_an_unknown_input(project):
     root, _ = project
     adapter, destination = capture(root, "with-sources")
     exports = destination / "analysis-fake" / "default" / "exports"
-    assert (exports / "input_sources.tsv").read_text().splitlines()[1].startswith("data.csv\tv1\t")
-    assert "input_sources.tsv" in json.loads((exports / "manifest.json").read_text())["artifacts"]
+    manifest = json.loads((exports / "manifest.json").read_text())
+    assert manifest["input_sources"]["data.csv"]["release"] == "v1" and "sha256" not in manifest["input_sources"]["data.csv"]
+    assert manifest["status"] == "complete" and "input_sources.tsv" not in manifest["artifacts"]
     (root / "inputs/input_sources.csv").write_text(",".join(input_sources.COLUMNS) + "\n")
     with pytest.raises(ValueError, match="has no row for data.csv"):
         capture(root, "without-sources")

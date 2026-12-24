@@ -93,7 +93,7 @@ def test_execute_seals_the_report_folder_with_the_projects_guide_names(project, 
     assert code == 0 and "Run successful" in capsys.readouterr().out
     manifest = json.loads((folder / "manifest.json").read_text())
     assert (manifest["status"], manifest["kind"], manifest["report_id"]) == ("complete", "run", "analysis-fake")
-    assert sorted(manifest["artifacts"]) == sorted(["ANALYSIS-FAKE.md", "ANALYSIS-FAKE.docx", f"{GUIDE}.md", f"{GUIDE}.docx", "counts.tsv", "input_sources.tsv"])
+    assert sorted(manifest["artifacts"]) == sorted(["ANALYSIS-FAKE.md", "ANALYSIS-FAKE.docx", f"{GUIDE}.md", f"{GUIDE}.docx", "counts.tsv"])
     assert set(manifest["inputs"]) == {"data.csv"}
     assert (folder / f"{GUIDE}.docx").is_file()
 

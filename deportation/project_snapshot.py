@@ -46,14 +46,14 @@ class ProjectSnapshotAdapter(SnapshotAdapter):
         return tuple(report_files(self.members[label][0]))
 
     def finalize_exports(self, label, exports):
-        """Before the seal: check the inputs the notebook read against `input_sources.csv` and copy their rows into
-        the exports, so the manifest covers that file too."""
+        """Check the inputs the notebook read against `input_sources.csv` (before the seal, so a bad row stops the
+        run), then record where each came from in the sealed manifest."""
         partial = read_manifest(exports)
         recorded = (partial or {}).get("inputs")
-        if recorded:
-            input_root = self.input_directory(self.members[label][0]).resolve()
-            input_sources.write(exports, input_sources.describe(input_root, recorded))
+        rows = input_sources.describe(self.input_directory(self.members[label][0]).resolve(), recorded) if recorded else []
         super().finalize_exports(label, exports)
+        if rows:
+            input_sources.record(exports, rows)
 
     def export_report(self, executed, mirror):
         """As the template's, but the files asked for carry the project's guide names."""

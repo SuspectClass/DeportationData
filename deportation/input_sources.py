@@ -1,5 +1,5 @@
-"""Where each input file came from: a hand-maintained CSV in the input root, checked at every run and copied
-into the run's exports as `input_sources.tsv`.
+"""Where each input file came from: a hand-maintained CSV in the input root, checked at every run and recorded
+in the run's `manifest.json` as `input_sources`.
 
 Hashes say *which bytes* a run read (the manifest records them); this says *where those bytes came from*, so
 someone can fetch them again. Add a row when you download or make a file, and replace its row on purpose when
@@ -19,8 +19,9 @@ import csv
 from datetime import datetime
 from pathlib import Path
 
+from .run_manifest import read_manifest, write_manifest
+
 SOURCES_FILE = "input_sources.csv"
-OUTPUT_FILE = "input_sources.tsv"
 COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "sha256"]
 
 
@@ -66,9 +67,15 @@ def describe(input_root: Path, recorded: dict[str, str]) -> list[dict[str, str]]
     return described
 
 
-def write(exports: Path, rows: list[dict[str, str]]) -> None:
-    """`input_sources.tsv` in `exports`: the rows for the inputs the run read."""
-    with (Path(exports) / OUTPUT_FILE).open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+def record(exports: Path, rows: list[dict[str, str]]) -> None:
+    """Add `input_sources` to the manifest the run just sealed in `exports`: for each input, where it came from.
+
+    The hash stays in the manifest's `inputs`; this holds the rest of each row, keyed by the same name, so the
+    manifest alone says what to download and what the download must hash to.
+    """
+    manifest = read_manifest(Path(exports))
+    if manifest is None:
+        raise RuntimeError(f"{exports} has no manifest to record the input sources in")
+    manifest["input_sources"] = {row["source_file"]: {column: row[column] for column in COLUMNS if column not in ("source_file", "sha256")}
+                                 for row in rows}
+    write_manifest(Path(exports), manifest)
