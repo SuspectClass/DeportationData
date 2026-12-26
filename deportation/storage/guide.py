@@ -1,9 +1,14 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and `guide_location(config, report_id)`, which also accepts a table of report id -> location (issue #33).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/guide.py
 """The publication a guide tells readers to reproduce, found before a run starts.
 
     [storage]
     guide_location = "drive"    # the location whose publication the guide's reproduce command points at
+
+or, with several reports, one location for each (a report with no entry has no reproduce command):
+
+    [storage.guide_location]
+    analysis-1 = "pax"
 
 For a location updated in place (mode `update`), its `publication.json` keeps one address however often it is
 pushed to. A location that makes a new folder per push (mode `new`) names the snapshot it will make next, through a
@@ -17,7 +22,7 @@ from pathlib import Path
 
 from . import local
 from .base import LocationError
-from .locations import Location, load_locations, open_for_pull, open_for_push, open_reserved, storage_setting
+from .locations import Location, load_locations, open_for_pull, open_for_push, open_reserved, storage_value
 from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION
 
@@ -25,9 +30,20 @@ from .publication import PUBLICATION
 PARAMETER = "REPRODUCE_PUBLICATION"  # the notebook parameter that holds `guide_publication`
 
 
-def guide_location(config: Path) -> str | None:
-    """The name of the location the guide's reproduce command points at, if the report has one."""
-    return storage_setting(config, "guide_location")
+def guide_location(config: Path, report_id: str) -> str | None:
+    """The name of the location the guide's reproduce command points at, if the report has one.
+
+    A project with several reports gives each its own, as a table keyed by report id (a report with no entry has
+    no reproduce command); a plain string names one location for every report, as in the template:
+
+        [storage.guide_location]
+        analysis-1 = "pax"
+    """
+    value = storage_value(config, "guide_location")
+    if isinstance(value, dict):
+        named = value.get(report_id)
+        return None if named is None else str(named)
+    return None if value is None else str(value)
 
 
 def snapshot_publication(config: Path, project_root: Path, report_id: str, location: Location) -> str:
@@ -48,7 +64,7 @@ def snapshot_publication(config: Path, project_root: Path, report_id: str, locat
 def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
     """What the reproduce script is given to find that location's publication, or "" if the report names none.
     Refuses, before anything long is started, if the address does not exist yet."""
-    name = guide_location(config)
+    name = guide_location(config, report_id)
     if name is None:
         return ""
     locations, _ = load_locations(config)

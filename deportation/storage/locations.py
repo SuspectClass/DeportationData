@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and `storage_value`, which gives a `[storage]` setting as written, a string or a table (`storage_setting` is built on it; issue #33).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/locations.py
 """Named publication locations, read from config/reports.toml.
 
@@ -91,10 +91,15 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
     return locations, default
 
 
-def storage_setting(config: Path, key: str) -> str | None:
-    """A `[storage]` setting, with `reports.local.toml` overriding the tracked config."""
+def storage_value(config: Path, key: str) -> Any:
+    """A `[storage]` setting as written (a string, or a table), with `reports.local.toml` overriding the tracked config."""
     local, base = _read(local_overrides(config)), _read(config)
-    value = (local.get("storage") or {}).get(key) or (base.get("storage") or {}).get(key)
+    return (local.get("storage") or {}).get(key) or (base.get("storage") or {}).get(key)
+
+
+def storage_setting(config: Path, key: str) -> str | None:
+    """A `[storage]` setting as a string, with `reports.local.toml` overriding the tracked config."""
+    value = storage_value(config, key)
     return None if value is None else str(value)
 
 
