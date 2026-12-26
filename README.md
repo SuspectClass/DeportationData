@@ -35,12 +35,10 @@ The analysis queries the five core Parquet datasets located in `../parquet`:
 
 The five files are the processed ICE files from the [Deportation Data Project ICE data
 page](https://deportationdata.org/data/processed/ice), which also links to the [ICE core data
-codebook](https://deportationdata.org/docs/ice/codebook.html). The runs recorded here read the files published in the
-project's GitHub repository `deportationdata/ice` at commit `8cbd27c8ef60504f7de39d8380506250313f4f32`
-(`data/<file>`, "fix dates issue", 2026-09-10). Each is a `type = link` row in `data/input_sources.csv` (see below) with
-that commit-pinned URL and the file's SHA-256, so `poe data pull` fetches them and checks every byte, and a file is not
-stored in the Google Drive data publication. To use them by hand instead, or to try a newer release, put the five
-files into:
+codebook](https://deportationdata.org/docs/ice/codebook.html). Which release a run used, and the exact link each file
+came from, are recorded in `data/input_sources.csv` in the data folder (see below), not here: each of the five is a
+`type = link` row with its pinned URL and SHA-256. `poe data pull` fetches them and checks every byte, and they are
+not stored in the Google Drive data publication. To place them by hand instead, put the five files into:
 
 ```text
 <data folder>/parquet/
@@ -52,8 +50,9 @@ contains `code/`, `parquet/`, `data/` and `County Jails/`).
 Keep the filenames exactly as shown in the Datasets table. The code does not
 include copies of these large source files and does not recreate them; they
 are the processed source data supplied by the Deportation Data Project. If the
-project publishes a newer release, download its corresponding five files and
-update the inventory dates after checking the schema against the codebook.
+project publishes a newer release, download its corresponding five files, check the schema against the codebook, and
+update their rows in `data/input_sources.csv` (`release`, `download_url`, `captured_utc`, `sha256`) and the inventory
+dates above.
 
 ### Where each input came from: `data/input_sources.csv`
 
