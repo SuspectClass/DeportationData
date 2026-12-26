@@ -88,7 +88,9 @@ def test_capture_seals_each_report_and_verifies(project):
     exports = snapshot / "analysis-fake/default/exports"
     manifest = json.loads((exports / "manifest.json").read_text())
     assert manifest["status"] == "complete" and manifest["report_id"] == "analysis-fake"
-    assert manifest["inputs"] == {"data.csv": manifest["inputs"]["data.csv"]}
+    assert set(manifest["inputs"]) == {"data.csv", "data/input_sources.csv"}  # the table is an input of the run too
+    assert manifest["inputs"]["data/input_sources.csv"] == file_digest(root / "inputs/data/input_sources.csv")
+    assert set(manifest["input_sources"]) == {"data.csv"}  # and has no row of its own
     assert f"{GUIDE}.docx" in manifest["artifacts"]
     assert adapter.verify(snapshot)
 

@@ -47,10 +47,13 @@ class ProjectSnapshotAdapter(SnapshotAdapter):
 
     def finalize_exports(self, label, exports):
         """Check the inputs the notebook read against `input_sources.csv` (before the seal, so a bad row stops the
-        run), then record where each came from in the sealed manifest."""
+        run), list that file itself among the inputs, then record where each came from in the sealed manifest."""
         partial = read_manifest(exports)
         recorded = (partial or {}).get("inputs")
-        rows = input_sources.describe(self.input_directory(self.members[label][0]).resolve(), recorded) if recorded else []
+        input_root = self.input_directory(self.members[label][0]).resolve()
+        rows = input_sources.describe(input_root, recorded) if recorded else []
+        if rows:
+            input_sources.add_to_inputs(exports, input_root)
         super().finalize_exports(label, exports)
         if rows:
             input_sources.record(exports, rows)

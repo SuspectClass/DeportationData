@@ -265,9 +265,11 @@ def test_the_data_of_another_run_can_be_published_from_its_exports(project, caps
     assert not (tmp_path / "published" / "source-data" / "b.csv").exists()
 
 
-def link_run(project, tmp_path, url="https://example.org/b.csv"):
-    """The exports of a run that read a.csv (stored) and b.csv (a link), as `input_sources` records them."""
-    inputs = {name: sha256_hex((tmp_path / "data" / name).read_bytes()) for name in ("a.csv", "b.csv")}
+def link_run(project, tmp_path, url="https://example.org/b.csv", with_table=False):
+    """The exports of a run that read a.csv (stored) and b.csv (a link), as `input_sources` records them; with
+    `with_table`, the run lists `data/input_sources.csv` among its inputs too, as runs now do."""
+    names = ["a.csv", "b.csv", *(["data/input_sources.csv"] if with_table else [])]
+    inputs = {name: sha256_hex((tmp_path / "data" / name).read_bytes()) for name in names}
     sources = {"a.csv": {"type": "stored"}, "b.csv": {"type": "link", "download_url": url}}
     make_folder(project / "exports" / "demo", manifest_extra={"inputs": inputs, "input_sources": sources})
 
@@ -344,17 +346,20 @@ def test_pulling_for_a_publication_finds_data_that_includes_a_link(project, caps
     assert (tmp_path / "pulled3/b.csv").is_file()
 
 
-def test_the_inputs_provenance_file_is_published_with_the_data_when_it_exists(project, capsys, tmp_path):
+def test_the_inputs_provenance_file_is_published_like_any_input_because_the_run_lists_it(project, capsys, tmp_path):
     (tmp_path / "data" / "data").mkdir()
     (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
-    link_run(project, tmp_path)
+    link_run(project, tmp_path, with_table=True)
     assert run(project, "push", "--yes") == 0
     assert (tmp_path / "published" / "source-data" / "data" / "input_sources.csv").is_file()
 
 
-def test_a_run_sealed_before_inputs_were_recorded_is_not_pushed_when_the_project_keeps_input_sources(project, capsys, tmp_path):
+def test_a_run_that_did_not_list_the_table_as_an_input_is_not_pushed_when_the_project_keeps_one(project, capsys, tmp_path):
     (tmp_path / "data" / "data").mkdir()
     (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
-    assert run(project, "push", "--yes") == 1  # the fixture's manifest has no `input_sources`
-    assert "sealed before runs recorded where their inputs came from" in capsys.readouterr().err
+    assert run(project, "push", "--yes") == 1  # the fixture's manifest is from before the table was recorded at all
+    assert "sealed before runs listed data/input_sources.csv among their inputs" in capsys.readouterr().err
+    link_run(project, tmp_path)  # sealed after `input_sources` was recorded, but before the table was listed as an input
+    assert run(project, "push", "--yes") == 1
+    assert "sealed before runs listed data/input_sources.csv among their inputs" in capsys.readouterr().err
     assert not (tmp_path / "published").exists()

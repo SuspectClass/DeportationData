@@ -3,7 +3,7 @@ import pytest
 
 from deportation import input_sources
 from deportation.input_sources import COLUMNS
-from deportation.run_manifest import read_manifest, write_manifest
+from deportation.run_manifest import file_digest, read_manifest, write_manifest
 
 
 def sources_path(root):
@@ -104,3 +104,15 @@ def test_a_misspelled_column_is_refused_rather_than_ignored(tmp_path, header):
 def test_blank_download_details_are_allowed_for_a_file_made_by_hand(tmp_path):
     sources_path(tmp_path).write_text("source_file,capture_basis,sha256\ndata/b.csv,made by hand," + "b" * 64 + "\n")  # only the required columns
     assert input_sources.describe(tmp_path, {"data/b.csv": "b" * 64})[0]["download_url"] == ""
+
+
+def test_the_table_is_listed_among_the_inputs_with_its_hash_and_needs_a_manifest(tmp_path):
+    write_rows(tmp_path, row())
+    out = tmp_path / "exports"
+    out.mkdir()
+    write_manifest(out, {"status": "unsealed", "inputs": {"parquet/a.parquet": "a" * 64}})
+    input_sources.add_to_inputs(out, tmp_path)
+    assert read_manifest(out)["inputs"] == {"parquet/a.parquet": "a" * 64,
+                                            "data/input_sources.csv": file_digest(sources_path(tmp_path))}
+    with pytest.raises(RuntimeError, match="no manifest"):
+        input_sources.add_to_inputs(tmp_path / "nowhere", tmp_path)

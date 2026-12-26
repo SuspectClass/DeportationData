@@ -59,7 +59,9 @@ dates above.
 Keep a hand-maintained `input_sources.csv` in the `data/` folder under the input root (beside the other small reference files), one
 row per input file. A run refuses an input that has no row, or whose bytes no longer match its row, and records,
 in the run's `manifest.json` under `input_sources`, where each file it read came from (everything but the hash, which
-`inputs` already holds), so the manifest alone says what to download and what the download must hash to.
+`inputs` already holds), so the manifest alone says what to download and what the download must hash to. The file itself
+is an input of the run too (its hash is in `inputs`, and it needs no row of its own), so it is published with the data and
+fetched with it, and a rerun starts from the same table.
 
 Only `source_file`, `capture_basis` and `sha256` are required. The other columns may be left out, and a column with a name
 not listed here is ignored, unless it looks like a misspelling of a listed one (then the run stops and says which).
