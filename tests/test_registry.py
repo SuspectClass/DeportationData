@@ -74,11 +74,42 @@ def test_semantic_names_are_lowercase_words(name):
         safe_name(name)
 
 
-def test_duplicate_ids_are_rejected(tmp_path):
+def test_duplicate_ids_are_rejected_in_a_registry_saved_in_the_list_form(tmp_path):
     (tmp_path / "config").mkdir()
     entry = ('[[reports]]\nid = "a"\nsource = "a.py"\nslug = "a"\ntitle = "A"\n'
              'input_root = ".."\nrequired_templates = []\n')
     (tmp_path / "config" / "reports.toml").write_text(entry + entry)
+    with pytest.raises(ValueError, match="Duplicate"):
+        load_reports(tmp_path)
+
+
+def test_a_report_is_a_table_named_by_its_id(tmp_path):
+    (tmp_path / "config").mkdir()
+    body = 'source = "{id}.py"\nslug = "{id}"\ntitle = "T"\ninput_root = ".."\nrequired_templates = []\n'
+    (tmp_path / "config" / "reports.toml").write_text(f"[reports.a]\n{body.format(id='a')}\n[reports.b]\n{body.format(id='b')}")
+    assert [report.id for report in load_reports(tmp_path)] == ["a", "b"]
+    assert load_report(tmp_path, report_id="b").source == "b.py"
+
+
+def test_the_list_form_a_capture_or_past_run_saved_is_still_read(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "reports.toml").write_text(
+        '[[reports]]\nid = "a"\nsource = "a.py"\nslug = "a"\ntitle = "A"\ninput_root = ".."\nrequired_templates = []\n')
+    assert load_report(tmp_path, report_id="a").source == "a.py"
+
+
+def test_a_table_that_names_another_id_is_rejected(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "reports.toml").write_text(
+        '[reports.a]\nid = "b"\nsource = "a.py"\nslug = "a"\ntitle = "A"\ninput_root = ".."\nrequired_templates = []\n')
+    with pytest.raises(ValueError, match="Report 'a' has a different id: 'b'"):
+        load_reports(tmp_path)
+
+
+def test_two_reports_cannot_share_an_output_slug(tmp_path):
+    (tmp_path / "config").mkdir()
+    body = 'source = "x.py"\nslug = "same"\ntitle = "T"\ninput_root = ".."\nrequired_templates = []\n'
+    (tmp_path / "config" / "reports.toml").write_text(f"[reports.a]\n{body}\n[reports.b]\n{body}")
     with pytest.raises(ValueError, match="Duplicate"):
         load_reports(tmp_path)
 
@@ -127,7 +158,7 @@ def test_a_slug_may_have_capitals_but_a_name_may_not():
 
 
 def test_the_registry_accepts_an_upper_case_slug_and_still_requires_a_lower_case_id(tmp_path):
-    entry = ('[[reports]]\nid = "{id}"\nsource = "n.py"\nslug = "{slug}"\ntitle = "T"\ninput_root = "data"\n'
+    entry = ('[reports.{id}]\nsource = "n.py"\nslug = "{slug}"\ntitle = "T"\ninput_root = "data"\n'
              'required_templates = ["a"]\n')
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "reports.toml").write_text(entry.format(id="analysis-1", slug="ANALYSIS-1"))

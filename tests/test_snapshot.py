@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and one regex (`(?s)` in the failing-git test, so it passes when TMPDIR is on another volume; issue #33).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and one regex (`(?s)` in the failing-git test, so it passes when TMPDIR is on another volume; issue #33) and its config written as `[reports.example]` (issue #33).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot.py
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
 import io
@@ -20,8 +20,7 @@ from deportation.snapshot_cli import main
 from deportation.baseline_runner import BaselineRunner
 from deportation.config import load_reports, effective_parameters
 
-CONFIG = '''[[reports]]
-id = "example"
+CONFIG = '''[reports.example]
 source = "notebooks/example.py"
 slug = "example"
 title = "Example"
@@ -849,7 +848,7 @@ def test_captures_in_earlier_layouts_still_verify(project):
 
 @pytest.mark.parametrize('name',['project','jupyter'])  # the file names cannot be report ids anyway
 def test_report_ids_cannot_clash_with_the_capture_layout(project,name):
-    (project/'config/reports.toml').write_text(CONFIG.replace('id = "example"',f'id = "{name}"',1))
+    (project/'config/reports.toml').write_text(CONFIG.replace('[reports.example]',f'[reports.{name}]',1))
     with pytest.raises(ValueError,match='reserved'):
         SnapshotAdapter(project)
 
@@ -1153,7 +1152,7 @@ def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
 
 
 def test_two_reports_may_share_one_notebook(project):
-    second = CONFIG.replace('id = "example"', 'id = "second"').replace('slug = "example"', 'slug = "second"')
+    second = CONFIG.replace('[reports.example]', '[reports.second]').replace('slug = "example"', 'slug = "second"')
     second = second.replace('"example.md", "example.docx"', '"second.md", "second.docx"')
     second += 'parameters = { VALUE = 50 }\n'
     (project/'config/reports.toml').write_text(CONFIG + "\n" + VARIANT + "\n" + second)

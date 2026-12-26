@@ -1,11 +1,10 @@
-# The project's reports, declared once (template feature `registry`). A report's files go to
+# The project's reports, declared once (template feature `registry`), one table per report named by its id. A report's files go to
 # <output_root>/<id>/, so each id is the name of the folder its notebook already writes under
 # ../exports (a location that leaves the project is measured from the main checkout).
 # input_root is the directory the report's input files are named from: the parent of this
 # repository, where parquet/, data/ and County Jails/ live.
 
-[[reports]]
-id = "analysis-1"
+[reports.analysis-1]
 source = "pax_report.py"
 slug = "ANALYSIS-1"
 title = "Pax Questions: Michigan detention and county jails"
@@ -14,8 +13,7 @@ input_root = ".."
 output_root = "../exports"
 required_templates = []
 
-[[reports]]
-id = "analysis-cafe"
+[reports.analysis-cafe]
 source = "oakland_cafe_report.py"
 slug = "ANALYSIS-CAFE"
 title = "Oakland County: CAFE"
@@ -24,8 +22,7 @@ input_root = ".."
 output_root = "../exports"
 required_templates = []
 
-[[reports]]
-id = "analysis-macomb"
+[reports.analysis-macomb]
 source = "macomb_county_report.py"
 slug = "ANALYSIS-MACOMB"
 title = "Macomb County ICE Data Report"
