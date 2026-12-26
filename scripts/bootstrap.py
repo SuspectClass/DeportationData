@@ -1,8 +1,8 @@
 # Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
 # Local changes (docs/VENDORED_FEATURES.md): inputs the data publication records as links (a `url`, no Drive `id`) are
-# downloaded from that URL and checked against their hash; `data/input_sources.csv` is fetched when it is published
-# (a run will not start without it); no "code too old to rerun" check (the template's looked for `src/*/labels.py`).
+# downloaded from that URL and checked against their hash; no "code too old to rerun" check (the template's looked for
+# `src/*/labels.py`, which a flat package never has).
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
@@ -57,7 +57,6 @@ API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllD
 SIGN_IN = "Can't read the published data: Google asked for a sign-in."
 HELP_URL = "https://github.com/SuspectClass/DeportationData/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 TOKEN_VARIABLE = "GOOGLE_ACCESS_TOKEN"
-SOURCES_FILE = "data/input_sources.csv"  # where each input came from; a run of this project will not start without it
 
 TOOLS = {
     "git": "https://git-scm.com/downloads",
@@ -259,14 +258,10 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
 
 def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destination: Path, *, source: Source) -> None:
     """The input files, each checked against the manifest's sha256, in `destination`. A file the data publication
-    records as a link (it has a `url`, not a Drive `id`) is downloaded from that address. `data/input_sources.csv`
-    comes too when it is published, checked against the data publication's hash (the manifest does not list it)."""
-    wanted = dict(inputs)
-    if SOURCES_FILE in held and SOURCES_FILE not in wanted:
-        wanted[SOURCES_FILE] = held[SOURCES_FILE]["sha256"]
-    total = sum(held[name]["size"] for name in wanted)
-    bar = Bar(f"Downloading the input data ({len(wanted)} files, {megabytes(total)})", total)
-    for name, digest in sorted(wanted.items()):
+    records as a link (it has a `url`, not a Drive `id`) is downloaded from that address."""
+    total = sum(held[name]["size"] for name in inputs)
+    bar = Bar(f"Downloading the input data ({len(inputs)} files, {megabytes(total)})", total)
+    for name, digest in sorted(inputs.items()):
         record = held[name]
         if "id" in record:
             source.download(record["id"], destination / safe_path(name), digest, bar.advance)

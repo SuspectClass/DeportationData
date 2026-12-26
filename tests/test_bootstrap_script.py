@@ -440,7 +440,8 @@ def with_link(world, content=b"big,2\n", published_as=None, sources=True):
     store = LocalStorage(world.tmp / "data-location2")
     publish_data(plan_data(data, files, {"big.parquet": published_as or LINK}), store, report="demo")
     manifest = json.loads(world.drive["manifest.json"])
-    manifest["inputs"] = {"a.csv": sha256_hex(b"a,1\n"), "big.parquet": sha256_hex(content)}
+    manifest["inputs"] = {"a.csv": sha256_hex(b"a,1\n"), "big.parquet": sha256_hex(content),
+                          **({"data/input_sources.csv": sha256_hex(b"source_file,capture_basis,sha256\n")} if sources else {})}
     raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     publication = json.loads(world.drive["publication.json"])
     publication["manifest_sha256"] = sha256_hex(raw)
@@ -473,7 +474,7 @@ def test_a_link_whose_file_has_changed_is_refused_and_nothing_is_kept(world, cap
     assert not (into / "data" / "big.parquet").exists() and not (into / "data" / "big.parquet.part").exists()
 
 
-def test_the_table_of_where_inputs_came_from_is_fetched_when_published_though_the_manifest_does_not_list_it(world):
+def test_the_table_of_where_inputs_came_from_is_fetched_like_any_input_because_the_manifest_lists_it(world):
     drive = with_link(world)
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
