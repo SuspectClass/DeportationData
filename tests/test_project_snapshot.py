@@ -35,7 +35,8 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "config/reports.toml").write_text(CONFIG)
     (tmp_path / "inputs").mkdir()
     (tmp_path / "inputs/data.csv").write_text("id\n001\n")
-    (tmp_path / "inputs/input_sources.csv").write_text(
+    (tmp_path / "inputs/data").mkdir()
+    (tmp_path / "inputs/data/input_sources.csv").write_text(
         ",".join(input_sources.COLUMNS) + "\n"
         f"data.csv,v1,https://example.org/data.csv,https://example.org,2026-09-19T15:55:47+00:00,downloaded by hand,,"
         f"{file_digest(tmp_path / 'inputs/data.csv')}\n")
@@ -142,6 +143,6 @@ def test_a_run_records_where_its_inputs_came_from_in_its_manifest_and_refuses_an
     manifest = json.loads((exports / "manifest.json").read_text())
     assert manifest["input_sources"]["data.csv"]["release"] == "v1" and "sha256" not in manifest["input_sources"]["data.csv"]
     assert manifest["status"] == "complete" and "input_sources.tsv" not in manifest["artifacts"]
-    (root / "inputs/input_sources.csv").write_text(",".join(input_sources.COLUMNS) + "\n")
+    (root / "inputs/data/input_sources.csv").write_text(",".join(input_sources.COLUMNS) + "\n")
     with pytest.raises(ValueError, match="has no row for data.csv"):
         capture(root, "without-sources")

@@ -52,9 +52,9 @@ are the processed source data supplied by the Deportation Data Project. If the
 project publishes a newer release, download its corresponding five files and
 update the inventory dates after checking the schema against the codebook.
 
-### Where each input came from: `input_sources.csv`
+### Where each input came from: `data/input_sources.csv`
 
-Keep a hand-maintained `input_sources.csv` in the data folder (the input root, beside `parquet/` and `data/`), one
+Keep a hand-maintained `input_sources.csv` in the `data/` folder under the input root (beside the other small reference files), one
 row per input file. A run refuses an input that has no row, or whose bytes no longer match its row, and records,
 in the run's `manifest.json` under `input_sources`, where each file it read came from (everything but the hash, which
 `inputs` already holds), so the manifest alone says what to download and what the download must hash to.
@@ -74,7 +74,7 @@ not listed here is ignored, unless it looks like a misspelling of a listed one (
 | `sha256` | The file's SHA-256 (the manifest records it; `shasum -a 256 <file>`) |
 
 When you download a newer release, replace the file, then update its row (`release`, links, time and `sha256`) in
-the same step; the run's refusal ("is not the file input_sources.csv describes") is the reminder.
+the same step; the run's refusal ("is not the file data/input_sources.csv describes") is the reminder.
 
 The notebook also expects these smaller local reference inputs:
 

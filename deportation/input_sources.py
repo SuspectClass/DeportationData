@@ -25,7 +25,7 @@ from pathlib import Path
 
 from .run_manifest import read_manifest, write_manifest
 
-SOURCES_FILE = "input_sources.csv"
+SOURCES_FILE = "data/input_sources.csv"  # under the input root, with the other hand-maintained files
 COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "notes", "sha256"]  # the known ones
 REQUIRED = ["source_file", "capture_basis", "sha256"]  # the rest are optional and default to blank
 
@@ -43,7 +43,7 @@ def _check_header(path: Path, names: list[str]) -> None:
 
 
 def load(input_root: Path) -> dict[str, dict[str, str]]:
-    """The rows of `input_sources.csv` by `source_file`."""
+    """The rows of `data/input_sources.csv` by `source_file`."""
     path = Path(input_root) / SOURCES_FILE
     if not path.is_file():
         raise ValueError(f"{path} is missing: it records where each input file came from "
