@@ -490,7 +490,10 @@ push that wrote nothing all passed):
    guide_location = "macomb-test"
    ```
 
-   A run without the location defined (a fresh clone) stops with a message naming it. Publishing a run to a location
+   `config/reports.toml` also names the production locations and the location that holds each one's input data
+   (`macomb` with `macomb-data`, `pax` with `pax-data`, `oakland` with `oakland-data`); `config/reports.local.toml`
+   must give each of the six its `url = "gdrive:<folder id>"`. A run without them defined (a fresh clone) stops with a
+   message naming the missing one. Publishing a run to a location
    other than the one its guide names prints a note, so a test run cannot quietly carry a production link.
 
 To rebuild a report and publish it in one step, name the location:
