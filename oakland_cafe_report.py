@@ -77,7 +77,7 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
-from deportation.input_files import InputFiles
+from deportation.read_inputs import ReadInputs
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -110,10 +110,10 @@ if AUTOMATED_RUN:
 else:
     OUTPUT_DIRECTORY = output_directory(project_root, report)
 
-# Read every input through InputFiles: an automated run records the files named here in the
+# Read every input through ReadInputs (an InputFiles that also remembers what was read, for the guide): an automated run records the files named here in the
 # manifest (and only these). Each name is resolved once, because every call hashes the file.
 # A missing file fails with its name and the folder searched.
-inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+inputs = ReadInputs(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
 try:
     dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
     mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
@@ -1717,14 +1717,23 @@ for _table_name, _table_spec in handoff_table_specs.items():
     ])
 report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
+# %%
+INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide below
+
 # %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods and source records
+#
+# ### Where the input data came from
+#
+# The report read only the files listed below. The run's `manifest.json` records each file's SHA-256 and where it came from.
+#
+# {INPUT_SOURCES}
 #
 # **What period does the report cover?** Detainer requests and arrests cover {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}. The end date is the last day of the latest complete month with {JAIL_NAME} detainer data. Requests are selected by detainer preparation date and arrests by arrest date within the same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_event_text}. Follow-up varies by arrest date; the latest observed event does not establish complete follow-up for every person.
 #
 # **How did we identify {JAIL_NAME} detainer requests?** The analysis selects detainer records with facility code `OAKLAMI` and excludes source rows marked by `duplicate_drop_row`. The request cohort is facility-based; the county arrest cohort is selected separately using apprehension cities. Review `detention_facility_code`, `detainer_prepare_date`, and source coordinates in `{DETAINER_REQUESTS_TABLE}`.
 #
-# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `{COUNTY_FIPS}`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
+# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://mcdc.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `{COUNTY_FIPS}`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
 #
 # **Why are the county arrest and named-jail counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-jail count is separate and requires the recorded arrest landmark to name the jail. A record naming neither jail can still belong to the city-based {COUNTY_NAME} cohort. A conflicting landmark does not replace the recorded city for county assignment.
 #
