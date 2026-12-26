@@ -25,7 +25,7 @@ def _project(tmp_path, input_root):
     (code / "notebooks").mkdir()
     (code / "notebooks" / "r.py").write_text('# %% tags=["parameters"]\nX = 1\n')
     (code / "config" / "reports.toml").write_text(
-        '[[reports]]\nid = "r"\nsource = "notebooks/r.py"\nslug = "r"\ntitle = "R"\n'
+        '[reports.r]\nsource = "notebooks/r.py"\nslug = "r"\ntitle = "R"\n'
         f'input_root = "{input_root}"\nrequired_templates = []\n'
     )
     return top, code

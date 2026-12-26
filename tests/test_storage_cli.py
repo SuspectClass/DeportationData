@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and its config written as `[reports.demo]` (issue #33).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_cli.py
 """The publications commands: named locations, history, rollback, errors."""
 
@@ -16,8 +16,7 @@ from deportation.storage.locations import LocationError, load_locations, resolve
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
 CONFIG = """
-[[reports]]
-id = "demo"
+[reports.demo]
 source = "notebooks/demo.py"
 slug = "demo"
 title = "Demo"

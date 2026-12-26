@@ -10,8 +10,7 @@ import pytest
 from deportation import runner
 from deportation.runner import execute, output_allowed_inside
 
-CONFIG = '''[[reports]]
-id = "analysis-fake"
+CONFIG = '''[reports.analysis-fake]
 source = "fake_report.py"
 slug = "ANALYSIS-FAKE"
 title = "Fake report"
