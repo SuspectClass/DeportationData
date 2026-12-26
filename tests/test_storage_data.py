@@ -345,6 +345,7 @@ def test_pulling_for_a_publication_finds_data_that_includes_a_link(project, caps
 
 
 def test_the_inputs_provenance_file_is_published_with_the_data_when_it_exists(project, capsys, tmp_path):
-    (tmp_path / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+    (tmp_path / "data" / "data").mkdir()
+    (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
     assert run(project, "push", "--yes") == 0
-    assert (tmp_path / "published" / "source-data" / "input_sources.csv").is_file()
+    assert (tmp_path / "published" / "source-data" / "data" / "input_sources.csv").is_file()
