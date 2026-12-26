@@ -12,8 +12,7 @@ from deportation.run_manifest import file_digest
 from deportation.project_snapshot import ProjectSnapshotAdapter, main
 from deportation.snapshot_adapter import SnapshotAdapter
 
-CONFIG = '''[[reports]]
-id = "analysis-fake"
+CONFIG = '''[reports.analysis-fake]
 source = "fake_report.py"
 slug = "ANALYSIS-FAKE"
 title = "Fake report"
