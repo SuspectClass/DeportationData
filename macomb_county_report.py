@@ -76,7 +76,7 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
-from deportation.input_files import InputFiles
+from deportation.read_inputs import ReadInputs
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -101,10 +101,10 @@ if AUTOMATED_RUN:
 else:
     OUTPUT_DIRECTORY = output_directory(project_root, report)
 
-# Read every input through InputFiles: an automated run records the files named here in the
+# Read every input through ReadInputs (an InputFiles that also remembers what was read, for the guide): an automated run records the files named here in the
 # manifest (and only these). Each name is resolved once, because every call hashes the file.
 # A missing file fails with its name and the folder searched.
-inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+inputs = ReadInputs(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
 try:
     dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
     mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
@@ -1552,7 +1552,7 @@ print(_example_tsv.splitlines()[0])
 #
 # **How did we identify Macomb County Jail detainer requests?** The analysis selects requests sent to Macomb County Jail in Mt. Clemens. It excludes requests sent to Macomb Correctional Facility, a state prison in New Haven. The [Macomb County Sheriff's Office contact page](https://www.macombgov.org/node/60/location/macomb-county-sheriffs-office) and [2025 annual report](https://www.macombgov.org/sites/default/files/files/2026-05/MCSOAnnualReport2025.pdf) identify the county jail at the Mt. Clemens address.
 #
-# **How were Macomb County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. A record whose normalized city maps to multiple counties is included in every matching county cohort. Those county totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in.
+# **How were Macomb County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://mcdc.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. A record whose normalized city maps to multiple counties is included in every matching county cohort. Those county totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in.
 #
 # **Why are the county arrest and named-facility counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-facility count is separate and requires the recorded arrest landmark to name Macomb County Jail or Macomb Correctional Facility. The latter is a Michigan state prison. Records naming neither facility can still be part of the Macomb County city-based arrest cohort.
 #
@@ -1584,14 +1584,23 @@ print(_example_tsv.splitlines()[0])
 #
 # **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Macomb County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
 
+# %%
+INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide below
+
 # %% [markdown] tags=["markdown-template:macomb-guide-methods", "data-guide:methods", "report_internal"]
 # ## Methods and source records
+#
+# ### Where the input data came from
+#
+# The report read only the files listed below. The run's `manifest.json` records each file's SHA-256 and where it came from.
+#
+# {INPUT_SOURCES}
 #
 # **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month with Macomb County Jail detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_detention_event:%B %-d, %Y}.
 #
 # **How did we identify Macomb County Jail detainer requests?** The analysis selects detainer records with facility code `MACCOMI`, whose label is `MACOMB CO.MT.CLEMENS,MI.` and city is `MT. CLEMENS`. It excludes `MIMACOM`, separately labeled `MACOMB CORRECTIONAL FACILITY` in New Haven. The [Macomb County Sheriff's Office contact page](https://www.macombgov.org/node/60/location/macomb-county-sheriffs-office) and [2025 annual report](https://www.macombgov.org/sites/default/files/files/2026-05/MCSOAnnualReport2025.pdf) identify the county jail at the Mt. Clemens address.
 #
-# **How were Macomb County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. A record whose normalized city maps to multiple counties is included in every matching county cohort. Those county totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. The Michigan alias reference used for this report is included as `mi_place_aliases.csv` in the Macomb report export; the full crosswalk remains available in the project repository at `data/geography/us_place_to_county_2020_mcdc.csv`. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, `duplicate_drop_row`, and source coordinates in `macomb_arrests`. The [U.S. Census Bureau lists Macomb County's FIPS code as 26099](https://www.census.gov/quickfacts/fact/table/macombcountymichigan/TAW120222).
+# **How were Macomb County arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://mcdc.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. A record whose normalized city maps to multiple counties is included in every matching county cohort. Those county totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. The Michigan alias reference used for this report is included as `mi_place_aliases.csv` in the Macomb report export; the full crosswalk is listed under where the input data came from, above. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, `duplicate_drop_row`, and source coordinates in `macomb_arrests`. The [U.S. Census Bureau lists Macomb County's FIPS code as 26099](https://www.census.gov/quickfacts/fact/table/macombcountymichigan/TAW120222).
 #
 # **Why are the county arrest and named-facility counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-facility count is separate and requires the recorded arrest landmark to name Macomb County Jail or Macomb Correctional Facility. The latter is a Michigan state prison. Records naming neither facility can still be part of the Macomb County city-based arrest cohort.
 #
