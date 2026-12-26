@@ -301,7 +301,8 @@ def reproducer(located, monkeypatch):
         (root / "exports" / "reproduced" / "rerun").mkdir(parents=True, exist_ok=True)
         return state["code"]
 
-    def temporary(prefix, dir):
+    def temporary(prefix, dir=None):
+        state["tmp_dir"] = dir
         (root / "pulled-tmp").mkdir()
         return str(root / "pulled-tmp")
 
@@ -456,3 +457,28 @@ def test_a_publication_with_no_data_pointer_says_so_and_reads_this_checkouts_dat
     assert reproduce_published(root, "--from", "oakland-test") == 0
     assert "does not say where its input data is published" in capsys.readouterr().err
     assert [call[0] for call in calls] == ["publications", "reproduce"]
+
+
+def test_the_pulled_folder_follows_tmpdir_unless_tmp_dir_is_given(reproducer, monkeypatch):
+    root, calls, state = reproducer
+    assert reproduce_published(root, "--from", "oakland-test") == 0
+    assert state["tmp_dir"] is None  # no folder named, so Python's TMPDIR rules apply
+    (root / "scratch").mkdir()
+    assert reproduce_published(root, "--from", "oakland-test", "--tmp-dir", str(root / "scratch")) == 0
+    assert state["tmp_dir"] == str(root / "scratch")
+
+
+def test_tmp_dir_must_exist_and_cannot_be_combined_with_dir(reproducer, capsys):
+    root, calls, _ = reproducer
+    assert reproduce_published(root, "--from", "oakland-test", "--tmp-dir", str(root / "missing")) == 2
+    assert "not an existing folder" in capsys.readouterr().err
+    (root / "scratch").mkdir()
+    assert reproduce_published(root, "--from", "oakland-test", "--tmp-dir", str(root / "scratch"), "--dir", str(root / "mine")) == 2
+    assert "no effect with --dir" in capsys.readouterr().err and calls == []
+
+
+def test_a_tmpdir_that_cannot_be_used_is_said_out_loud(reproducer, monkeypatch, capsys):
+    root, _, _ = reproducer
+    monkeypatch.setenv("TMPDIR", str(root / "unmounted"))
+    assert reproduce_published(root, "--from", "oakland-test") == 0
+    assert "cannot be used" in capsys.readouterr().err

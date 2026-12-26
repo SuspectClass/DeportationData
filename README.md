@@ -505,6 +505,7 @@ To check that a published run can be regenerated from this checkout:
 poetry run poe reproduce-published --from oakland-test                    # pull to a temporary folder, rerun, compare
 poetry run poe reproduce-published --from oakland-test --dir ../pulled/analysis-cafe   # pull there, and keep it
 poetry run poe reproduce-published --from oakland-test --keep             # keep the pulled copy and the rerun
+poetry run poe reproduce-published --from oakland-test --tmp-dir /Volumes/big/tmp   # make the pulled folders there
 poetry run poe build-and-publish --to oakland-test --check-reproduce      # publish, then do the above
 ```
 
@@ -516,6 +517,11 @@ this code still reproduces the publication. If the rerun differs or anything fai
 the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` or `--dir` is given. The rerun doubles
 the time of the report. Tried by hand on all three reports (Pax, Oakland, Macomb): identical, apart from timestamps inside
 Office files.
+
+**Where the pulled folders go.** In a new folder under the system temporary folder, which follows `$TMPDIR` (set
+`export TMPDIR=/Volumes/big/tmp` in your shell profile to move it for every tool); `--tmp-dir` sets it for one command. If
+`$TMPDIR` names a folder that cannot be used (a drive that is not mounted), Python falls back to the default one, and the
+command says so. The input data pull is about 570 MB, so check there is room. `--dir` names one exact folder instead.
 
 **The input data.** If the publication says where its data is published (the publication location names a data location
 with `data = "<location>"` in `config/reports.local.toml`, and `poe data push` was run for it first), `reproduce-published`

@@ -24,7 +24,7 @@ needed and the location is the one that declares it. A folder given as `--to ../
 not checked.
 
     python -m deportation.project_cli build-and-publish --to oakland-test [--report analysis-cafe] [--skip-build] [--dry-run] [--check-reproduce]
-    python -m deportation.project_cli reproduce-published --from oakland-test [--dir DIR] [--keep]
+    python -m deportation.project_cli reproduce-published --from oakland-test [--dir DIR | --tmp-dir DIR] [--keep]
 
 `build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`, and
 with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from this
@@ -36,6 +36,7 @@ import argparse
 import contextlib
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -209,8 +210,9 @@ def build_and_publish(argv: list[str]) -> int:
 def reproduce_published(argv: list[str]) -> int:
     """Pull a publication back and rerun its report from this checkout, and compare.
 
-    If the publication says where its input data is published, that data is pulled too, into a new folder beside the
-    pulled copy, and the rerun reads it instead of this checkout's data folder; so an identical result shows that the
+    The pulled copy goes in a new folder under the system temporary folder (`$TMPDIR`), or under `--tmp-dir`; with
+    `--dir` it goes in exactly that folder instead. If the publication says where its input data is published, that
+    data is pulled too, into a new folder beside the pulled copy, and the rerun reads it instead of this checkout's data folder; so an identical result shows that the
     publication stands on its own. A publication that does not say reads this checkout's data folder, with a note.
 
     Best from the commit that made the publication; from another it still runs (with a note saying what to do to rerun
@@ -225,6 +227,7 @@ def reproduce_published(argv: list[str]) -> int:
     parser.add_argument("--from", dest="source", required=True, help="The location to pull from (it says which report), or a folder")
     parser.add_argument("--report", help="Report id; needed only with a folder")
     parser.add_argument("--dir", help="Pull into this new or empty folder, and keep it")
+    parser.add_argument("--tmp-dir", help="Make the pulled folders under this existing folder (default: $TMPDIR, the system temporary folder)")
     parser.add_argument("--keep", action="store_true", help="Keep the pulled copy and the rerun, and print where they are")
     parser.add_argument("--project-root", help="Project root (default: the current directory)")
     parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
@@ -240,7 +243,17 @@ def reproduce_published(argv: list[str]) -> int:
     if args.dir and Path(args.dir).exists() and (not Path(args.dir).is_dir() or any(Path(args.dir).iterdir())):
         print(f"error: {args.dir} exists and is not empty; choose a new folder", file=sys.stderr)
         return 2
-    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-", dir=root.parent))
+    if args.dir and args.tmp_dir:
+        print("error: --tmp-dir has no effect with --dir (which names the exact folder); give one", file=sys.stderr)
+        return 2
+    if args.tmp_dir and not Path(args.tmp_dir).is_dir():
+        print(f"error: --tmp-dir {args.tmp_dir} is not an existing folder", file=sys.stderr)
+        return 2
+    wanted = os.environ.get("TMPDIR")
+    if not (args.dir or args.tmp_dir) and wanted and Path(tempfile.gettempdir()).resolve() != Path(wanted).resolve():
+        print(f"note: TMPDIR={wanted} cannot be used (is it mounted and writable?), so the pulled folders go in "
+              f"{tempfile.gettempdir()}", file=sys.stderr)
+    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-", dir=args.tmp_dir)).resolve()
     reruns = root / "exports" / "reproduced"
     before = set(reruns.iterdir()) if reruns.is_dir() else set()
     keep = args.keep or bool(args.dir)
