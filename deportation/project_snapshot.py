@@ -53,7 +53,7 @@ class ProjectSnapshotAdapter(SnapshotAdapter):
         input_root = self.input_directory(self.members[label][0]).resolve()
         rows = input_sources.describe(input_root, recorded) if recorded else []
         if rows:
-            input_sources.add_to_inputs(exports, input_root)
+            input_sources.record_table_as_input(exports, input_root)
         super().finalize_exports(label, exports)
         if rows:
             input_sources.record(exports, rows)

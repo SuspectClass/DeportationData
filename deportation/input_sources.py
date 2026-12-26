@@ -102,9 +102,10 @@ def describe(input_root: Path, recorded: dict[str, str]) -> list[dict[str, str]]
     return described
 
 
-def add_to_inputs(exports: Path, input_root: Path) -> None:
-    """List the table itself among the inputs the run read (before the seal), with its hash: a run will not start
-    without it, so it is an input like the files it describes. It has no row of its own: a file cannot hold its own hash."""
+def record_table_as_input(exports: Path, input_root: Path) -> None:
+    """Record `input_sources.csv` itself as an input of the run: an entry in the manifest's `inputs`, with its hash, like
+    the files the notebook read. Call it before the seal. A run will not start without the table, so it is an input too;
+    it has no row of its own in the table, because a file cannot hold its own hash."""
     manifest = read_manifest(Path(exports))
     if manifest is None:
         raise RuntimeError(f"{exports} has no manifest to list the input sources file in")
