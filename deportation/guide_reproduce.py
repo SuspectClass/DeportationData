@@ -8,8 +8,8 @@ from .storage.bootstrap import REPOSITORY, command
 def reproduce_section(publication: str, ref: str) -> str:
     """The Markdown for the end of a guide section (it starts with a blank line, so the cell ends with the placeholder on its last line), or "" when the run was not given a publication to point at.
 
-    `publication` is the notebook parameter `REPRODUCE_PUBLICATION` (set by the runner from `[storage.guide_location]`, the
-    location named for this report in `config/reports.local.toml`), and `ref` is the tag of this repository that holds the hosted script, so the
+    `publication` is the notebook parameter `REPRODUCE_PUBLICATION` (set by the runner from the report's `guide_location`, see
+    `storage/guide.py`), and `ref` is the tag of this repository that holds the hosted script, so the
     guide's text does not change from one commit to the next.
     """
     if not publication:

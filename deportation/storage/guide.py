@@ -1,14 +1,13 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and `guide_location(config, report_id)`, which also accepts a table of report id -> location (issue #33).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and `guide_location(config, report_id)`: a report names its own guide location (`guide_location` in its `[[reports]]` entry, which `reports.local.toml` may override; issue #33).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/guide.py
 """The publication a guide tells readers to reproduce, found before a run starts.
 
-    [storage]
+    [[reports]]
+    id = "analysis-1"
     guide_location = "drive"    # the location whose publication the guide's reproduce command points at
 
-or, with several reports, one location for each (a report with no entry has no reproduce command):
-
-    [storage.guide_location]
-    analysis-1 = "pax"
+`reports.local.toml` may repeat a report's `[[reports]]` entry (by `id`) to change its `guide_location` on this
+computer, for example to try a run against a test location. It may change nothing else of a report.
 
 For a location updated in place (mode `update`), its `publication.json` keeps one address however often it is
 pushed to. A location that makes a new folder per push (mode `new`) names the snapshot it will make next, through a
@@ -18,11 +17,12 @@ reservation (`reservations.py`). On Google Drive an address exists only once the
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 from . import local
 from .base import LocationError
-from .locations import Location, load_locations, open_for_pull, open_for_push, open_reserved, storage_value
+from .locations import Location, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
 from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION
 
@@ -30,27 +30,44 @@ from .publication import PUBLICATION
 PARAMETER = "REPRODUCE_PUBLICATION"  # the notebook parameter that holds `guide_publication`
 
 
+LOCAL_REPORT_KEYS = {"id", "guide_location"}  # what reports.local.toml may change of a report
+
+
+def _reports(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    with path.open("rb") as stream:
+        return tomllib.load(stream).get("reports") or []
+
+
 def guide_location(config: Path, report_id: str) -> str | None:
     """The name of the location the guide's reproduce command points at, if the report has one.
 
-    A project with several reports gives each its own, as a table keyed by report id (a report with no entry has
-    no reproduce command); a plain string names one location for every report, as in the template:
-
-        [storage.guide_location]
-        analysis-1 = "pax"
+    It is the report's `guide_location` in `config/reports.toml`, unless `config/reports.local.toml` gives that
+    report (by id) another; a report with none uses the template's project-wide `[storage] guide_location`, if set. The local file may change nothing else of a report, so a published run is still made
+    from what the tracked configuration says.
     """
-    value = storage_value(config, "guide_location")
-    if isinstance(value, dict):
-        named = value.get(report_id)
-        return None if named is None else str(named)
-    return None if value is None else str(value)
+    tracked = _reports(config)
+    known = {entry.get("id") for entry in tracked}
+    name = next((entry.get("guide_location") for entry in tracked if entry.get("id") == report_id), None)
+    for entry in _reports(local_overrides(config)):
+        if unknown := sorted(set(entry) - LOCAL_REPORT_KEYS):
+            raise LocationError(f"reports.local.toml may change only {', '.join(sorted(LOCAL_REPORT_KEYS - {'id'}))} of a "
+                                f"report, not {', '.join(unknown)} (report {entry.get('id')!r})")
+        if entry.get("id") not in known:
+            raise LocationError(f"reports.local.toml names report {entry.get('id')!r}, which is not in config/reports.toml")
+        if entry["id"] == report_id and entry.get("guide_location") is not None:
+            name = entry["guide_location"]
+    if name is None:
+        name = storage_setting(config, "guide_location")  # the template's project-wide setting, for a report that has none
+    return None if name is None else str(name)
 
 
 def snapshot_publication(config: Path, project_root: Path, report_id: str, location: Location) -> str:
     """The publication of the snapshot a location will make next: the one its reservation holds (see
     `reservations.py`). Refuses if there is none, or a push has used it."""
     advice = (f"{location.name} has no unused reservation for its next snapshot: run "
-              f"`poe publications reserve --to {location.name}`, or remove guide_location from [storage]")
+              f"`poe publications reserve --to {location.name}`, or remove guide_location from the report")
     state = require_state_file(config, project_root)
     reservation = find(state, report_id, location.name)
     if reservation is None or reservation.used or reservation.url != location.url:
@@ -69,12 +86,12 @@ def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
         return ""
     locations, _ = load_locations(config)
     if name not in locations:
-        raise LocationError(f"[storage] guide_location names {name!r}, which is not defined under [locations]")
+        raise LocationError(f"guide_location of report {report_id!r} names {name!r}, which is not defined under [locations]")
     location = locations[name]
     if location.mode == "new":
         return snapshot_publication(config, project_root, report_id, location)
     advice = (f"{name} has no publication or reservation yet: run `poe publications reserve --to {name}`, "
-              "or remove guide_location from [storage]")
+              "or remove guide_location from the report")
     try:
         storage, _ = open_for_pull(location, project_root, report_id)
     except LocationError as error:

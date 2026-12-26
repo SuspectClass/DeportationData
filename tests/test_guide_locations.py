@@ -1,39 +1,55 @@
-"""A project with several reports names a guide location for each (`[storage.guide_location]`); project-written."""
+"""A report names its own guide location in `[[reports]]`, and `reports.local.toml` may change it; project-written."""
 
+import pytest
+
+from deportation.config import load_report
 from deportation.storage import guide
+from deportation.storage.base import LocationError
 from tests.test_storage_cli import OFFICIAL, project, with_config  # noqa: F401  (project is a fixture)
 
 LOCATIONS = OFFICIAL + '\n[locations.second]\nurl = "../published/second"\nmode = "update"\n'
-EACH = '\n[storage.guide_location]\ndemo = "official"\nother = "second"\n'
 
 
-def configured(project, extra):  # noqa: F811
-    """The project's config with two locations, and `extra` (more TOML) added at the end."""
+def configured(project, guide_location=None, local=""):  # noqa: F811
+    """The config with two locations; the demo report names `guide_location` when given; `local` is reports.local.toml."""
     config = with_config(project, LOCATIONS)
-    config.write_text(config.read_text() + extra)
+    if guide_location:
+        config.write_text(config.read_text().replace('id = "demo"\n', f'id = "demo"\nguide_location = "{guide_location}"\n', 1))
+    (config.parent / "reports.local.toml").write_text(local)
     return config
 
 
-def test_a_table_gives_each_report_its_own_location(project):  # noqa: F811
-    config = configured(project, EACH)
+def test_a_report_names_its_own_guide_location(project):  # noqa: F811
+    config = configured(project, "official")
     assert guide.guide_location(config, "demo") == "official"
-    assert guide.guide_location(config, "other") == "second"
+    assert guide.guide_location(config, "other") is None  # another report has none
+    assert load_report(project, "config/reports.toml", "demo").guide_location == "official"
 
 
-def test_a_report_with_no_entry_in_the_table_has_no_guide_location(project, tmp_path):  # noqa: F811
-    config = configured(project, '\n[storage.guide_location]\nother = "second"\n')
-    assert guide.guide_location(config, "demo") is None
-    assert guide.guide_publication(config, tmp_path, "demo") == ""
+def test_the_local_file_may_change_a_reports_guide_location(project):  # noqa: F811
+    config = configured(project, "official", '[[reports]]\nid = "demo"\nguide_location = "second"\n')
+    assert guide.guide_location(config, "demo") == "second"
+    assert guide.guide_publication(config, project, "demo").endswith("/published/second/publication.json")
 
 
-def test_a_plain_name_still_applies_to_every_report(project):  # noqa: F811
+def test_a_local_entry_for_another_report_leaves_this_one_alone(project):  # noqa: F811
+    config = configured(project, "official", '[[reports]]\nid = "demo"\n')
+    assert guide.guide_location(config, "demo") == "official"
+
+
+def test_the_local_file_may_change_nothing_else_of_a_report(project):  # noqa: F811
+    config = configured(project, "official", '[[reports]]\nid = "demo"\nsource = "elsewhere.py"\n')
+    with pytest.raises(LocationError, match="may change only guide_location of a report, not source"):
+        guide.guide_location(config, "demo")
+
+
+def test_a_local_entry_for_a_report_that_does_not_exist_is_refused(project):  # noqa: F811
+    config = configured(project, "official", '[[reports]]\nid = "dmeo"\nguide_location = "second"\n')
+    with pytest.raises(LocationError, match="names report 'dmeo', which is not in config/reports.toml"):
+        guide.guide_location(config, "demo")
+
+
+def test_the_templates_project_wide_setting_is_the_default_for_a_report_with_none(project):  # noqa: F811
     config = with_config(project, LOCATIONS)
     config.write_text(config.read_text().replace("[storage]\n", '[storage]\nguide_location = "official"\n', 1))
     assert guide.guide_location(config, "demo") == "official"
-    assert guide.guide_location(config, "other") == "official"
-
-
-def test_the_publication_found_is_the_one_of_the_reports_own_location(project):  # noqa: F811
-    config = configured(project, EACH)
-    assert guide.guide_publication(config, project, "demo").endswith("/published/official/publication.json")
-    assert guide.guide_publication(config, project, "other").endswith("/published/second/publication.json")
