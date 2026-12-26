@@ -78,7 +78,7 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
-from deportation.input_files import InputFiles
+from deportation.read_inputs import ReadInputs
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -105,10 +105,10 @@ if AUTOMATED_RUN:
 else:
     OUTPUT_DIRECTORY = output_directory(project_root, report)
 
-# Read every input through InputFiles: an automated run records the files named here in the
+# Read every input through ReadInputs (an InputFiles that also remembers what was read, for the guide): an automated run records the files named here in the
 # manifest (and only these). Each name is resolved once, because every call hashes the file.
 # A missing file fails with its name and the folder searched.
-inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+inputs = ReadInputs(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
 try:
     dataset_paths = {view: str(inputs.file(name)) for view, name in DATASET_INPUTS.items()}
     mcdc_crosswalk_path = inputs.file(REFERENCE_INPUTS['mcdc_place_county_crosswalk'])
@@ -2119,14 +2119,23 @@ for _table_name, _table_spec in table_specs.items():
     ])
 report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
+# %%
+INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide below
+
 # %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods and source records
+#
+# ### Where the input data came from
+#
+# The report read only the files listed below. The run's `manifest.json` records each file's SHA-256 and where it came from.
+#
+# {INPUT_SOURCES}
 #
 # **What period and geography does the report cover?** The main arrest and admission window is {window_label}. Question 1 concerns arrests recorded at Oakland County Jail. Questions 2 and 4 concern admissions to four selected Michigan county-jail groups and their linked detention paths; origins may be outside Michigan. Question 3 states its departure-date window, and Question 5 states the usable population window in its answer. This is a selected-facility network analysis, not a comprehensive statewide arrest report. Linked detention paths may extend beyond the admission cutoff; the latest event observed in the lag analysis is {q4_followup_end_text}, which does not establish complete follow-up for every person.
 #
 # **Why are Oakland County arrests and Oakland County Jail starts different measures?** The shared Oakland arrest cohort uses recorded apprehension cities matched to Oakland County. Question 1 instead selects the exact arrest landmark `OAKLAND COUNTY JAIL, PONTIAC, MI`, regardless of a missing or conflicting city. It contains {q1_records:,} retained arrest records identifying {q1_people:,} distinct people; {q1_arrests_missing_person_id:,} records lack a person identifier. The detention-stints source has no Oakland County Jail facility rows, so it does not support a comparable count of detention stays or stints beginning there. A matched detainer is not evidence of an arrest at a jail, and a city-only arrest label does not identify a facility.
 #
-# **How were arrest origins assigned to counties?** Question 2 uses the linked arrest city and state, the Missouri Census Data Center's 2020 place-to-county crosswalk (available through its [geographic reference page](https://census.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. Multiple linked arrests, missing geography, unmatched cities, and multi-county city matches remain explicit statuses; no county is chosen arbitrarily. A known non-Michigan state can establish an out-of-state origin even if the county remains unresolved. This is a name-based arrest-location classification, not residence or exact address geocoding. Review `geography_status`, `link_status`, `origin_county`, and `origin_category` in `four_jail_arrest_origins`.
+# **How were arrest origins assigned to counties?** Question 2 uses the linked arrest city and state, the Missouri Census Data Center's 2020 place-to-county crosswalk (available through its [geographic reference page](https://mcdc.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. Multiple linked arrests, missing geography, unmatched cities, and multi-county city matches remain explicit statuses; no county is chosen arbitrarily. A known non-Michigan state can establish an out-of-state origin even if the county remains unresolved. This is a name-based arrest-location classification, not residence or exact address geocoding. Review `geography_status`, `link_status`, `origin_county`, and `origin_category` in `four_jail_arrest_origins`.
 #
 # The supplemental Oakland city-based cohort uses a different inclusion rule: an ambiguous city is included in every matching county cohort. Those county totals may overlap and should not be summed as unique arrests. That rule does not replace Question 2's unresolved origin statuses or restrict the network analyses to Oakland County.
 #
