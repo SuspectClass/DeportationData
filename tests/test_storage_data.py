@@ -347,5 +347,14 @@ def test_pulling_for_a_publication_finds_data_that_includes_a_link(project, caps
 def test_the_inputs_provenance_file_is_published_with_the_data_when_it_exists(project, capsys, tmp_path):
     (tmp_path / "data" / "data").mkdir()
     (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+    link_run(project, tmp_path)
     assert run(project, "push", "--yes") == 0
     assert (tmp_path / "published" / "source-data" / "data" / "input_sources.csv").is_file()
+
+
+def test_a_run_sealed_before_inputs_were_recorded_is_not_pushed_when_the_project_keeps_input_sources(project, capsys, tmp_path):
+    (tmp_path / "data" / "data").mkdir()
+    (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+    assert run(project, "push", "--yes") == 1  # the fixture's manifest has no `input_sources`
+    assert "sealed before runs recorded where their inputs came from" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
