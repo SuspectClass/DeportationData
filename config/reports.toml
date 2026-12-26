@@ -12,6 +12,7 @@ guide_sections = ["introduction", "supporting-data", "question-1", "question-2",
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+guide_location = "pax"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
 [reports.analysis-cafe]
 source = "oakland_cafe_report.py"
@@ -21,6 +22,7 @@ guide_sections = ["introduction", "supporting-data", "question-1", "question-2",
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+guide_location = "oakland"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
 [reports.analysis-macomb]
 source = "macomb_county_report.py"
@@ -30,6 +32,7 @@ guide_sections = ["introduction", "supporting-data", "detainers", "arrests", "lo
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+guide_location = "macomb"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
