@@ -263,3 +263,38 @@ def test_the_data_of_another_run_can_be_published_from_its_exports(project, caps
     assert run(project, "push", "--yes", "--from", str(other)) == 0
     assert "Files:     1 " in capsys.readouterr().out
     assert not (tmp_path / "published" / "source-data" / "b.csv").exists()
+
+
+def link_run(project, tmp_path, url="https://example.org/b.csv"):
+    """The exports of a run that read a.csv (stored) and b.csv (a link), as `input_sources` records them."""
+    inputs = {name: sha256_hex((tmp_path / "data" / name).read_bytes()) for name in ("a.csv", "b.csv")}
+    sources = {"a.csv": {"type": "stored"}, "b.csv": {"type": "link", "download_url": url}}
+    make_folder(project / "exports" / "demo", manifest_extra={"inputs": inputs, "input_sources": sources})
+
+
+def test_a_link_input_is_recorded_as_a_url_and_not_uploaded(project, capsys, tmp_path):
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    assert "Files:     2 (0.0 MB; 1 written, 0 unchanged; 1 link(s) recorded as URLs, not stored)" in capsys.readouterr().out
+    published = tmp_path / "published" / "source-data"
+    assert sorted(p.name for p in published.iterdir() if p.is_file()) == ["a.csv", DATA_PUBLICATION]
+    files = {f["path"]: f for f in json.loads((published / DATA_PUBLICATION).read_text())["files"]}
+    assert files["b.csv"] == {"path": "b.csv", "sha256": sha256_hex(b"b,2\n"), "size": 4, "url": "https://example.org/b.csv"}
+    assert "id" in files["a.csv"] and "url" not in files["a.csv"]
+
+
+def test_pushing_a_link_again_changes_nothing_and_a_dry_run_counts_it(project, capsys, tmp_path):
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    capsys.readouterr()
+    assert run(project, "push", "--yes") == 0
+    assert "0 written, 1 unchanged; 1 link(s)" in capsys.readouterr().out
+    assert run(project, "push", "--dry-run") == 0
+    assert "1 link(s) recorded as URLs, not stored" in capsys.readouterr().out
+
+
+def test_a_link_without_an_https_url_is_refused_and_nothing_is_written(project, capsys, tmp_path):
+    link_run(project, tmp_path, url="http://example.org/b.csv")
+    assert run(project, "push", "--yes") == 1
+    assert "b.csv is a link, so its download link must be an https:// URL" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
