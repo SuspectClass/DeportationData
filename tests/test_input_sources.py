@@ -16,7 +16,11 @@ def write_rows(root, *rows):
 
 
 def row(name="parquet/a.parquet", digest="a" * 64, captured="2026-09-19T15:55:47+00:00", kind="", url="https://example.org/a"):
-    return f"{name},{kind},Aug 2026,{url},https://example.org,{captured},downloaded by hand,a note,{digest}"
+    values = {"source_file": name, "type": kind, "title": "A file", "publisher": "A publisher", "description": "What it is",
+              "release": "Aug 2026", "download_url": url, "landing_url": "https://example.org", "captured_utc": captured,
+              "capture_basis": "downloaded by hand", "processing": "", "license": "Public", "notes": "a note", "sha256": digest}
+    assert list(values) == COLUMNS  # one value for every known column, in order
+    return ",".join(values.values())
 
 
 def test_the_rows_for_the_inputs_a_run_read_are_returned_and_other_rows_are_ignored(tmp_path):
@@ -34,9 +38,10 @@ def test_the_manifest_gets_each_inputs_origin_but_not_its_hash_again(tmp_path):
     manifest = read_manifest(out)
     assert manifest["status"] == "complete" and manifest["inputs"] == {"parquet/a.parquet": "a" * 64}
     assert manifest["input_sources"] == {"parquet/a.parquet": {
-        "type": "stored", "release": "Aug 2026", "download_url": "https://example.org/a", "landing_url": "https://example.org",
-        "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "downloaded by hand",
-        "notes": "a note"}}
+        "type": "stored", "title": "A file", "publisher": "A publisher", "description": "What it is", "release": "Aug 2026",
+        "download_url": "https://example.org/a", "landing_url": "https://example.org",
+        "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "downloaded by hand", "processing": "",
+        "license": "Public", "notes": "a note"}}
 
 
 def test_recording_without_a_manifest_is_an_error(tmp_path):
@@ -97,5 +102,5 @@ def test_a_misspelled_column_is_refused_rather_than_ignored(tmp_path, header):
 
 
 def test_blank_download_details_are_allowed_for_a_file_made_by_hand(tmp_path):
-    write_rows(tmp_path, "data/b.csv,,,,,,made by hand,," + "b" * 64)
+    sources_path(tmp_path).write_text("source_file,capture_basis,sha256\ndata/b.csv,made by hand," + "b" * 64 + "\n")  # only the required columns
     assert input_sources.describe(tmp_path, {"data/b.csv": "b" * 64})[0]["download_url"] == ""

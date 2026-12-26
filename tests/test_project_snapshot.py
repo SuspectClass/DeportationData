@@ -37,8 +37,8 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "inputs/data.csv").write_text("id\n001\n")
     (tmp_path / "inputs/data").mkdir()
     (tmp_path / "inputs/data/input_sources.csv").write_text(
-        ",".join(input_sources.COLUMNS) + "\n"
-        f"data.csv,,v1,https://example.org/data.csv,https://example.org,2026-09-19T15:55:47+00:00,downloaded by hand,,"
+        "source_file,release,download_url,landing_url,captured_utc,capture_basis,sha256\n"  # the columns may be few
+        f"data.csv,v1,https://example.org/data.csv,https://example.org,2026-09-19T15:55:47+00:00,downloaded by hand,"
         f"{file_digest(tmp_path / 'inputs/data.csv')}\n")
     (tmp_path / "fake_report.py").write_text('# %% tags=["parameters"]\nVALUE = 40\n')
     (tmp_path / "poetry.lock").write_text("fixture lock")
