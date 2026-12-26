@@ -77,6 +77,14 @@ not listed here is ignored, unless it looks like a misspelling of a listed one (
 When you download a newer release, replace the file, then update its row (`release`, links, time and `sha256`) in
 the same step; the run's refusal ("is not the file data/input_sources.csv describes") is the reminder.
 
+#### Large or restricted inputs: `type = link`
+
+A file marked `link` is not stored with the published data (the five Parquet files are large, and some inputs, such as
+Vera's, may not be redistributed). `poetry run poe data push` leaves it out and records its `download_url`, `sha256` and
+size in `data-publication.json`; `poetry run poe data pull --to <new folder>` then downloads every stored file from the
+location and every link from its URL, and refuses any download whose SHA-256 differs from the one recorded. Use a link
+that names a fixed version (for the Deportation Data Project, a commit SHA), so it keeps serving the same bytes.
+
 The notebook also expects these smaller local reference inputs:
 
 ```text
