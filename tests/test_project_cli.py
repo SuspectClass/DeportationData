@@ -3,6 +3,7 @@
 Notebook execution is faked by the `project` fixture of `test_project_snapshot` (no real data, no network).
 """
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -301,7 +302,7 @@ def reproducer(located, monkeypatch):
         (root / "exports" / "reproduced" / "rerun").mkdir(parents=True, exist_ok=True)
         return state["code"]
 
-    def temporary(prefix, dir):
+    def temporary(prefix):
         (root / "pulled-tmp").mkdir()
         return str(root / "pulled-tmp")
 
@@ -324,12 +325,15 @@ def test_an_identical_rerun_leaves_nothing_behind(reproducer):
     assert not (root / "pulled-tmp").exists() and not (root / "exports" / "reproduced" / "rerun").exists()
 
 
-def test_keep_and_dir_keep_the_pulled_copy_and_the_rerun(reproducer):
+def test_keep_keeps_the_pulled_copy_and_the_rerun_and_dir_alone_does_not(reproducer):
     root, calls, _ = reproducer
     assert reproduce_published(root, "--from", "oakland-test", "--keep") == 0
     assert (root / "pulled-tmp").exists() and (root / "exports" / "reproduced" / "rerun").exists()
-    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine")) == 0
+    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine"), "--keep") == 0
     assert (root / "mine" / "manifest.json").exists()
+    shutil.rmtree(root / "mine")
+    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine")) == 0
+    assert not (root / "mine").exists()  # named, but not kept without --keep
 
 
 def test_a_folder_that_is_not_empty_is_refused_before_anything_is_pulled(reproducer, capsys):
@@ -456,3 +460,11 @@ def test_a_publication_with_no_data_pointer_says_so_and_reads_this_checkouts_dat
     assert reproduce_published(root, "--from", "oakland-test") == 0
     assert "does not say where its input data is published" in capsys.readouterr().err
     assert [call[0] for call in calls] == ["publications", "reproduce"]
+
+
+def test_a_tmpdir_that_cannot_be_used_stops_the_command_before_anything_is_pulled(reproducer, monkeypatch, capsys):
+    root, calls, _ = reproducer
+    monkeypatch.setenv("TMPDIR", str(root / "unmounted"))
+    assert reproduce_published(root, "--from", "oakland-test") == 2
+    assert "cannot be used" in capsys.readouterr().err and calls == []
+    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine")) == 0  # --dir needs no temporary folder

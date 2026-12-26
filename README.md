@@ -503,7 +503,7 @@ To check that a published run can be regenerated from this checkout:
 
 ```bash
 poetry run poe reproduce-published --from oakland-test                    # pull to a temporary folder, rerun, compare
-poetry run poe reproduce-published --from oakland-test --dir ../pulled/analysis-cafe   # pull there, and keep it
+poetry run poe reproduce-published --from oakland-test --dir ../pulled/analysis-cafe --keep   # pull there, and keep it
 poetry run poe reproduce-published --from oakland-test --keep             # keep the pulled copy and the rerun
 poetry run poe build-and-publish --to oakland-test --check-reproduce      # publish, then do the above
 ```
@@ -513,16 +513,20 @@ the published ones (Office files that differ only in embedded timestamps count a
 checkout. Best run from the commit that made the publication, with a clean tree; from another it still runs, with a
 note naming the commit and the `git switch --detach <commit>` that would rerun the exact code, and shows whether
 this code still reproduces the publication. If the rerun differs or anything fails, nothing is deleted. Otherwise the pulled copy and
-the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` or `--dir` is given. The rerun doubles
+the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` is given. The rerun doubles
 the time of the report. Tried by hand on all three reports (Pax, Oakland, Macomb): identical, apart from timestamps inside
 Office files.
+
+**Where the pulled folders go.** In a new folder made with Python's
+[`tempfile.mkdtemp`](https://docs.python.org/3/library/tempfile.html#tempfile.mkdtemp); the command stops if `TMPDIR` is
+set to a folder that cannot be used. `--dir` names one exact folder instead (it must be new or empty).
 
 **The input data.** If the publication says where its data is published (the publication location names a data location
 with `data = "<location>"` in `config/reports.local.toml`, and `poe data push` was run for it first), `reproduce-published`
 also pulls that data, the stored files from the data location and the links from their pinned URLs, every file checked,
 into a new folder beside the pulled copy (`<pulled copy>-data`), and the rerun reads it instead of your data folder. An
 identical result then shows that the publication stands on its own. The pulled data is deleted with the rest unless
-`--keep` or `--dir` is given. A publication that names no data location reads your data folder, and says so.
+`--keep` is given. A publication that names no data location reads your data folder, and says so.
 
 `poe checkout-run <pulled folder>` is the template's command for a publication made at another commit. It **moves
 this checkout** to that commit (detached) and **syncs the installed packages to that commit's lockfile**, which

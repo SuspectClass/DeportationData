@@ -36,6 +36,7 @@ import argparse
 import contextlib
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -157,7 +158,7 @@ def build_and_publish(argv: list[str]) -> int:
     parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
     parser.add_argument("--check-reproduce", action="store_true",
                         help="After the push, pull the publication back, rerun the report and compare (reproduce-published)")
-    parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder, and keep it")
+    parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
     parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy and the rerun")
     parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
     parser.add_argument("--project-root", help="Project root (default: the current directory)")
@@ -209,14 +210,14 @@ def build_and_publish(argv: list[str]) -> int:
 def reproduce_published(argv: list[str]) -> int:
     """Pull a publication back and rerun its report from this checkout, and compare.
 
-    If the publication says where its input data is published, that data is pulled too, into a new folder beside the
-    pulled copy, and the rerun reads it instead of this checkout's data folder; so an identical result shows that the
+    The pulled copy goes in a new folder made with `tempfile.mkdtemp`, or in exactly `--dir`. If the publication says where its input data is published, that
+    data is pulled too, into a new folder beside the pulled copy, and the rerun reads it instead of this checkout's data folder; so an identical result shows that the
     publication stands on its own. A publication that does not say reads this checkout's data folder, with a note.
 
     Best from the commit that made the publication; from another it still runs (with a note saying what to do to rerun
     the exact code) and shows whether this code reproduces it. The checkout is never moved. Nothing is deleted if
     the rerun differs or anything fails, so it can be looked at; with an identical result the pulled copy and the
-    rerun are deleted unless `--keep` or `--dir` was given.
+    rerun are deleted unless `--keep` was given.
     """
     parser = argparse.ArgumentParser(
         prog="reproduce-published",
@@ -224,7 +225,7 @@ def reproduce_published(argv: list[str]) -> int:
                     "from a commit other than the one that made the publication it still runs, with a note saying so.")
     parser.add_argument("--from", dest="source", required=True, help="The location to pull from (it says which report), or a folder")
     parser.add_argument("--report", help="Report id; needed only with a folder")
-    parser.add_argument("--dir", help="Pull into this new or empty folder, and keep it")
+    parser.add_argument("--dir", help="Pull into this new or empty folder (the data goes beside it as <folder>-data), not a temporary one; deleted unless --keep")
     parser.add_argument("--keep", action="store_true", help="Keep the pulled copy and the rerun, and print where they are")
     parser.add_argument("--project-root", help="Project root (default: the current directory)")
     parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
@@ -240,10 +241,14 @@ def reproduce_published(argv: list[str]) -> int:
     if args.dir and Path(args.dir).exists() and (not Path(args.dir).is_dir() or any(Path(args.dir).iterdir())):
         print(f"error: {args.dir} exists and is not empty; choose a new folder", file=sys.stderr)
         return 2
-    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-", dir=root.parent))
+    wanted = os.environ.get("TMPDIR")
+    if not args.dir and wanted and Path(tempfile.gettempdir()).resolve() != Path(wanted).resolve():
+        print(f"error: TMPDIR={wanted} cannot be used (is it mounted and writable?); fix it or give --dir", file=sys.stderr)
+        return 2
+    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-")).resolve()
     reruns = root / "exports" / "reproduced"
     before = set(reruns.iterdir()) if reruns.is_dir() else set()
-    keep = args.keep or bool(args.dir)
+    keep = args.keep
     data_dir = pulled.with_name(pulled.name + "-data")  # used only if the publication says where its data is
     if data_dir.exists():
         print(f"error: {data_dir} exists; choose another folder or remove it", file=sys.stderr)
