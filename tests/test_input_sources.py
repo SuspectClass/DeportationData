@@ -56,9 +56,23 @@ def test_problems_are_refused_with_what_to_do(tmp_path, rows, recorded, text):
         input_sources.describe(tmp_path, recorded)
 
 
-def test_the_wrong_columns_are_refused(tmp_path):
+def test_a_missing_required_column_is_refused(tmp_path):
     (tmp_path / "input_sources.csv").write_text("source_file,url\nx,y\n")
-    with pytest.raises(ValueError, match="must have exactly the columns"):
+    with pytest.raises(ValueError, match="lacks the required column.*capture_basis, sha256"):
+        input_sources.load(tmp_path)
+
+
+def test_optional_columns_may_be_missing_and_unknown_ones_are_ignored_in_any_order(tmp_path):
+    (tmp_path / "input_sources.csv").write_text("sha256,my_own_column,capture_basis,source_file\n" + "a" * 64 + ",x,by hand,data/a.csv\n")
+    rows = input_sources.load(tmp_path)
+    assert rows["data/a.csv"]["release"] == "" and "my_own_column" not in rows["data/a.csv"]
+    assert input_sources.describe(tmp_path, {"data/a.csv": "a" * 64})[0]["capture_basis"] == "by hand"
+
+
+@pytest.mark.parametrize("header", ["Capture_Basis", "download url", "sha256 ", "landing-url", "notess"])
+def test_a_misspelled_column_is_refused_rather_than_ignored(tmp_path, header):
+    (tmp_path / "input_sources.csv").write_text(f"source_file,capture_basis,sha256,{header}\nx,y,z,w\n")
+    with pytest.raises(ValueError, match="looks like a misspelling"):
         input_sources.load(tmp_path)
 
 

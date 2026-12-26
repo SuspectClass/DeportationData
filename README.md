@@ -59,6 +59,9 @@ row per input file. A run refuses an input that has no row, or whose bytes no lo
 in the run's `manifest.json` under `input_sources`, where each file it read came from (everything but the hash, which
 `inputs` already holds), so the manifest alone says what to download and what the download must hash to.
 
+Only `source_file`, `capture_basis` and `sha256` are required. The other columns may be left out, and a column with a name
+not listed here is ignored, unless it looks like a misspelling of a listed one (then the run stops and says which).
+
 | Column | What to put |
 | :--- | :--- |
 | `source_file` | The path under the data folder, as in `manifest.json` (`parquet/arrests-latest.parquet`) |

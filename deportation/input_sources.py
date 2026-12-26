@@ -18,13 +18,28 @@ a silently changed download cannot slip in. The columns are:
     sha256         the file's SHA-256 (what the manifest records)
 """
 import csv
+import difflib
+import re
 from datetime import datetime
 from pathlib import Path
 
 from .run_manifest import read_manifest, write_manifest
 
 SOURCES_FILE = "input_sources.csv"
-COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "notes", "sha256"]
+COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "notes", "sha256"]  # the known ones
+REQUIRED = ["source_file", "capture_basis", "sha256"]  # the rest are optional and default to blank
+
+
+def _check_header(path: Path, names: list[str]) -> None:
+    """The columns may be in any order, optional ones may be missing, and unknown ones are ignored (so a newer file
+    works with older code), except one that looks like a misspelling of a known column, which would otherwise be
+    ignored without anyone noticing."""
+    if missing := [column for column in REQUIRED if column not in names]:
+        raise ValueError(f"{path} lacks the required column(s) {', '.join(missing)} (known columns: {', '.join(COLUMNS)})")
+    for name in names:
+        if name not in COLUMNS and (guess := difflib.get_close_matches(re.sub(r"[\s-]+", "_", name.strip().lower()), COLUMNS, n=1, cutoff=0.75)):
+            raise ValueError(f"{path}: the column {name!r} looks like a misspelling of {guess[0]!r}; rename it "
+                             "(columns that match no known column are ignored)")
 
 
 def load(input_root: Path) -> dict[str, dict[str, str]]:
@@ -32,17 +47,16 @@ def load(input_root: Path) -> dict[str, dict[str, str]]:
     path = Path(input_root) / SOURCES_FILE
     if not path.is_file():
         raise ValueError(f"{path} is missing: it records where each input file came from "
-                         f"(columns: {', '.join(COLUMNS)})")
+                         f"(required columns: {', '.join(REQUIRED)}; known: {', '.join(COLUMNS)})")
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        if reader.fieldnames != COLUMNS:
-            raise ValueError(f"{path} must have exactly the columns {', '.join(COLUMNS)}")
+        _check_header(path, list(reader.fieldnames or []))
         rows: dict[str, dict[str, str]] = {}
         for row in reader:
-            name = row["source_file"].strip()
+            name = (row["source_file"] or "").strip()
             if name in rows:
                 raise ValueError(f"{path} has two rows for {name}")
-            rows[name] = {column: (row[column] or "").strip() for column in COLUMNS}
+            rows[name] = {column: (row.get(column) or "").strip() for column in COLUMNS}
     return rows
 
 
