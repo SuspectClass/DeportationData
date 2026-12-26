@@ -47,7 +47,8 @@ def test_each_report_writes_to_the_folder_its_notebook_already_uses():
 def test_notebook_parameters_are_the_runners_and_nothing_is_configured():
     from deportation.config import effective_parameters
     for report in load_reports(ROOT):
-        assert effective_parameters(ROOT, report) == {}
+        # REPRODUCE_PUBLICATION is the one parameter the runner sets (from [storage] guide_location); it is "" here
+        assert effective_parameters(ROOT, report) == {"REPRODUCE_PUBLICATION": ""}
 
 
 def test_unknown_report_is_an_error():
