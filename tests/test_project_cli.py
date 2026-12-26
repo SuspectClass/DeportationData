@@ -95,7 +95,7 @@ def test_execute_seals_the_report_folder_with_the_projects_guide_names(project, 
     manifest = json.loads((folder / "manifest.json").read_text())
     assert (manifest["status"], manifest["kind"], manifest["report_id"]) == ("complete", "run", "analysis-fake")
     assert sorted(manifest["artifacts"]) == sorted(["ANALYSIS-FAKE.md", "ANALYSIS-FAKE.docx", f"{GUIDE}.md", f"{GUIDE}.docx", "counts.tsv"])
-    assert set(manifest["inputs"]) == {"data.csv"}
+    assert set(manifest["inputs"]) == {"data.csv", "data/input_sources.csv"}  # the table is an input too
     assert (folder / f"{GUIDE}.docx").is_file()
 
 

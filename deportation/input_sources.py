@@ -32,7 +32,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .run_manifest import read_manifest, write_manifest
+from .run_manifest import file_digest, read_manifest, write_manifest
 
 SOURCES_FILE = "data/input_sources.csv"  # under the input root, with the other hand-maintained files
 TYPES = ("stored", "link")
@@ -100,6 +100,16 @@ def describe(input_root: Path, recorded: dict[str, str]) -> list[dict[str, str]]
                 raise ValueError(f"{SOURCES_FILE}: captured_utc for {name} needs an offset, e.g. 2026-09-19T15:55:47+00:00")
         described.append(row)
     return described
+
+
+def add_to_inputs(exports: Path, input_root: Path) -> None:
+    """List the table itself among the inputs the run read (before the seal), with its hash: a run will not start
+    without it, so it is an input like the files it describes. It has no row of its own: a file cannot hold its own hash."""
+    manifest = read_manifest(Path(exports))
+    if manifest is None:
+        raise RuntimeError(f"{exports} has no manifest to list the input sources file in")
+    manifest["inputs"][SOURCES_FILE] = file_digest(Path(input_root) / SOURCES_FILE)
+    write_manifest(Path(exports), manifest)
 
 
 def record(exports: Path, rows: list[dict[str, str]]) -> None:
