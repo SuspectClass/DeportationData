@@ -504,9 +504,15 @@ To rehearse a publication without Google, give `--to` a folder instead of a loca
 `--report analysis-macomb push --to ../published-test/analysis-macomb` (then `verify --at` and `pull --from` the same folder); the same checks run.
 
 A push uploads only what changed (a second push prints `0 written`). It refuses a run that is `mixed`, `unclean` or
-interactive. Two warnings are expected: the "reproduce from nothing" line cannot be fetched while the GitHub
-repository is private, and the run's input files are not published (this project does not publish its inputs; `poe data`
-exists but is unused).
+interactive. After a push it prints the "Reproduce from nothing" line and a warning for anything that would stop that
+line working for someone else:
+
+- the commit the run was made from is not pushed to GitHub, so the script and the code cannot be fetched (push the branch);
+- the run read input files but its location has no `data = "<name>"` (publish them with `poe data push`, see
+  [Obtaining and placing input data](#obtaining-and-placing-input-data));
+- the published folders are not readable without a Google sign-in (set the Drive folders to "anyone with the link
+  can view"; for a private folder, whoever runs the line first runs
+  `export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)`, which needs `poe gdrive-login` once).
 
 To check that a published run can be regenerated from this checkout:
 
