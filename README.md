@@ -52,6 +52,39 @@ are the processed source data supplied by the Deportation Data Project. If the
 project publishes a newer release, download its corresponding five files and
 update the inventory dates after checking the schema against the codebook.
 
+### Where each input came from: `data/input_sources.csv`
+
+Keep a hand-maintained `input_sources.csv` in the `data/` folder under the input root (beside the other small reference files), one
+row per input file. A run refuses an input that has no row, or whose bytes no longer match its row, and records,
+in the run's `manifest.json` under `input_sources`, where each file it read came from (everything but the hash, which
+`inputs` already holds), so the manifest alone says what to download and what the download must hash to.
+
+Only `source_file`, `capture_basis` and `sha256` are required. The other columns may be left out, and a column with a name
+not listed here is ignored, unless it looks like a misspelling of a listed one (then the run stops and says which).
+
+| Column | What to put |
+| :--- | :--- |
+| `source_file` | The path under the data folder, as in `manifest.json` (`parquet/arrests-latest.parquet`) |
+| `type` | `stored` (or blank): the file lives in the data folder. `link`: the file is too large or not ours to store, so it is fetched again from its `download_url` (an `https://` link; the `sha256` is what the download must be) |
+| `release` | Which release or version of the source, in words (for example `Oct 2022 – Aug 2026`) |
+| `download_url` | The link the file itself came from; blank for a file made by hand |
+| `landing_url` | The page that links to it |
+| `captured_utc` | When you downloaded or made it, ISO 8601 with an offset (`2026-09-19T15:55:47+00:00`) |
+| `capture_basis` | How you know where it came from; required, even for a file made by hand (for example `recorded by the person who downloaded it; not an independently verified publication time`, or `made by hand from the county's list`) |
+| `notes` | Anything else worth keeping: what it is for, a cleaning step, who to ask |
+| `sha256` | The file's SHA-256 (the manifest records it; `shasum -a 256 <file>`) |
+
+When you download a newer release, replace the file, then update its row (`release`, links, time and `sha256`) in
+the same step; the run's refusal ("is not the file data/input_sources.csv describes") is the reminder.
+
+#### Large or restricted inputs: `type = link`
+
+A file marked `link` is not stored with the published data (the five Parquet files are large, and some inputs, such as
+Vera's, may not be redistributed). `poetry run poe data push` leaves it out and records its `download_url`, `sha256` and
+size in `data-publication.json`; `poetry run poe data pull --to <new folder>` then downloads every stored file from the
+location and every link from its URL, and refuses any download whose SHA-256 differs from the one recorded. Use a link
+that names a fixed version (for the Deportation Data Project, a commit SHA), so it keeps serving the same bytes.
+
 The notebook also expects these smaller local reference inputs:
 
 ```text

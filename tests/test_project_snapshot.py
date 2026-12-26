@@ -6,8 +6,9 @@ from pathlib import Path
 import nbformat
 import pytest
 
-from deportation import project_snapshot
+from deportation import input_sources, project_snapshot
 from deportation.input_files import InputFiles
+from deportation.run_manifest import file_digest
 from deportation.project_snapshot import ProjectSnapshotAdapter, main
 from deportation.snapshot_adapter import SnapshotAdapter
 
@@ -34,6 +35,11 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "config/reports.toml").write_text(CONFIG)
     (tmp_path / "inputs").mkdir()
     (tmp_path / "inputs/data.csv").write_text("id\n001\n")
+    (tmp_path / "inputs/data").mkdir()
+    (tmp_path / "inputs/data/input_sources.csv").write_text(
+        ",".join(input_sources.COLUMNS) + "\n"
+        f"data.csv,,v1,https://example.org/data.csv,https://example.org,2026-09-19T15:55:47+00:00,downloaded by hand,,"
+        f"{file_digest(tmp_path / 'inputs/data.csv')}\n")
     (tmp_path / "fake_report.py").write_text('# %% tags=["parameters"]\nVALUE = 40\n')
     (tmp_path / "poetry.lock").write_text("fixture lock")
     monkeypatch.setitem(project_snapshot.GUIDE_STEMS, "analysis-fake", GUIDE)
@@ -128,3 +134,15 @@ def test_main_runs_the_command_with_the_project_adapter_and_puts_the_template_on
     assert (root / ".snapshots/via-main/analysis-fake/default/exports/manifest.json").is_file()
     from deportation import snapshot_cli
     assert snapshot_cli.SnapshotAdapter is SnapshotAdapter
+
+
+def test_a_run_records_where_its_inputs_came_from_in_its_manifest_and_refuses_an_unknown_input(project):
+    root, _ = project
+    adapter, destination = capture(root, "with-sources")
+    exports = destination / "analysis-fake" / "default" / "exports"
+    manifest = json.loads((exports / "manifest.json").read_text())
+    assert manifest["input_sources"]["data.csv"]["release"] == "v1" and "sha256" not in manifest["input_sources"]["data.csv"]
+    assert manifest["status"] == "complete" and "input_sources.tsv" not in manifest["artifacts"]
+    (root / "inputs/data/input_sources.csv").write_text(",".join(input_sources.COLUMNS) + "\n")
+    with pytest.raises(ValueError, match="has no row for data.csv"):
+        capture(root, "without-sources")
