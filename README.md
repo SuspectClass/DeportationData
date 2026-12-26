@@ -480,6 +480,19 @@ push that wrote nothing all passed):
    anything is sent (`deportation/project_cli.py`). A folder given to `--to` (a rehearsal) is not checked and needs
    `--report`.
 
+   Each report's guide ends with a "Reproducibility check": the one-line command that reproduces the published run from
+   nothing. It names the publication of the location that the report's `guide_location` gives in `config/reports.toml`
+   (`macomb`, `pax` or `oakland`, the production locations). To try a run against a test location on your computer,
+   repeat the report's table in `config/reports.local.toml`; that file may change nothing else of a report:
+
+   ```toml
+   [reports.analysis-macomb]
+   guide_location = "macomb-test"
+   ```
+
+   A run without the location defined (a fresh clone) stops with a message naming it. Publishing a run to a location
+   other than the one its guide names prints a note, so a test run cannot quietly carry a production link.
+
 To rebuild a report and publish it in one step, name the location:
 
 ```bash
