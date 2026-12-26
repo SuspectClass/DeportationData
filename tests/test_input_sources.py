@@ -15,8 +15,8 @@ def write_rows(root, *rows):
     sources_path(root).write_text("\n".join([",".join(COLUMNS), *rows]) + "\n")
 
 
-def row(name="parquet/a.parquet", digest="a" * 64, captured="2026-09-19T15:55:47+00:00"):
-    return f"{name},Aug 2026,https://example.org/a,https://example.org,{captured},downloaded by hand,a note,{digest}"
+def row(name="parquet/a.parquet", digest="a" * 64, captured="2026-09-19T15:55:47+00:00", kind="", url="https://example.org/a"):
+    return f"{name},{kind},Aug 2026,{url},https://example.org,{captured},downloaded by hand,a note,{digest}"
 
 
 def test_the_rows_for_the_inputs_a_run_read_are_returned_and_other_rows_are_ignored(tmp_path):
@@ -34,7 +34,7 @@ def test_the_manifest_gets_each_inputs_origin_but_not_its_hash_again(tmp_path):
     manifest = read_manifest(out)
     assert manifest["status"] == "complete" and manifest["inputs"] == {"parquet/a.parquet": "a" * 64}
     assert manifest["input_sources"] == {"parquet/a.parquet": {
-        "release": "Aug 2026", "download_url": "https://example.org/a", "landing_url": "https://example.org",
+        "type": "stored", "release": "Aug 2026", "download_url": "https://example.org/a", "landing_url": "https://example.org",
         "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "downloaded by hand",
         "notes": "a note"}}
 
@@ -61,6 +61,21 @@ def test_problems_are_refused_with_what_to_do(tmp_path, rows, recorded, text):
         input_sources.describe(tmp_path, recorded)
 
 
+def test_a_link_needs_an_https_download_url_and_other_types_are_refused(tmp_path):
+    recorded = {"parquet/a.parquet": "a" * 64}
+    write_rows(tmp_path, row(kind="link"))
+    assert input_sources.describe(tmp_path, recorded)[0]["type"] == "link"
+    write_rows(tmp_path, row(kind="link", url=""))
+    with pytest.raises(ValueError, match="is a link, so its download_url must be an https"):
+        input_sources.describe(tmp_path, recorded)
+    write_rows(tmp_path, row(kind="link", url="http://example.org/a"))
+    with pytest.raises(ValueError, match="must be an https"):
+        input_sources.describe(tmp_path, recorded)
+    write_rows(tmp_path, row(kind="symlink"))
+    with pytest.raises(ValueError, match="use stored or link"):
+        input_sources.describe(tmp_path, recorded)
+
+
 def test_a_missing_required_column_is_refused(tmp_path):
     sources_path(tmp_path).write_text("source_file,url\nx,y\n")
     with pytest.raises(ValueError, match="lacks the required column.*capture_basis, sha256"):
@@ -74,7 +89,7 @@ def test_optional_columns_may_be_missing_and_unknown_ones_are_ignored_in_any_ord
     assert input_sources.describe(tmp_path, {"data/a.csv": "a" * 64})[0]["capture_basis"] == "by hand"
 
 
-@pytest.mark.parametrize("header", ["Capture_Basis", "download url", "sha256 ", "landing-url", "notess"])
+@pytest.mark.parametrize("header", ["Capture_Basis", "download url", "sha256 ", "landing-url", "notess", "Type", "typ"])
 def test_a_misspelled_column_is_refused_rather_than_ignored(tmp_path, header):
     sources_path(tmp_path).write_text(f"source_file,capture_basis,sha256,{header}\nx,y,z,w\n")
     with pytest.raises(ValueError, match="looks like a misspelling"):
@@ -82,5 +97,5 @@ def test_a_misspelled_column_is_refused_rather_than_ignored(tmp_path, header):
 
 
 def test_blank_download_details_are_allowed_for_a_file_made_by_hand(tmp_path):
-    write_rows(tmp_path, "data/b.csv,,,,,made by hand,," + "b" * 64)
+    write_rows(tmp_path, "data/b.csv,,,,,,made by hand,," + "b" * 64)
     assert input_sources.describe(tmp_path, {"data/b.csv": "b" * 64})[0]["download_url"] == ""

@@ -65,6 +65,7 @@ not listed here is ignored, unless it looks like a misspelling of a listed one (
 | Column | What to put |
 | :--- | :--- |
 | `source_file` | The path under the data folder, as in `manifest.json` (`parquet/arrests-latest.parquet`) |
+| `type` | `stored` (or blank): the file lives in the data folder. `link`: the file is too large or not ours to store, so it is fetched again from its `download_url` (an `https://` link; the `sha256` is what the download must be) |
 | `release` | Which release or version of the source, in words (for example `Oct 2022 – Aug 2026`) |
 | `download_url` | The link the file itself came from; blank for a file made by hand |
 | `landing_url` | The page that links to it |
