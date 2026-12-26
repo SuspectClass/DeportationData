@@ -32,6 +32,7 @@ TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "analysis-1"
 AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
+REPRODUCE_PUBLICATION = ""  # the published run the guide tells readers to reproduce; the runner sets it from [storage] guide_location
 
 
 # %%
@@ -79,6 +80,7 @@ from deportation.config import (
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
+from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -2121,6 +2123,8 @@ report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
 # %%
 INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide below
+GUIDE_REPRODUCE_REF = "reproduce-v2"  # the tag of this repository that holds the hosted script
+GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)  # "" unless the run was given a publication
 
 # %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods and source records
@@ -2153,9 +2157,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 #
 # **Why are population, population-days, people, and capacity different?** Question 5 compares recorded daily population measures for selected county-jail facilities and North Lake. Monthly averages and peaks summarize those daily measurements; population-days sum repeated daily measurements. Neither is a count of distinct people or a verified contractual capacity. The local utilization source does not define `daily_pop` and `midnight_pop` beyond their field names. Missing facility-days remain missing in the source-based tables and are not evidence of zero population. The reported North Lake figure of 1,800 has no established source, date, or definition here, so it is not used as a capacity limit. These co-occurring population measures do not establish a counterfactual North Lake population without county jails.
 #
-# **How can I check the source records and calculations?** Use `oakland_jail_starts` for Question 1, `four_jail_arrest_origins` for Question 2, `willow_run_source_assessment` for Question 3, `county_jail_north_lake_lags` for Question 4, and `county_jail_capacity_population` for Question 5. Paired definitions and derivations documents state the row grain and field meanings. The first sheet contains monthly rows and an `ALL MONTHS` total; the population sheet combines daily and monthly rows distinguished by `row_grain`, so those rows must not be summed together. Source identifiers and provenance fields, where provided, support tracing derived records back to the input data. Recorded events do not establish residence, authorization, legal validity, intent, or causation.
-
-
+# **How can I check the source records and calculations?** Use `oakland_jail_starts` for Question 1, `four_jail_arrest_origins` for Question 2, `willow_run_source_assessment` for Question 3, `county_jail_north_lake_lags` for Question 4, and `county_jail_capacity_population` for Question 5. Paired definitions and derivations documents state the row grain and field meanings. The first sheet contains monthly rows and an `ALL MONTHS` total; the population sheet combines daily and monthly rows distinguished by `row_grain`, so those rows must not be summed together. Source identifiers and provenance fields, where provided, support tracing derived records back to the input data. Recorded events do not establish residence, authorization, legal validity, intent, or causation.{GUIDE_REPRODUCE_SECTION}
 
 # %% [markdown] tags=["data-guide:source-sheet-references", "report_internal"]
 # ## Additional source-sheet references

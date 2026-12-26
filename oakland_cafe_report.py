@@ -32,6 +32,7 @@ TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "analysis-cafe"
 AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
+REPRODUCE_PUBLICATION = ""  # the published run the guide tells readers to reproduce; the runner sets it from [storage] guide_location
 
 
 # %%
@@ -78,6 +79,7 @@ from deportation.config import (
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
+from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -1719,6 +1721,8 @@ report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 
 # %%
 INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide below
+GUIDE_REPRODUCE_REF = "reproduce-v2"  # the tag of this repository that holds the hosted script
+GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)  # "" unless the run was given a publication
 
 # %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods and source records
@@ -1765,9 +1769,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 #
 # A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order. Source-flagged duplicates are excluded, but repeated facility visits remain. Later facilities may be outside {COUNTY_NAME}. The diagram shows at most three detention stints, while the outcome table follows complete recorded journeys, including outcomes beyond that limit. Outcomes use the recorded departure, open-record, and release/transfer fields, with an unknown ending when the fields do not support a clearer label. These are administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
 #
-# **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `{DETAINER_REQUESTS_TABLE}` for facility selection, criminality, and dispositions; `{ARRESTS_TABLE}` for county and jail classification and journey summaries; `{DETENTION_STINTS_TABLE}` for linked facility visits; and `{ARREST_DETAINER_MATCHES_TABLE}` for candidate comparisons. The paired definitions and derivations documents explain each field. Counts describe recorded events and do not establish legal validity, intent, residence, or causation.
-#
-#
+# **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `{DETAINER_REQUESTS_TABLE}` for facility selection, criminality, and dispositions; `{ARRESTS_TABLE}` for county and jail classification and journey summaries; `{DETENTION_STINTS_TABLE}` for linked facility visits; and `{ARREST_DETAINER_MATCHES_TABLE}` for candidate comparisons. The paired definitions and derivations documents explain each field. Counts describe recorded events and do not establish legal validity, intent, residence, or causation.{GUIDE_REPRODUCE_SECTION}
 
 # %% [markdown] tags=["data-guide:source-sheet-references", "report_internal"]
 # ## Additional source-sheet references
