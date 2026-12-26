@@ -30,6 +30,7 @@ TEMPLATE_NOTEBOOK_PATH = None  # the .ipynb being executed
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "analysis-macomb"
 AUTOMATED_RUN = False  # True when executed by a snapshot, False in an interactive session
+REPRODUCE_PUBLICATION = ""  # the published run the guide tells readers to reproduce; the runner sets it from [storage] guide_location
 
 
 # %%
@@ -77,6 +78,7 @@ from deportation.config import (
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
+from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
@@ -1586,6 +1588,8 @@ print(_example_tsv.splitlines()[0])
 
 # %%
 INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide below
+GUIDE_REPRODUCE_REF = "reproduce-v2"  # the tag of this repository that holds the hosted script
+GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)  # "" unless the run was given a publication
 
 # %% [markdown] tags=["markdown-template:macomb-guide-methods", "data-guide:methods", "report_internal"]
 # ## Methods and source records
@@ -1632,7 +1636,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 #
 # **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use Macomb County Jail when the arrest landmark names the jail, otherwise the recorded city, or Unknown when neither is available. A matched detainer does not determine the starting location. City-only starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted county arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities may be outside Macomb County. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `macomb_arrests` and `macomb_detention_stints`, including source coordinates, facility codes, and timestamps.
 #
-# **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `macomb_detainer_requests` for facility selection and dispositions, `macomb_arrests` for county and jail classification, and `macomb_arrest_detainer_matches` for candidate arrest-detainer comparisons. The notebook records the facility and geographic references used for these choices.
+# **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `macomb_detainer_requests` for facility selection and dispositions, `macomb_arrests` for county and jail classification, and `macomb_arrest_detainer_matches` for candidate arrest-detainer comparisons. The notebook records the facility and geographic references used for these choices.{GUIDE_REPRODUCE_SECTION}
 
 # %%
 # All six Macomb County questions have completed report entries by this point.
