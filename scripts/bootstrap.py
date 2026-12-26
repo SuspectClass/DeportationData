@@ -2,7 +2,7 @@
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
 # Local changes (docs/VENDORED_FEATURES.md): inputs the data publication records as links (a `url`, no Drive `id`) are
 # downloaded from that URL and checked against their hash; `data/input_sources.csv` is fetched when it is published
-# (a run will not start without it); the "code too old" check looks for this project's flat `deportation/labels.py`.
+# (a run will not start without it); no "code too old to rerun" check (the template's looked for `src/*/labels.py`).
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
@@ -395,11 +395,6 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         print("\nSetup successful")
         print(lines(*setup))
         return 0
-    if not (code / "deportation" / "labels.py").is_file():
-        print("\nThis run was made from code older than this script can rerun (its `poe reproduce` does not print "
-              "its own result), so it was not rerun", file=sys.stderr)
-        print(lines(*setup), file=sys.stderr)
-        return 2
     print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
     print("\nRun log:", flush=True)
     return int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)  # it ends with the result

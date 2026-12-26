@@ -47,7 +47,7 @@ def world(tmp_path):
     repo.mkdir()
     (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m deportation.reproduce run"\n')
     (repo / "deportation").mkdir()
-    (repo / "deportation" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
+    (repo / "deportation" / "reproduce.py").write_text("")
     git(repo, "init", "-q")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the code")
@@ -212,20 +212,6 @@ def test_an_unsafe_path_in_a_publication_is_refused(world, capsys):
     assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
     assert "unsafe path" in capsys.readouterr().err
     assert not (world.tmp / "escape.txt").exists()
-
-
-def test_code_whose_reproduce_does_not_print_its_own_result_is_set_up_but_not_rerun(world, capsys):
-    git(world.repo, "rm", "-q", "deportation/labels.py")
-    git(world.repo, "commit", "-q", "-m", "before labelled output")
-    manifest = json.loads(world.drive["manifest.json"])
-    manifest["git"]["commit"] = git(world.repo, "rev-parse", "HEAD")
-    raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
-    publication = json.loads(world.drive["publication.json"])
-    publication["manifest_sha256"] = sha256_hex(raw)
-    next(f for f in publication["files"] if f["path"] == "manifest.json")["sha256"] = sha256_hex(raw)
-    drive = {**world.drive, "manifest.json": raw, "publication.json": json.dumps(publication).encode()}
-    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 2
-    assert "older than this script can rerun" in capsys.readouterr().err
 
 
 def test_a_web_page_instead_of_a_file_is_taken_to_mean_it_is_not_shared(world, capsys):
