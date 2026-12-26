@@ -33,11 +33,14 @@ The analysis queries the five core Parquet datasets located in `../parquet`:
 
 ## Obtaining and placing input data
 
-Download the processed ICE files from the [Deportation Data Project ICE data
-page](https://deportationdata.org/data/processed/ice). The page provides a
-Parquet download (usually as a ZIP archive), and links to the [ICE core data
-codebook](https://deportationdata.org/docs/ice/codebook.html). Unzip the five
-files listed above into:
+The five files are the processed ICE files from the [Deportation Data Project ICE data
+page](https://deportationdata.org/data/processed/ice), which also links to the [ICE core data
+codebook](https://deportationdata.org/docs/ice/codebook.html). The runs recorded here read the files published in the
+project's GitHub repository `deportationdata/ice` at commit `8cbd27c8ef60504f7de39d8380506250313f4f32`
+(`data/<file>`, "fix dates issue", 2026-09-10). Each is a `type = link` row in `data/input_sources.csv` (see below) with
+that commit-pinned URL and the file's SHA-256, so `poe data pull` fetches them and checks every byte, and a file is not
+stored in the Google Drive data publication. To use them by hand instead, or to try a newer release, put the five
+files into:
 
 ```text
 <data folder>/parquet/
