@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ..link_download import Opener, download
 from ..run_manifest import file_digest
 from ..unredacted import MARKER, unredacted_inputs
 from .base import Storage, normalize_path, sha256_hex
@@ -170,8 +171,12 @@ def version_matching(storage: Storage, inputs: dict[str, str]) -> str:
                        f"the newest version differs in: {shown}")
 
 
-def pull_data(storage: Storage, destination: Path, *, version: str | None = None) -> DataPullResult:
+def pull_data(storage: Storage, destination: Path, *, version: str | None = None, opener: Opener | None = None,
+              say: Callable[[str], None] | None = None) -> DataPullResult:
     """Fetch the published data (or an earlier `version` of it) into a new or empty folder, every file checked.
+
+    A file recorded as a link (a `url`) is downloaded from there instead of read from the location; `opener` is how
+    (the default is a plain https download) and `say` hears each one before it starts.
 
     The files are collected beside the destination and moved into place only when all of them
     check out, so a failure leaves nothing behind.
@@ -185,6 +190,14 @@ def pull_data(storage: Storage, destination: Path, *, version: str | None = None
         total = 0
         for record in publication["files"]:
             path = normalize_path(record["path"])
+            if "url" in record:
+                if say:
+                    say(f"downloading {path} ({record.get('size', 0) / 1_000_000:,.1f} MB) from {record['url']}")
+                try:
+                    total += download(record["url"], partial / path, record["sha256"], opener=opener)
+                except (ValueError, OSError) as error:
+                    raise PublishError(f"Cannot pull; nothing was kept: {path}: {error}") from error
+                continue
             data = storage.read(path, record["version"] if version is not None else None)  # an earlier publication
             if sha256_hex(data) != record["sha256"]:                                       # names each file's version
                 raise PublishError(f"Cannot pull; nothing was kept: {path} differs from the data publication")

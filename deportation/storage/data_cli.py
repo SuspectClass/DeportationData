@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
             if manifest is None:
                 raise PublishError(f"Not a pulled publication (no {MANIFEST}): {args.publication}")
             version = version_matching(storage, manifest["inputs"])
-        pulled = pull_data(storage, destination, version=version)
+        pulled = pull_data(storage, destination, version=version, say=lambda line: print(line, file=sys.stderr))
         labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Data", destination),
                     ("Files", f"{pulled.files} ({pulled.bytes:,} bytes), every file matched its published hash"))
         return 0

@@ -298,3 +298,47 @@ def test_a_link_without_an_https_url_is_refused_and_nothing_is_written(project, 
     assert run(project, "push", "--yes") == 1
     assert "b.csv is a link, so its download link must be an https:// URL" in capsys.readouterr().err
     assert not (tmp_path / "published").exists()
+
+
+def served(content):
+    """An opener serving `content[url]` that records what was asked."""
+    import io
+    asked = []
+
+    def open_it(url):
+        asked.append(url)
+        return io.BytesIO(content[url])
+    open_it.asked = asked
+    return open_it
+
+
+def test_pull_downloads_a_link_checked_and_reads_the_rest_from_the_location(project, capsys, tmp_path, monkeypatch):
+    from deportation import link_download
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    opener = served({"https://example.org/b.csv": b"b,2\n"})
+    monkeypatch.setattr(link_download, "open_url", opener)
+    capsys.readouterr()
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
+    assert (tmp_path / "pulled/a.csv").read_text() == "a,1\n" and (tmp_path / "pulled/b.csv").read_text() == "b,2\n"
+    assert opener.asked == ["https://example.org/b.csv"]
+    assert "downloading b.csv" in capsys.readouterr().err
+
+
+def test_a_link_that_serves_other_bytes_leaves_nothing_behind(project, capsys, tmp_path, monkeypatch):
+    from deportation import link_download
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    monkeypatch.setattr(link_download, "open_url", served({"https://example.org/b.csv": b"CHANGED"}))
+    with pytest.raises(PublishError, match="Cannot pull; nothing was kept: b.csv: what https://example.org/b.csv serves now"):
+        pull_data(LocalStorage(tmp_path / "published" / "source-data"), tmp_path / "pulled2")
+    assert not (tmp_path / "pulled2").exists() and not list(tmp_path.glob(".pulled2-partial-*"))
+
+
+def test_pulling_for_a_publication_finds_data_that_includes_a_link(project, capsys, tmp_path, monkeypatch):
+    from deportation import link_download
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    monkeypatch.setattr(link_download, "open_url", served({"https://example.org/b.csv": b"b,2\n"}))
+    assert run(project, "pull", "--for-publication", str(project / "exports" / "demo"), "--to", str(tmp_path / "pulled3")) == 0
+    assert (tmp_path / "pulled3/b.csv").is_file()
