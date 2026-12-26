@@ -7,6 +7,9 @@ you replace the file. A run refuses an input with no row, and an input whose byt
 a silently changed download cannot slip in. The columns are:
 
     source_file    the path under the input root, as the manifest names it (parquet/arrests-latest.parquet)
+    type           "stored" (or blank): the file lives in the data folder and is published with it. "link": the file is
+                   too large or not ours to store, so it is fetched again from `download_url` (which must then be an
+                   https link, and the sha256 says what the download must be)
     release        which release or version of the source this is, in words
     download_url   where the file itself is downloaded from (blank for a file made by hand)
     landing_url    the page that links to it
@@ -26,7 +29,8 @@ from pathlib import Path
 from .run_manifest import read_manifest, write_manifest
 
 SOURCES_FILE = "data/input_sources.csv"  # under the input root, with the other hand-maintained files
-COLUMNS = ["source_file", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "notes", "sha256"]  # the known ones
+TYPES = ("stored", "link")
+COLUMNS = ["source_file", "type", "release", "download_url", "landing_url", "captured_utc", "capture_basis", "notes", "sha256"]  # the known ones
 REQUIRED = ["source_file", "capture_basis", "sha256"]  # the rest are optional and default to blank
 
 
@@ -72,6 +76,11 @@ def describe(input_root: Path, recorded: dict[str, str]) -> list[dict[str, str]]
             raise ValueError(f"{name} is not the file {SOURCES_FILE} describes (its row says "
                              f"{row['sha256'][:12] or 'no hash'}, the file is {digest[:12]}): if you replaced it on "
                              "purpose, update its row, with where the new file came from")
+        row["type"] = row["type"] or "stored"
+        if row["type"] not in TYPES:
+            raise ValueError(f"{SOURCES_FILE}: type for {name} is {row['type']!r}; use {' or '.join(TYPES)} (or leave it blank for stored)")
+        if row["type"] == "link" and not row["download_url"].startswith("https://"):
+            raise ValueError(f"{SOURCES_FILE}: {name} is a link, so its download_url must be an https:// link")
         if not row["capture_basis"]:
             raise ValueError(f"{SOURCES_FILE}: {name} has no capture_basis; say how you know where it came from "
                              "(even \"made by hand\")")
