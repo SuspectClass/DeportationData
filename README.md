@@ -515,7 +515,14 @@ note naming the commit and the `git switch --detach <commit>` that would rerun t
 this code still reproduces the publication. If the rerun differs or anything fails, nothing is deleted. Otherwise the pulled copy and
 the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` or `--dir` is given. The rerun doubles
 the time of the report. Tried by hand on all three reports (Pax, Oakland, Macomb): identical, apart from timestamps inside
-Office files. Anyone else also needs the input files; see issue #38.
+Office files.
+
+**The input data.** If the publication says where its data is published (the publication location names a data location
+with `data = "<location>"` in `config/reports.local.toml`, and `poe data push` was run for it first), `reproduce-published`
+also pulls that data, the stored files from the data location and the links from their pinned URLs, every file checked,
+into a new folder beside the pulled copy (`<pulled copy>-data`), and the rerun reads it instead of your data folder. An
+identical result then shows that the publication stands on its own. The pulled data is deleted with the rest unless
+`--keep` or `--dir` is given. A publication that names no data location reads your data folder, and says so.
 
 `poe checkout-run <pulled folder>` is the template's command for a publication made at another commit. It **moves
 this checkout** to that commit (detached) and **syncs the installed packages to that commit's lockfile**, which

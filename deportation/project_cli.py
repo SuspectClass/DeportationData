@@ -209,6 +209,10 @@ def build_and_publish(argv: list[str]) -> int:
 def reproduce_published(argv: list[str]) -> int:
     """Pull a publication back and rerun its report from this checkout, and compare.
 
+    If the publication says where its input data is published, that data is pulled too, into a new folder beside the
+    pulled copy, and the rerun reads it instead of this checkout's data folder; so an identical result shows that the
+    publication stands on its own. A publication that does not say reads this checkout's data folder, with a note.
+
     Best from the commit that made the publication; from another it still runs (with a note saying what to do to rerun
     the exact code) and shows whether this code reproduces it. The checkout is never moved. Nothing is deleted if
     the rerun differs or anything fails, so it can be looked at; with an identical result the pulled copy and the
@@ -240,14 +244,20 @@ def reproduce_published(argv: list[str]) -> int:
     reruns = root / "exports" / "reproduced"
     before = set(reruns.iterdir()) if reruns.is_dir() else set()
     keep = args.keep or bool(args.dir)
+    data_dir = pulled.with_name(pulled.name + "-data")  # used only if the publication says where its data is
+    if data_dir.exists():
+        print(f"error: {data_dir} exists; choose another folder or remove it", file=sys.stderr)
+        return 2
 
     def finish(code: int) -> int:
         made = (set(reruns.iterdir()) if reruns.is_dir() else set()) - before
+        data = [data_dir] if data_dir.exists() else []
         if code == 0 and not keep:
-            for folder in [pulled, *made]:
+            for folder in [pulled, *data, *made]:
                 shutil.rmtree(folder, ignore_errors=True)
             return 0
-        print(f"Kept: the pulled copy {pulled}" + "".join(f"; the rerun {folder}" for folder in sorted(made)), file=sys.stderr if code else sys.stdout)
+        print(f"Kept: the pulled copy {pulled}" + "".join(f"; the pulled data {folder}" for folder in data)
+              + "".join(f"; the rerun {folder}" for folder in sorted(made)), file=sys.stderr if code else sys.stdout)
         return code
 
     code = main(["publications", *shared, "--report", report, "pull", "--from", args.source, "--to", str(pulled)])
@@ -264,10 +274,33 @@ def reproduce_published(argv: list[str]) -> int:
               + ". The rerun uses this checkout's code, so a difference may come from changes since. To rerun the exact code "
               f"instead: `git switch --detach {str(published)[:8]}` (your branch is untouched; `git switch -` returns) and run "
               "this again. This checkout was not moved.", file=sys.stderr)
-    code = main(["reproduce", "run", str(pulled), *force])
+    pointer = (json.loads((pulled / "publication.json").read_text()) if (pulled / "publication.json").is_file() else {}).get("data")
+    if pointer:
+        code = main(["data", *shared, "--report", report, "pull", "--from", pointer["url"], "--for-publication", str(pulled),
+                     "--to", str(data_dir)])
+        if code != 0:
+            return finish(code)
+        code = rerun_on_pulled_data(pulled, data_dir, root, force=bool(force))
+    else:
+        print("note: this publication does not say where its input data is published, so the rerun reads this checkout's "
+              "data folder; that shows the code reproduces it, not that the publication stands on its own.", file=sys.stderr)
+        code = main(["reproduce", "run", str(pulled), *force])
     if code != 0:
         print("error: the rerun differs from the publication, or failed; see above", file=sys.stderr)
     return finish(code)
+
+
+def rerun_on_pulled_data(pulled: Path, data_dir: Path, root: Path, *, force: bool) -> int:
+    """`reproduce run`, reading the inputs from `data_dir` (the data the publication points to) and not from the checkout."""
+    try:
+        manifest = compare.sealed_manifest(pulled.resolve())
+        adapter = reproduce.SnapshotAdapter(root, manifest["report_config"], manifest["report_id"], read_defaults=False)
+        adapter.configure_input_dir(data_dir)
+        return reproduce.reproduce(pulled, project_root=root, force=force, adapter=adapter,
+                                   run=lambda directory, **options: runner.execute(directory, input_root=data_dir, **options))
+    except compare.CompareError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
 
 
 def run_template_cli(argv: list[str]) -> int:
