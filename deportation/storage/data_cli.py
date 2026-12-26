@@ -87,6 +87,10 @@ def main(argv: list[str] | None = None) -> int:
             links = {name: info.get("download_url", "") for name, info in (manifest.get("input_sources") or {}).items()
                      if info.get("type") == "link"}
             sources_file = data_dir / input_sources.SOURCES_FILE  # published too: a run will not start without it
+            if sources_file.is_file() and "input_sources" not in manifest:
+                raise PublishError(f"{run} was sealed before runs recorded where their inputs came from, so it does not say "
+                                   "which are links: pushing it would upload every input, large ones included. "
+                                   "Run the report again, then push.")
             files = plan_data(data_dir, [*files_of_run(manifest, data_dir), *([sources_file] if sources_file.is_file() else [])], links)
             megabytes = sum(f.size for f in files if f.url is None) / 1_000_000
             n_links = sum(f.url is not None for f in files)
