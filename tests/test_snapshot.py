@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and one regex (`(?s)` in the failing-git test, so it passes when TMPDIR is on another volume; issue #33).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot.py
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
 import io
@@ -920,7 +920,7 @@ def test_git_not_installed_is_recorded_as_unavailable(project,monkeypatch):
 
 def test_a_failing_git_stops_the_capture_with_its_message_unless_skipped(project,capsys):
     (project/'.git').mkdir()  # a directory that is not a valid repository: git itself fails
-    with pytest.raises(RuntimeError,match=r'git rev-parse.*failed.*--no-git'):
+    with pytest.raises(RuntimeError,match=r'(?s)git rev-parse.*failed.*--no-git'):
         capture(project)
     assert not (project/'.snapshots/first').exists()
     prefix=['--project-root',str(project)]
