@@ -111,11 +111,11 @@ def test_the_table_is_listed_among_the_inputs_with_its_hash_and_needs_a_manifest
     out = tmp_path / "exports"
     out.mkdir()
     write_manifest(out, {"status": "unsealed", "inputs": {"parquet/a.parquet": "a" * 64}})
-    input_sources.add_to_inputs(out, tmp_path)
+    input_sources.record_table_as_input(out, tmp_path)
     assert read_manifest(out)["inputs"] == {"parquet/a.parquet": "a" * 64,
                                             "data/input_sources.csv": file_digest(sources_path(tmp_path))}
     with pytest.raises(RuntimeError, match="no manifest"):
-        input_sources.add_to_inputs(tmp_path / "nowhere", tmp_path)
+        input_sources.record_table_as_input(tmp_path / "nowhere", tmp_path)
 
 
 # -- the list of inputs for the guide -------------------------------------------------------------------------------
