@@ -1,5 +1,8 @@
 # Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
+# Local changes (docs/VENDORED_FEATURES.md): inputs the data publication records as links (a `url`, no Drive `id`) are
+# downloaded from that URL and checked against their hash; no "code too old to rerun" check (the template's looked for
+# `src/*/labels.py`, which a flat package never has).
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
@@ -106,6 +109,7 @@ class Source:
     url: str
     opener: Opener = open_url
     token: str | None = None
+    google: bool = True  # False for a link: a file downloaded from its own address, not from Drive
 
     def download(self, file_id: str, destination: Path | None, sha256: str | None,
                  on_bytes: Callable[[int], None] | None = None) -> bytes:
@@ -141,6 +145,9 @@ class Source:
         if sha256 is not None and hasher.hexdigest() != sha256:
             if part:
                 part.unlink(missing_ok=True)
+            if not self.google:
+                raise Failure(f"{file_id} is not the file the run read (its sha256 differs), so it has changed since "
+                              "the run was made.")
             raise Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
                           "Google limits downloads of popular files; try again in a while.")
         if part and destination:
@@ -148,6 +155,8 @@ class Source:
         return b"".join(kept)
 
     def refused(self, file_id: str, code: int) -> Failure:
+        if not self.google:
+            return Failure(f"Downloading {file_id} failed: HTTP {code}")
         if self.token and code == 401:
             return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} (they last an hour); "
                            "get a new one.")
@@ -248,11 +257,19 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
 
 
 def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destination: Path, *, source: Source) -> None:
-    """The input files, each checked against the manifest's sha256, in `destination`."""
+    """The input files, each checked against the manifest's sha256, in `destination`. A file the data publication
+    records as a link (it has a `url`, not a Drive `id`) is downloaded from that address."""
     total = sum(held[name]["size"] for name in inputs)
     bar = Bar(f"Downloading the input data ({len(inputs)} files, {megabytes(total)})", total)
     for name, digest in sorted(inputs.items()):
-        source.download(held[name]["id"], destination / safe_path(name), digest, bar.advance)
+        record = held[name]
+        if "id" in record:
+            source.download(record["id"], destination / safe_path(name), digest, bar.advance)
+        elif record.get("url"):
+            Source(record["url"], source.opener, None, google=False).download(
+                record["url"], destination / safe_path(name), digest, bar.advance)
+        else:
+            raise Failure(f"The published data has neither a file nor a link for {name}")
     bar.finish()
 
 
@@ -373,11 +390,6 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         print("\nSetup successful")
         print(lines(*setup))
         return 0
-    if not any((code / "src").glob("*/labels.py")):
-        print("\nThis run was made from code older than this script can rerun (its `poe reproduce` does not print "
-              "its own result), so it was not rerun", file=sys.stderr)
-        print(lines(*setup), file=sys.stderr)
-        return 2
     print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
     print("\nRun log:", flush=True)
     return int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)  # it ends with the result
