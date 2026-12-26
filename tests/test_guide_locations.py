@@ -1,4 +1,4 @@
-"""A report names its own guide location in `[[reports]]`, and `reports.local.toml` may change it; project-written."""
+"""A report names its own guide location in its `[reports.<id>]` table, and `reports.local.toml` may change it; project-written."""
 
 import pytest
 
@@ -14,7 +14,7 @@ def configured(project, guide_location=None, local=""):  # noqa: F811
     """The config with two locations; the demo report names `guide_location` when given; `local` is reports.local.toml."""
     config = with_config(project, LOCATIONS)
     if guide_location:
-        config.write_text(config.read_text().replace('id = "demo"\n', f'id = "demo"\nguide_location = "{guide_location}"\n', 1))
+        config.write_text(config.read_text().replace("[reports.demo]\n", f'[reports.demo]\nguide_location = "{guide_location}"\n', 1))
     (config.parent / "reports.local.toml").write_text(local)
     return config
 
@@ -27,24 +27,24 @@ def test_a_report_names_its_own_guide_location(project):  # noqa: F811
 
 
 def test_the_local_file_may_change_a_reports_guide_location(project):  # noqa: F811
-    config = configured(project, "official", '[[reports]]\nid = "demo"\nguide_location = "second"\n')
+    config = configured(project, "official", '[reports.demo]\nguide_location = "second"\n')
     assert guide.guide_location(config, "demo") == "second"
     assert guide.guide_publication(config, project, "demo").endswith("/published/second/publication.json")
 
 
-def test_a_local_entry_for_another_report_leaves_this_one_alone(project):  # noqa: F811
-    config = configured(project, "official", '[[reports]]\nid = "demo"\n')
+def test_a_local_table_without_the_key_leaves_the_tracked_value(project):  # noqa: F811
+    config = configured(project, "official", "[reports.demo]\n")
     assert guide.guide_location(config, "demo") == "official"
 
 
 def test_the_local_file_may_change_nothing_else_of_a_report(project):  # noqa: F811
-    config = configured(project, "official", '[[reports]]\nid = "demo"\nsource = "elsewhere.py"\n')
+    config = configured(project, "official", '[reports.demo]\nsource = "elsewhere.py"\n')
     with pytest.raises(LocationError, match="may change only guide_location of a report, not source"):
         guide.guide_location(config, "demo")
 
 
-def test_a_local_entry_for_a_report_that_does_not_exist_is_refused(project):  # noqa: F811
-    config = configured(project, "official", '[[reports]]\nid = "dmeo"\nguide_location = "second"\n')
+def test_a_local_table_for_a_report_that_does_not_exist_is_refused(project):  # noqa: F811
+    config = configured(project, "official", '[reports.dmeo]\nguide_location = "second"\n')
     with pytest.raises(LocationError, match="names report 'dmeo', which is not in config/reports.toml"):
         guide.guide_location(config, "demo")
 
