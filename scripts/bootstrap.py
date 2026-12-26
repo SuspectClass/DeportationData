@@ -1,5 +1,8 @@
 # Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
+# Local changes (docs/VENDORED_FEATURES.md): inputs the data publication records as links (a `url`, no Drive `id`) are
+# downloaded from that URL and checked against their hash; `data/input_sources.csv` is fetched when it is published
+# (a run will not start without it); the "code too old" check looks for this project's flat `deportation/labels.py`.
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
@@ -54,6 +57,7 @@ API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllD
 SIGN_IN = "Can't read the published data: Google asked for a sign-in."
 HELP_URL = "https://github.com/SuspectClass/DeportationData/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 TOKEN_VARIABLE = "GOOGLE_ACCESS_TOKEN"
+SOURCES_FILE = "data/input_sources.csv"  # where each input came from; a run of this project will not start without it
 
 TOOLS = {
     "git": "https://git-scm.com/downloads",
@@ -106,6 +110,7 @@ class Source:
     url: str
     opener: Opener = open_url
     token: str | None = None
+    google: bool = True  # False for a link: a file downloaded from its own address, not from Drive
 
     def download(self, file_id: str, destination: Path | None, sha256: str | None,
                  on_bytes: Callable[[int], None] | None = None) -> bytes:
@@ -141,6 +146,9 @@ class Source:
         if sha256 is not None and hasher.hexdigest() != sha256:
             if part:
                 part.unlink(missing_ok=True)
+            if not self.google:
+                raise Failure(f"{file_id} is not the file the run read (its sha256 differs), so it has changed since "
+                              "the run was made.")
             raise Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
                           "Google limits downloads of popular files; try again in a while.")
         if part and destination:
@@ -148,6 +156,8 @@ class Source:
         return b"".join(kept)
 
     def refused(self, file_id: str, code: int) -> Failure:
+        if not self.google:
+            return Failure(f"Downloading {file_id} failed: HTTP {code}")
         if self.token and code == 401:
             return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} (they last an hour); "
                            "get a new one.")
@@ -248,11 +258,23 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
 
 
 def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destination: Path, *, source: Source) -> None:
-    """The input files, each checked against the manifest's sha256, in `destination`."""
-    total = sum(held[name]["size"] for name in inputs)
-    bar = Bar(f"Downloading the input data ({len(inputs)} files, {megabytes(total)})", total)
-    for name, digest in sorted(inputs.items()):
-        source.download(held[name]["id"], destination / safe_path(name), digest, bar.advance)
+    """The input files, each checked against the manifest's sha256, in `destination`. A file the data publication
+    records as a link (it has a `url`, not a Drive `id`) is downloaded from that address. `data/input_sources.csv`
+    comes too when it is published, checked against the data publication's hash (the manifest does not list it)."""
+    wanted = dict(inputs)
+    if SOURCES_FILE in held and SOURCES_FILE not in wanted:
+        wanted[SOURCES_FILE] = held[SOURCES_FILE]["sha256"]
+    total = sum(held[name]["size"] for name in wanted)
+    bar = Bar(f"Downloading the input data ({len(wanted)} files, {megabytes(total)})", total)
+    for name, digest in sorted(wanted.items()):
+        record = held[name]
+        if "id" in record:
+            source.download(record["id"], destination / safe_path(name), digest, bar.advance)
+        elif record.get("url"):
+            Source(record["url"], source.opener, None, google=False).download(
+                record["url"], destination / safe_path(name), digest, bar.advance)
+        else:
+            raise Failure(f"The published data has neither a file nor a link for {name}")
     bar.finish()
 
 
@@ -373,7 +395,7 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         print("\nSetup successful")
         print(lines(*setup))
         return 0
-    if not any((code / "src").glob("*/labels.py")):
+    if not (code / "deportation" / "labels.py").is_file():
         print("\nThis run was made from code older than this script can rerun (its `poe reproduce` does not print "
               "its own result), so it was not rerun", file=sys.stderr)
         print(lines(*setup), file=sys.stderr)
