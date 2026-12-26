@@ -124,3 +124,41 @@ def record(exports: Path, rows: list[dict[str, str]]) -> None:
     manifest["input_sources"] = {row["source_file"]: {column: row[column] for column in COLUMNS if column not in ("source_file", "sha256")}
                                  for row in rows}
     write_manifest(Path(exports), manifest)
+
+
+def _sentence(text: str) -> str:
+    """`text` as a sentence: it ends with a full stop, or a mark that already ends one."""
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+def markdown_list(input_root: Path, names: list[str]) -> str:
+    """A Markdown list saying where each of the inputs `names` came from, for the guide: one item per input, by title,
+    with only the columns that have something in them. `notes` and `capture_basis` stay out of it (they are for the
+    owner and the manifest), and so does the hash. An input with no row is listed as such, not left out."""
+    rows = load(input_root)
+    items = []
+    for name in sorted(names, key=lambda name: ((rows.get(name) or {}).get("title") or name).lower()):
+        row = rows.get(name)
+        if row is None:
+            items.append(f"- `{name}`: no entry in `{SOURCES_FILE}` says where it came from.")
+            continue
+        head = f"- **{row['title']}** (`{name}`)" if row["title"] else f"- `{name}`"
+        parts: list[str] = []
+        if row["description"]:
+            parts.append(_sentence(row["description"]))
+        origin = "; ".join(part for part in (row["publisher"], row["release"]) if part)
+        if origin:
+            parts.append(_sentence(f"Source: {origin}"))
+        if row["captured_utc"]:
+            parts.append(f"Obtained on {row['captured_utc'][:10]}.")
+        links = [f"[{label}]({row[column]})" for label, column in (("download", "download_url"), ("source page", "landing_url")) if row[column]]
+        if links:
+            parts.append("Links: " + ", ".join(links) + ".")
+        if row["processing"]:
+            parts.append("Processing: " + _sentence(row["processing"]))
+        if row["license"]:
+            parts.append("Terms: " + _sentence(row["license"]))
+        items.append(f"{head}: {' '.join(parts)}" if parts else head + ".")
+    return "\n".join(items)
+

@@ -116,3 +116,53 @@ def test_the_table_is_listed_among_the_inputs_with_its_hash_and_needs_a_manifest
                                             "data/input_sources.csv": file_digest(sources_path(tmp_path))}
     with pytest.raises(RuntimeError, match="no manifest"):
         input_sources.add_to_inputs(tmp_path / "nowhere", tmp_path)
+
+
+# -- the list of inputs for the guide -------------------------------------------------------------------------------
+
+def table(root, *rows):
+    sources_path(root).write_text("\n".join([",".join(COLUMNS), *rows]) + "\n")
+
+
+def full_row(name, **changes):
+    values = {"source_file": name, "type": "", "title": "ICE detainer requests", "publisher": "Deportation Data Project",
+              "description": "Records of ICE detainer requests", "release": "September 2026 processing",
+              "download_url": "https://example.org/d.parquet", "landing_url": "https://example.org/page",
+              "captured_utc": "2026-09-19T15:55:47+00:00", "capture_basis": "an internal basis", "processing": "",
+              "license": "CC0 1.0", "notes": "an internal note", "sha256": "d" * 64, **changes}
+    assert list(values) == COLUMNS
+    return ",".join(values.values())
+
+
+def test_the_guide_list_has_one_item_per_input_with_what_is_known_and_none_of_the_internal_columns(tmp_path):
+    table(tmp_path, full_row("parquet/d.parquet"))
+    assert input_sources.markdown_list(tmp_path, ["parquet/d.parquet"]) == (
+        "- **ICE detainer requests** (`parquet/d.parquet`): Records of ICE detainer requests. "
+        "Source: Deportation Data Project; September 2026 processing. "
+        "Obtained on 2026-09-19. Links: [download](https://example.org/d.parquet), [source page](https://example.org/page). "
+        "Terms: CC0 1.0.")
+    assert "internal" not in input_sources.markdown_list(tmp_path, ["parquet/d.parquet"]) and "ddd" not in input_sources.markdown_list(tmp_path, ["parquet/d.parquet"])
+
+
+def test_blank_columns_are_left_out_and_processing_is_said_when_there_is_some(tmp_path):
+    table(tmp_path, full_row("data/m.csv", title="", publisher="", release="", description="", download_url="", landing_url="",
+                             captured_utc="", license="", processing="Edited by hand"))
+    assert input_sources.markdown_list(tmp_path, ["data/m.csv"]) == "- `data/m.csv`: Processing: Edited by hand."
+
+
+def test_items_are_sorted_by_title_and_an_input_with_no_row_is_listed_as_such(tmp_path):
+    table(tmp_path, full_row("b.csv", title="Zebra file"), full_row("a.csv", title="alpha file"))
+    items = input_sources.markdown_list(tmp_path, ["b.csv", "missing.csv", "a.csv"]).splitlines()
+    assert [line.split("`")[1] if line.startswith("- `") else line.split("**")[1] for line in items] == ["alpha file", "missing.csv", "Zebra file"]  # by title, or by name when there is none
+    assert items[1] == "- `missing.csv`: no entry in `data/input_sources.csv` says where it came from."
+
+
+def test_a_description_that_already_ends_in_a_full_stop_does_not_get_a_second(tmp_path):
+    table(tmp_path, full_row("a.csv", description="Already a sentence.", release="", publisher="", download_url="",
+                             landing_url="", captured_utc="", license=""))
+    assert input_sources.markdown_list(tmp_path, ["a.csv"]) == "- **ICE detainer requests** (`a.csv`): Already a sentence."
+
+
+def test_links_are_listed_without_a_date_when_none_was_recorded(tmp_path):
+    table(tmp_path, full_row("a.csv", captured_utc="", description="", publisher="", release="", license="", landing_url=""))
+    assert input_sources.markdown_list(tmp_path, ["a.csv"]) == "- **ICE detainer requests** (`a.csv`): Links: [download](https://example.org/d.parquet)."
