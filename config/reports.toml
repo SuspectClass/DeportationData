@@ -34,6 +34,25 @@ output_root = "../exports"
 required_templates = []
 guide_location = "macomb"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
+# The production publication locations, by name, with the report each holds and the location that holds its input data
+# (`poe data push`). Only names go here: each location's Drive folder (`url = "gdrive:<folder id>"`) is in the untracked
+# config/reports.local.toml, which must define all six; test locations are local too. A report's guide names its location
+# with `guide_location` above.
+[locations.macomb]
+mode = "update"
+report = "analysis-macomb"
+data = "macomb-data"
+
+[locations.pax]
+mode = "update"
+report = "analysis-1"
+data = "pax-data"
+
+[locations.oakland]
+mode = "update"
+report = "analysis-cafe"
+data = "oakland-data"
+
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
 [snapshot]
