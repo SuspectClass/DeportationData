@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/run_manifest.py
 """The manifest that says how trustworthy a report output directory is.
 
@@ -13,7 +13,7 @@ A report's outputs live in ``<output_root>/<report id>/`` and are overwritten in
   manifest, holding only the input files it read (``input_files.InputFiles``); the runner's
   seal reads those and replaces it with the real manifest.
 
-Imports nothing else from this package, so any writer can mark a directory mixed.
+Imports nothing else from this package but `ignore_patterns` (which imports nothing), so any writer can mark a directory mixed.
 """
 from datetime import datetime, timezone
 import hashlib
@@ -22,6 +22,8 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+
+from .ignore_patterns import matches_ignore_patterns
 
 MANIFEST_FILE = "manifest.json"
 FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
@@ -89,7 +91,7 @@ def publish_files(produced_dir: Path, destination: Path, previous: dict | None) 
     the directory is left alone (see ``unlisted_files``). A failed run's leftovers go too.
     """
     produced = {path.relative_to(produced_dir).as_posix(): file_digest(path)
-                for path in sorted(produced_dir.rglob("*")) if path.is_file()}
+                for path in sorted(produced_dir.rglob("*")) if path.is_file() and not matches_ignore_patterns(path)}
     destination.mkdir(parents=True, exist_ok=True)
     for name in (previous or {}).get("artifacts", {}):
         if name not in produced:
@@ -108,4 +110,5 @@ def publish_files(produced_dir: Path, destination: Path, previous: dict | None) 
 def unlisted_files(destination: Path, produced: dict[str, str]) -> list[str]:
     """Files in ``destination`` that the run did not produce (the manifest itself excepted)."""
     return sorted(path.relative_to(destination).as_posix() for path in destination.rglob("*")
-                  if path.is_file() and path.name != MANIFEST_FILE and path.relative_to(destination).as_posix() not in produced)
+                  if path.is_file() and not matches_ignore_patterns(path) and path.name != MANIFEST_FILE
+                  and path.relative_to(destination).as_posix() not in produced)
