@@ -600,16 +600,39 @@ def test_a_failed_update_puts_the_lock_back(drive, root, monkeypatch):
     assert drive.is_locked(identifier) and storage.read("new.md") == b"one"
 
 
-def test_a_file_that_cannot_be_locked_is_still_written_and_the_note_says_so(drive, root, monkeypatch, capsys):
+def test_a_file_that_cannot_be_locked_stops_the_publish_and_says_how_to_turn_locking_off(drive, root, monkeypatch):
     storage = GDriveStorage(drive, root)
 
     def refuse(file_id, locked, reason=""):
         raise StorageError("Drive refused the request for file: not allowed on this account")
 
     monkeypatch.setattr(drive, "set_lock", refuse)
-    entry = storage.write("new.md", b"one")
-    assert storage.read("new.md") == b"one" and entry.path == "new.md"
-    assert "new.md could not be locked against edits" in capsys.readouterr().err
+    with pytest.raises(StorageError, match=r"new\.md was written but could not be locked.*`lock = false`"):
+        storage.write("new.md", b"one")
+
+
+def test_a_location_with_lock_false_writes_files_that_stay_unlocked(drive, root, tmp_path, monkeypatch):
+    from deportation.storage.locations import load_locations, open_for_push
+
+    top = drive.folder("", "official")
+    config = tmp_path / "reports.toml"
+    config.write_text(f'[locations.open]\nurl = "gdrive:{top}"\nlock = false\n[locations.shut]\nurl = "gdrive:{top}"\n')
+    locations, _ = load_locations(config)
+    assert locations["open"].lock is False and locations["shut"].lock is True
+    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
+    storage, _ = open_for_push(locations["open"], tmp_path, "demo")
+    assert not drive.is_locked(storage.write("a.md", b"x").id)
+    storage, _ = open_for_push(locations["shut"], tmp_path, "demo")
+    assert drive.is_locked(storage.write("b.md", b"x").id)
+
+
+def test_lock_must_be_true_or_false(tmp_path):
+    from deportation.storage.locations import load_locations
+
+    config = tmp_path / "reports.toml"
+    config.write_text('[locations.x]\nurl = "gdrive:abc"\nlock = "no"\n')
+    with pytest.raises(LocationError, match="lock must be true or false"):
+        load_locations(config)
 
 
 def test_restore_and_delete_work_on_a_locked_file(drive, root):
