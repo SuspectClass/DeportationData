@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: a file is locked against edits (a Drive content restriction) when it is written, unlocked for an update or a delete, and `is_locked` and `set_locked` for the lock commands (docs/VENDORED_FEATURES.md).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: a file is locked against edits (a Drive content restriction) when it is written, unlocked for an update or a delete, a location may turn that off with `lock = false`, and `is_locked` and `set_locked` serve the lock commands (docs/VENDORED_FEATURES.md).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/gdrive.py
 """Google Drive as a storage host: a folder of files with Drive's revision history.
 
@@ -19,7 +19,6 @@ A location's url is `gdrive:<folder id>` or the link to a drive.google.com folde
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -60,6 +59,7 @@ class GDriveStorage(Storage):
     """The files under one Drive folder."""
 
     capabilities = frozenset({"versioning", "stable_ids", "write"})
+    lock_on_write = True  # a location's `lock = false` sets this to False
 
     def __init__(self, client: GDriveClient, folder_id: str):
         self.client = client
@@ -175,12 +175,15 @@ class GDriveStorage(Storage):
             raise StorageError(f"{path} is a Google document, which cannot be overwritten with file content")
         was_locked = _locked(item)
         if was_locked:
-            self.client.set_lock(item["id"], False)  # a locked file takes no new revision
+            self.client.set_lock(item["id"], False)
         try:
             updated = self.client.update_file(item["id"], name, data, keep=pin)
         except BaseException:
             if was_locked:
-                self._lock(path, item)  # the file did not change: put its lock back
+                try:
+                    self._lock(path, item)
+                except StorageError:
+                    pass  # the update's own error is the one to report
             raise
         return _entry(path, self._lock(path, updated))
 
@@ -199,12 +202,14 @@ class GDriveStorage(Storage):
         return True
 
     def _lock(self, path: str, item: dict[str, Any]) -> dict[str, Any]:
-        """Lock a published file against accidental edits. A file that cannot be locked is still published: say so."""
+        """Lock a published file against accidental edits, unless the location turned locking off."""
+        if not self.lock_on_write:
+            return item
         try:
             return self.client.set_lock(item["id"], True, LOCK_REASON)
         except StorageError as error:
-            print(f"note: {path} could not be locked against edits: {error}", file=sys.stderr)
-            return item
+            raise StorageError(f"{path} was written but could not be locked against edits: {error}. To publish "
+                               "here without locking, set `lock = false` for this location in config/reports.toml") from error
 
     def delete(self, path: str) -> None:
         """Move the file to Drive's trash, where its owner can still recover it."""
