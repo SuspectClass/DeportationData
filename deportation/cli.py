@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/cli.py
 """Small CLI behind Poe tasks; paths resolve relative to --project-root."""
 import argparse
@@ -9,6 +9,7 @@ import sys
 import tempfile
 from . import labels
 from .config import load_report
+from .ignore_patterns import matches_ignore_patterns
 from .storage.base import StorageError
 from .storage.guide import PARAMETER
 from .runner import clean_exports, commit_summary, execute, materialize
@@ -54,7 +55,8 @@ def _smoke(root: Path, run: Path) -> Path:
     import csv
     manifest = json.loads((run / "manifest.json").read_text())
     if manifest["status"] != "complete" or sorted(manifest["artifacts"]) != sorted(
-            str(path.relative_to(run)) for path in run.rglob("*") if path.is_file() and path.name != "manifest.json"):
+            str(path.relative_to(run)) for path in run.rglob("*")
+            if path.is_file() and path.name != "manifest.json" and not matches_ignore_patterns(path)):
         raise AssertionError("A fresh run must be complete and list exactly the files it wrote")
     with (run / "tables" / "election_summary.tsv").open() as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))

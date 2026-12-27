@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/deportation/snapshot_base.py
 """Project-independent snapshot behavior on top of the copied BaselineRunner.
 
@@ -17,7 +17,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .baseline_runner import BaselineRunner, _normalized_member
+from .baseline_runner import BaselineRunner, _normalized_member, matches_ignore_patterns  # not imported from ignore_patterns: this module imports only the runner and git_provenance (tests/test_snapshot_base.py)
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 
 
@@ -421,7 +421,8 @@ class SnapshotBase(BaselineRunner):
             for name in [*record["artifact_sha256"], *record["executed_notebooks"]]:
                 relative_name(name)
             run = destination / label
-            actual = {p.relative_to(run).as_posix(): self.sha256(p) for p in run.rglob("*") if p.is_file()}
+            actual = {p.relative_to(run).as_posix(): self.sha256(p) for p in run.rglob("*")
+                      if p.is_file() and not matches_ignore_patterns(p)}
             if actual != record["artifact_sha256"]:
                 raise ValueError(f"Snapshot artifacts/notebooks changed: {label}")
         if data["snapshot_format"] == FORMAT_PRESERVED and data["inputs"] != data["preserved"]["inputs"]:
