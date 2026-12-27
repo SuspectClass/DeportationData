@@ -3,6 +3,7 @@
 # Local changes (docs/VENDORED_FEATURES.md): inputs the data publication records as links (a `url`, no Drive `id`) are
 # downloaded from that URL and checked against their hash; no "code too old to rerun" check (the template's looked for
 # `src/*/labels.py`, which a flat package never has).
+# The note on tags below names this project's notebooks, not the template's example report.
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
@@ -27,9 +28,10 @@ manifest lists (each checked against the manifest's hash), and runs `poetry run 
 report and compares the outputs with the published ones.
 """
 
-# IF YOU CHANGE THIS FILE OR bootstrap.sh: published guides name this script by tag (reproduce-v1; see
-# GUIDE_REPRODUCE_REF in notebooks/example_report.py). Make the next tag (reproduce-v2), point the constant at it,
-# and do not move a tag a published guide uses. Readers of old guides keep the script they were published with.
+# IF YOU CHANGE THIS FILE OR bootstrap.sh: published guides name this script by tag (now reproduce-v2; see
+# GUIDE_REPRODUCE_REF in pax_report.py, oakland_cafe_report.py and macomb_county_report.py). Make the next tag
+# (reproduce-v3), point the constants at it, and do not move a tag a published guide uses. Readers of old guides keep
+# the script they were published with. A change to a comment only, like this one, needs no new tag.
 
 from __future__ import annotations
 
