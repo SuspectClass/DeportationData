@@ -1685,7 +1685,7 @@ markdown(report_faq, 'macomb-faq')
 # Copy the project-maintained Michigan aliases alongside the report outputs so
 # readers can review the exact local reference data used for place matching.
 ALIAS_EXPORT_PATH = ANALYSIS_DIR / michigan_aliases_path.name
-shutil.copy2(michigan_aliases_path, ALIAS_EXPORT_PATH)
+ALIAS_EXPORT_PATH.write_bytes(michigan_aliases_path.read_bytes())  # the bytes only: shutil.copy and copy2 also copy extended attributes (macOS quarantine marks), which on a FAT volume become a ._ sidecar file in the run
 print(f'Copied Michigan place aliases to {ALIAS_EXPORT_PATH}')
 
 # Export the validated, previewed sheets. Dates use ISO notation and source
