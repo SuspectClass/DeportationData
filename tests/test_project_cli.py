@@ -239,19 +239,20 @@ def build(root, *args):
 def test_build_and_publish_builds_the_locations_report_then_pushes_to_it(builder):
     root, calls = builder
     assert build(root, "--to", "oakland-test") == 0
-    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications"]
+    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications", "publications"]
     assert all("analysis-cafe" in call for call in calls)  # the report came from the location
     assert calls[1][calls[1].index("--output-root"):] == ["--output-root", "../exports"]
     assert calls[2][-3:] == ["push", "--to", "oakland-test"]
+    assert calls[3][-3:] == ["verify", "--at", "oakland-test"]  # then the location is checked against what was published
 
 
 def test_skip_build_only_pushes_and_dry_run_runs_nothing(builder, capsys):
     root, calls = builder
     assert build(root, "--to", "macomb-release", "--skip-build") == 0
-    assert [call[0] for call in calls] == ["publications"] and calls[0][-1] == "macomb-release"
+    assert [call[0] for call in calls] == ["publications", "publications"] and calls[0][-1] == "macomb-release"
     calls.clear()
     assert build(root, "--to", "macomb-release", "--dry-run") == 0
-    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 3
+    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 4
 
 
 def test_a_failing_step_stops_the_rest_and_says_which(builder, monkeypatch, capsys):
@@ -260,6 +261,15 @@ def test_a_failing_step_stops_the_rest_and_says_which(builder, monkeypatch, caps
     assert build(root, "--to", "macomb-test") == 3
     assert "stopped at execute" in capsys.readouterr().err
     assert [call[0] for call in calls] == ["clean-exports"]
+
+
+def test_a_location_that_differs_from_what_was_just_published_is_reported(builder, monkeypatch, capsys):
+    root, calls = builder
+    monkeypatch.setitem(COMMANDS, "publications", lambda argv: calls.append(["publications", *argv]) or (1 if "verify" in argv else 0))
+    assert build(root, "--to", "macomb-test") == 1
+    error = capsys.readouterr().err
+    assert "stopped at publications verify" in error and "differ from what was just published" in error
+    assert "stopped at publications push" not in error
 
 
 @pytest.mark.parametrize("args, change, text", [
@@ -378,11 +388,11 @@ def test_check_reproduce_runs_after_the_push_and_says_the_push_stands_if_it_fail
     root, calls = builder
     monkeypatch.setitem(COMMANDS, "reproduce-published", lambda argv: calls.append(["reproduce-published", *argv]) or 0)
     assert build(root, "--to", "oakland-test", "--check-reproduce", "--keep") == 0
-    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications", "reproduce-published"]
-    assert calls[3][-3:] == ["--from", "oakland-test", "--keep"]
+    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications", "publications", "reproduce-published"]
+    assert calls[4][-3:] == ["--from", "oakland-test", "--keep"]  # after the push and the check of the location
     calls.clear()
     assert build(root, "--to", "oakland-test", "--check-reproduce", "--dry-run") == 0
-    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 4
+    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 5
     monkeypatch.setitem(COMMANDS, "reproduce-published", lambda argv: 1)
     assert build(root, "--to", "oakland-test", "--check-reproduce") == 1
     assert "already on the location" in capsys.readouterr().err
