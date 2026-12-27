@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: a file is locked against edits (a Drive content restriction) when it is written, unlocked for an update or a delete (docs/VENDORED_FEATURES.md).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/gdrive.py
 """Google Drive as a storage host: a folder of files with Drive's revision history.
 
@@ -19,6 +19,7 @@ A location's url is `gdrive:<folder id>` or the link to a drive.google.com folde
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,7 +30,13 @@ if TYPE_CHECKING:
 
 FOLDER_CONTENT_TYPE = "application/vnd.google-apps.folder"
 GOOGLE_NATIVE_APP_PREFIX = "application/vnd.google-apps."  # Docs, Sheets, Slides: no bytes to download
+LOCK_REASON = "Published: a change makes it differ from its publication.json (poe publications rollback undoes one)"
 _GDRIVE_URL = re.compile(r"gdrive:(?P<id>[A-Za-z0-9_-]+)|https://drive\.google\.com/.*/folders/(?P<web>[A-Za-z0-9_-]+)")
+
+
+def _locked(item: dict[str, Any]) -> bool:
+    """Whether Drive reports a read-only content restriction on the file."""
+    return any(restriction.get("readOnly") for restriction in item.get("contentRestrictions") or [])
 
 
 def _usable(name: str) -> bool:
@@ -161,18 +168,37 @@ class GDriveStorage(Storage):
             item = self._item_at_path(path)
         except NotFound:
             created = self.client.create_file(self._find_or_create_folder(directory), name, data, keep=pin)
-            return _entry(path, created)
+            return _entry(path, self._lock(path, created))
         if item["mimeType"] == FOLDER_CONTENT_TYPE:
             raise StorageError(f"{path} is a folder in Drive, not a file")
         if item["mimeType"].startswith(GOOGLE_NATIVE_APP_PREFIX):
             raise StorageError(f"{path} is a Google document, which cannot be overwritten with file content")
-        return _entry(path, self.client.update_file(item["id"], name, data, keep=pin))
+        was_locked = _locked(item)
+        if was_locked:
+            self.client.set_lock(item["id"], False)  # a locked file takes no new revision
+        try:
+            updated = self.client.update_file(item["id"], name, data, keep=pin)
+        except BaseException:
+            if was_locked:
+                self._lock(path, item)  # the file did not change: put its lock back
+            raise
+        return _entry(path, self._lock(path, updated))
+
+    def _lock(self, path: str, item: dict[str, Any]) -> dict[str, Any]:
+        """Lock a published file against accidental edits. A file that cannot be locked is still published: say so."""
+        try:
+            return self.client.set_lock(item["id"], True, LOCK_REASON)
+        except StorageError as error:
+            print(f"note: {path} could not be locked against edits: {error}", file=sys.stderr)
+            return item
 
     def delete(self, path: str) -> None:
         """Move the file to Drive's trash, where its owner can still recover it."""
         item = self._item_at_path(path)
         if item["mimeType"] == FOLDER_CONTENT_TYPE:
             raise StorageError(f"{path} is a folder; only files can be deleted")
+        if _locked(item):
+            self.client.set_lock(item["id"], False)
         self.client.trash(item["id"])
 
     def pin(self, path: str, version: str) -> None:
