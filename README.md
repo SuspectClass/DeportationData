@@ -135,6 +135,19 @@ poetry sync
 
 The committed `poetry.lock` pins the resolved dependency versions. Run project
 commands with `poetry run`; there is no need to activate `.venv` manually.
+
+To drop the `poetry run` prefix and type commands as `poe execute ...`, activate
+the environment in the shell you work in:
+
+```bash
+eval $(poetry env activate)
+```
+
+The prompt then shows the environment's name, and `deactivate` leaves it. Poetry 2.x
+no longer has `poetry shell`, so this is its replacement. Activate it again in each new
+terminal, or make the shorter form permanent with a shell alias
+(`alias poe='poetry run poe'`). A worktree shares the main checkout's `.venv`
+through a symlink, so activate the environment from the checkout you are running in.
 Register the Poetry environment as a Jupyter kernel if it is not already
 available:
 
