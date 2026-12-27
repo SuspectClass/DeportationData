@@ -1,4 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change (docs/VENDORED_FEATURES.md, publish row):
+# the closing lines of push, reserve and pull also print a `Link:` to the folder (storage/links.py).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/cli.py
 """`poe publications`: publish a sealed export folder, fetch one back, and look after a location.
 
@@ -27,6 +28,7 @@ from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
+from .links import folder_link
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
 from . import reservations
@@ -222,7 +224,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     reference = storage.reference(publication.id) if publication else None
     labels.show(
         ("Exports", source),
-        ("Location", f"{location.name} ({label})" if location.name else label),
+        ("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
         ("Files", f"{len(result.written) + len(result.unchanged)} ({len(result.written)} written, "
                   f"{len(result.unchanged)} unchanged)"),
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
@@ -272,7 +274,7 @@ def run_reserve(location: Location, project_root: Path, report_id: str, config: 
     entry = reserve(storage)
     result = ("nothing to reserve: the address of a folder on this computer is known in advance" if entry is None
               else "already published" if before and not reserved else "already reserved" if before else "reserved")
-    labels.show(("Location", f"{location.name} ({label})" if location.name else label),
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
                 ("Publication", storage.reference(entry.id if entry else PUBLICATION)),
                 ("Result", result))
     return 0
@@ -282,7 +284,7 @@ def run_pull(args, location, project_root, report_id) -> int:
     storage, label = open_for_pull(location, project_root, report_id, snapshot=args.snapshot)
     version = resolve_version(storage, args.version) if args.version else None
     result = pull(storage, args.destination, version=version)
-    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Exports", args.destination),
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)), ("Exports", args.destination),
                 ("Files", f"{result.files} ({result.bytes:,} bytes), every file matched its published hash"))
     return 0
 
