@@ -517,7 +517,8 @@ poetry run poe build-and-publish --to oakland-test
 
 It first checks that the location exists and names a known report, that the Git tree is clean and that the Google
 packages and sign-in are there, so a mistake costs nothing. Then it deletes `exports/<report id>`, runs the report
-as a sealed run into it, and pushes it to the location, stopping at the first step that fails. `--dry-run` runs the
+as a sealed run into it, pushes it to the location and checks the location against what was just published
+(`verify`), stopping at the first step that fails. `--dry-run` runs the
 checks and prints the steps; `--skip-build` publishes what is already in `exports/<report id>`; `--check-reproduce`
 then pulls the publication back and reruns the report to compare (below).
 
@@ -531,6 +532,20 @@ poetry run poe publications pull --from oakland-test --to ../pulled/analysis-caf
 
 To rehearse a publication without Google, give `--to` a folder instead of a location name, for example
 `--report analysis-macomb push --to ../published-test/analysis-macomb` (then `verify --at` and `pull --from` the same folder); the same checks run.
+
+A published file can change after a push. Opening a `.docx` from the Drive folder in Google Docs and saving it
+rewrites the file in place, and the folder then no longer matches its publication: the `curl` line stops at that file
+with a hash mismatch. Check with `poe publications verify --at <location>`, which lists every file that differs, and run it
+again before you share a link. To put the files back, list the publications, take the newest one's version id (the long id
+at the end of its line) and roll back to it:
+
+```bash
+poetry run poe publications list --at oakland-test
+poetry run poe publications rollback <version id> --at oakland-test
+```
+
+`rollback` restores only the files whose content differs, from the versions the publication recorded, and writes a new
+`publication.json` that says where it was restored from. Download published files to look at them; do not open them in Drive.
 
 A push uploads only what changed (a second push prints `0 written`). It refuses a run that is `mixed`, `unclean` or
 interactive. After a push it prints the "Reproduce from nothing" line and a warning for anything that would stop that
