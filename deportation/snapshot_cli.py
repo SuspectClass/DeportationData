@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and one local change to the destination check (see 'Local change' below).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and one local change to the destination check (see 'Local change' below), and the template's `--report` for `compare` (commit 8e82072).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/snapshot_cli.py
 """snapshot: capture, review and explicitly accept reproducible report snapshots."""
 import argparse
@@ -109,6 +109,7 @@ def parser_and_commands():
         if name == "repeat":
             sub.add_argument("--baseline", type=Path, help="Compare against this snapshot instead of accepted")
         if name == "compare":
+            sub.add_argument("--report", help="Compare only this report")
             sub.add_argument("paths", nargs="*", type=Path, metavar="BASELINE CANDIDATE")
         if name == "compare":
             sub.add_argument("--output", type=Path, help="Write the HTML review here instead of beside the candidate")
@@ -156,7 +157,7 @@ def main(argv=None):
         elif args.command == "compare":
             left = resolve(args.paths[0], "accepted") if args.paths else resolve(None, "accepted")
             right = resolve(args.paths[1], "latest") if args.paths else resolve(None, "latest")
-            result = compare_and_review(adapter, left, right, args.output)
+            result = compare_and_review(adapter, left, right, args.output, only=args.report)
         else:
             with adapter.operation():
                 if args.command == "accept":
@@ -186,7 +187,7 @@ def main(argv=None):
                     if baseline is None:
                         result = {"snapshot": str(destination.resolve()), "latest": str(storage / "latest")}
                     else:
-                        result = compare_and_review(adapter, baseline, destination)
+                        result = compare_and_review(adapter, baseline, destination, only=args.report)
                     if cleanup:
                         keep = args.keep_newest if args.keep_newest is not None else adapter.cleanup_keep
                         # Only after a complete capture; anything named on the command
@@ -233,8 +234,8 @@ def input_warning(command, result):
     return "\n".join([bar, "!! INPUT FILES DIFFER", bar, what[0], *("  - " + line for line in what[1]), "", what[2], bar])
 
 
-def compare_and_review(adapter, baseline, candidate, output=None):
-    result = adapter.compare(baseline, candidate)
+def compare_and_review(adapter, baseline, candidate, output=None, only=None):
+    result = adapter.compare(baseline, candidate, only=only)
     accepted = adapter.baseline_root / "accepted"
     protected = accepted.resolve() if accepted.exists() else None
     if baseline.resolve() == candidate.resolve() or candidate.resolve() == protected:
@@ -244,7 +245,7 @@ def compare_and_review(adapter, baseline, candidate, output=None):
         directory = candidate
     output = Path.cwd() / output if output is not None and not output.is_absolute() else output
     output = output or directory / "review.html"
-    result["html"] = adapter.html_report(baseline, candidate, output)
+    result["html"] = adapter.html_report(baseline, candidate, output, result=result)
     (directory / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
 

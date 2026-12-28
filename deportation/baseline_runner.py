@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files. It also takes the template's `only`/`--report` patch for comparing one report (commit 8e82072).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/baseline_runner.py
 """Shared command-line and comparison logic for notebook baseline adapters."""
 
@@ -304,7 +304,7 @@ class BaselineRunner(ABC):
         return path.read_bytes()
 
 
-    def compare(self, baseline: Path, candidate: Path) -> dict:
+    def compare(self, baseline: Path, candidate: Path, *, only: str | None = None) -> dict:
         """Compare captured outputs, preserving a path-level list of discrepancies."""
         baseline = baseline.expanduser().resolve()
         candidate = candidate.expanduser().resolve()
@@ -314,6 +314,11 @@ class BaselineRunner(ABC):
         ignored = []
         equivalent = []
         left_runs, right_runs = set(expected["runs"]), set(actual["runs"])
+        if only is not None:  # template patch: compare one report of captures that may hold several
+            chosen = {label for label in left_runs | right_runs if label.split("/")[0] == only}  # <report>/<mode>
+            if not chosen:
+                raise ValueError(f"Neither capture holds the report {only!r}")
+            left_runs, right_runs = left_runs & chosen, right_runs & chosen
         run_changes = {"added": sorted(right_runs - left_runs), "removed": sorted(left_runs - right_runs)}
         for label in sorted(left_runs | right_runs):
             left, right = baseline / label, candidate / label

@@ -720,6 +720,7 @@ Keep snapshots local: reports and exports may contain sensitive content.
 | Capture a new snapshot (updates `latest`) | `poetry run poe snapshot capture [DIR]` |
 | Rerun and compare with the accepted snapshot | `poetry run poe snapshot repeat --open` |
 | Compare two snapshots (default: accepted vs latest) | `poetry run poe snapshot compare [OLD NEW] --open` |
+| Compare one report only | `poetry run poe snapshot compare [OLD NEW] --report <id>` (also `repeat --report <id>`) |
 | Check a snapshot's files against its manifest | `poetry run poe snapshot verify [DIR]` |
 | Preview or apply retention cleanup | `poetry run poe snapshot cleanup` / `--apply` |
 | Accept a reviewed snapshot (owner only) | `poetry run poe snapshot accept [DIR]` |
