@@ -21,6 +21,7 @@ GUIDE_STEMS = {
     "analysis-1": "Pax_Data_and_Methods_Guide",
     "analysis-cafe": "Oakland_County_Data_and_Methods_Guide",
     "analysis-macomb": "Macomb_County_Data_and_Methods_Guide",
+    "analysis-willow-run": "Willow_Run_Pipeline_Data_and_Methods_Guide",
 }
 
 

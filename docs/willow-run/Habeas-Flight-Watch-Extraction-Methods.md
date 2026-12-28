@@ -1,0 +1,20 @@
+# Habeas Flight Watch — KYIP extraction
+
+## Agent SOP
+
+1. Open the [KYIP 30-day airport view](https://habeasflightwatch.org/dashboard-v5/airport.php?icao=KYIP&range=30d) in a browser. Confirm the airport is Willow Run and the page says “Showing the last 30 days.” Record the displayed UTC window and retrieval time. The site supports 48h, 7day and 30d on this page.
+2. Read the airport’s stays table, including every row and any additional pages. The table gives tail number, arrival UTC, origin, departure UTC, destination and displayed time on the ground. In the December 22 extraction the page showed 24 stays and no additional pages. Capture the displayed text through the browser’s accessibility view or visible table. If a supported export is available, prefer it and verify its contents against the table.
+3. Separately capture the detailed cards below the table. Match cards to stays by tail number and arrival UTC. Add aircraft type, operator if displayed, arrival and departure call signs, and source links. The card section can contain fewer records than the stays table. Leave unavailable fields blank and do not infer call signs or operators from other flights.
+4. Write UTF-8 CSV with one row per stay. The original columns were `airport_icao, tail, arrived_utc, from_iata, departed_utc, to_iata, ground_duration_display, aircraft, operator, arrival_call_sign, departure_call_sign, tail_url, record_url`. Preserve UTC seconds and the displayed duration. Use a CSV writer to handle quoting. Copy links when available. The original export constructed record URLs from the observed record-link pattern using tail, ICAO and the URL-encoded arrival timestamp. Such generated links should be marked as derived or verified before use.
+5. Compare the CSV row count with the page’s stay count and check a few rows against the source. Check for duplicate tail/airport/arrival combinations, missing timestamps, and unusual durations. Preserve discrepancies for review. The page can include stays that cross dates or have corrections. Record the source window and any missing fields alongside the output.
+6. Save the CSV with the retrieval date or window in its filename. For repeated collection, retain each raw snapshot and merge on airport, tail and arrival UTC, reviewing changes to departures or other fields. A weekly capture overlaps the 30-day window. Monitor for missed runs and document any gaps.
+
+## Data & Methods guide
+
+We collected publicly displayed aircraft stays at Willow Run Airport (KYIP/YIP) from the [Habeas Flight Watch airport dashboard](https://habeasflightwatch.org/dashboard-v5/airport.php?icao=KYIP&range=30d). The December 22, 2026 view reported 24 stays beginning within its rolling 30-day window. We transcribed the airport’s stays table into a CSV, preserving the aircraft registration, UTC arrival and departure timestamps, origin and destination airport codes, and displayed ground duration. Where the page also displayed a detailed card, we added its aircraft type, operator when shown, and arrival and departure call signs. Five cards were displayed. Other detail fields were left blank.
+
+The dashboard describes its sources as public records including ADS-B Exchange, FAA registrations and observations from public areas. Its stays table and card display have different coverage. A stay is an aircraft stop, and the data alone do not establish whether people were aboard or how many. The dashboard’s 30-day view was the widest airport-wide window we verified. Historical dated board links did not establish complete older airport records. The export is a snapshot of the site’s displayed data, which may be revised.
+
+## Extraction limitations
+
+The original export was assembled from browser-visible data and a local CSV-writing script. We did not verify a public API or a bulk download. The displayed first stay had a departure timestamp later than the page’s stated retrieval time. Treat that value as reported by the dashboard and investigate before using it as a confirmed departure. Record URLs generated for non-card rows were not individually verified. The CSV does not contain aircraft tracks or passenger counts.
