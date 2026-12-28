@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files, and `materialize` writes beside the report's own source (template commit 8e82072).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/cli.py
 """Small CLI behind Poe tasks; paths resolve relative to --project-root."""
 import argparse
@@ -107,7 +107,7 @@ def main() -> int:
             sub.add_argument("--parameters", default="{}", help="JSON object of declared non-secret report parameters")
             sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
-            sub.add_argument("--destination", type=Path, default=Path("notebooks/example_report.ipynb"))
+            sub.add_argument("--destination", type=Path, help="Default: beside the report's source, as .ipynb")
     args = parser.parse_args()
     root = args.project_root.resolve()
     try:
@@ -119,8 +119,9 @@ def main() -> int:
             print(smoke(root))
         elif args.command == "materialize":
             report = load_report(root, args.config, args.report)
-            materialize(root / report.source, root / args.destination)
-            print(root / args.destination)
+            destination = root / (args.destination or Path(report.source).with_suffix(".ipynb"))
+            materialize(root / report.source, destination)
+            print(destination)
         elif args.command == "execute":
             exports = execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
                               output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,
