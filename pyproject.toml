@@ -130,6 +130,10 @@ help = "Open JupyterLab on the project's notebooks."
 cmd = "pre-commit install"
 help = "Enable this repository's Git commit and push hooks."
 
+[tool.poe.tasks.worktree-remove]
+cmd = "python -m deportation.worktree_remove"
+help = "Remove a Git worktree and its Poetry environment: worktree-remove PATH [--force] [--delete-branch]."
+
 [tool.ruff.lint]
 select = ["F"]
 
