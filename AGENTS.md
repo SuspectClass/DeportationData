@@ -50,6 +50,31 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - Establish whether the task changes analytical behavior, presentation, or infrastructure. For refactors, preserve accepted results and wording. For intentional analytical changes, state which definitions or results are expected to change and verify them.
 - Use existing helpers and documented tasks: `poetry run poe` lists every task, and `poetry run poe snapshot help` the baseline commands. Keep the dependency stack small; do not switch dependency managers, add a formatter, or broaden lint/type rules incidentally.
 
+## Worktrees
+
+Build changes in a separate worktree, not in a checkout the owner is using.
+
+### Setting up a worktree
+
+Run these from the main checkout, then work in the new folder. A worktree shares the main checkout's environment through a `.venv` symlink; the commit and push hooks run `poetry run poe ...` and need it.
+
+1. `git worktree add -b <branch> ../<name> origin/main`
+2. `ln -s ../code/.venv ../<name>/.venv` (Git ignores `.venv`, symlink or not).
+3. In the worktree: `poetry run poe check`
+
+### Setting up a worktree for VS Code
+
+When asked to set up your worktree for VS Code, do the setup steps above, then in the worktree:
+
+1. `poetry run poe vscode`
+2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run python -m deportation.cli materialize --report <report id>`. It refuses, and changes nothing, when the file exists.
+
+Then tell the user what is left to do in VS Code: install the extensions `poe vscode` printed, open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
+
+### Removing a worktree
+
+Remove every worktree you create once you are done with it, using `poetry run poe worktree-remove PATH` from the main checkout, never a bare `git worktree remove` (README, Quick Start). It deletes git-ignored files, so first copy out anything worth keeping, such as `.snapshots/`. A locked worktree (Claude sessions lock theirs) must be unlocked first with `git worktree unlock PATH`.
+
 ## Preserve reproducibility
 
 - Use the project's Poetry environment and committed lockfile. Run project tasks through `poetry run poe <task>` once available. Dependency updates must be deliberate, with corresponding lockfile and validation changes.
@@ -88,6 +113,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - **Never move, accept or recapture over the owner's accepted baseline** (the snapshot tool's `accepted` link). The owner manages it by hand as their QA reference, and moving it makes their own repeat report "equal" against a baseline that already contains your changes. Run into a new, named directory and compare against the reference the owner names (`repeat BASELINE NEW_DIR`, or `capture` then `compare`), and give them the exact command so they can run the same comparison.
 - Snapshots are immutable. Repeat runs create new candidates; they never overwrite or automatically accept a baseline. Acceptance is a separate explicit operation on a reviewed capture, within the user's authorized task scope.
 - For refactors of an established report, identify its accepted baseline before editing and compare afterward. If there is none, or it predates the current outputs, remind the user to capture and accept one (`poe snapshot capture`, review, `poe snapshot accept`, owner only) before the refactor begins; do not substitute weaker checks and then call the outputs unchanged.
+- To check a change that should not alter the output, commit it and run `poetry run poe snapshot repeat` (`--report <id>` for one report). Report every difference from the accepted baseline, blank-line-only ones included, and ask before accepting. The capture includes uncommitted edits, so start from a clean tree, and it can delete older captures (see cleanup above; `--no-cleanup` keeps them). Skip it for changes that cannot affect the output, such as docs, tests and plans. While still writing, it is enough to run `poe execute --report <id> --output-root <new folder>` before and after a change and compare the two report folders with `poe compare-exports <before> <after>`.
 - Compare the report content, tables, figures and every file the run wrote. Keep provenance differences distinct from analytical differences. Normalize only documented incidental variation; do not relax tolerances or exclusions to conceal a substantive regression.
 - Avoid raw DOCX ZIP-byte comparison. Use the configured content/structure checks and inspect layout for material export changes. Markdown is the primary narrative review surface.
 - Use focused unit tests for reusable logic and failure contracts, plus a fresh-kernel synthetic smoke run for execution/export. Keep private-data integration tests explicit. Do not duplicate a costly notebook run when an existing check already covers the same behavior.
