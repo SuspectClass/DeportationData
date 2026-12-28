@@ -493,6 +493,11 @@ push that wrote nothing all passed):
    anything is sent (`deportation/project_cli.py`). A folder given to `--to` (a rehearsal) is not checked and needs
    `--report`.
 
+   Every file a push writes to a Drive location is locked against edits (Drive's lock icon), so opening a published
+   file in Google Docs and typing in it cannot change it; a push or a rollback unlocks it
+   as needed. If Drive refuses to lock a file (an account that does not allow it) the push stops and says so. To
+   publish to such a location without locks, give it `lock = false` next to its `url`.
+
    Each report's guide ends with a "Reproducibility check": the one-line command that reproduces the published run from
    nothing. It names the publication of the location that the report's `guide_location` gives in `config/reports.toml`
    (`macomb`, `pax` or `oakland`, the production locations). To try a run against a test location on your computer,

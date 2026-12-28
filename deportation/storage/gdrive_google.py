@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: `set_lock` and `contentRestrictions` in `FILE_FIELDS` (docs/VENDORED_FEATURES.md).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/gdrive_google.py
 """Sign in to Google and connect `GDriveStorage` to the real Drive API.
 
@@ -34,7 +34,7 @@ WRITE_SCOPE = "https://www.googleapis.com/auth/drive"  # Drive has no narrower s
 WRITE_SCOPES = [WRITE_SCOPE]
 
 _ID = re.compile(r"[A-Za-z0-9_-]+")
-FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId"
+FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId,contentRestrictions"
 REVISION_FIELDS = "id,modifiedTime,size,md5Checksum,keepForever"
 
 
@@ -175,6 +175,15 @@ class GDriveClient:
         """New content for the file `name`: a new revision, the same id."""
         item: dict[str, Any] = self._execute(self.service.files().update(
             fileId=file_id, media_body=_media(name, data), fields=FILE_FIELDS, keepRevisionForever=keep,
+            supportsAllDrives=True), f"file {file_id}")
+        return item
+
+    def set_lock(self, file_id: str, locked: bool, reason: str = "") -> dict[str, Any]:
+        """Lock the file against edits (a content restriction: no change to its content or name, new revisions or
+        comments, for anyone, the owner too), or unlock it. Moving it and changing who it is shared with stay possible."""
+        restriction = {"readOnly": locked, **({"reason": reason} if locked and reason else {})}
+        item: dict[str, Any] = self._execute(self.service.files().update(
+            fileId=file_id, body={"contentRestrictions": [restriction]}, fields=FILE_FIELDS,
             supportsAllDrives=True), f"file {file_id}")
         return item
 
