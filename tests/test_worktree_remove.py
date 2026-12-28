@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-27, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
+# Copied from ScottDataNotebookTemplate on 2026-12-27, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and the last test, which is local.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/8e82072/tests/test_worktree_remove.py
 import os
 import stat
@@ -294,3 +294,24 @@ def test_a_relative_path_is_resolved_from_the_current_directory(repo):
     main, work = repo
     wr.remove('.claude/worktrees/work/', main, poetry=FakePoetry())
     assert not work.exists()
+
+
+def test_a_symlinked_venv_is_unlinked_before_poetry_runs_and_its_target_is_kept(repo, tmp_path):
+    """Local test: this project's worktrees link .venv to the main checkout's, which must survive."""
+    main, work = repo
+    shared = tmp_path / 'shared-venv'
+    shared.mkdir()
+    (shared / 'marker').write_text('keep')
+    with (main / '.git' / 'info' / 'exclude').open('a') as exclude:
+        exclude.write('/.venv\n.venv\n')  # as this project's .gitignore does
+    (work / '.venv').symlink_to(shared)
+    seen = []
+
+    def poetry(arguments, cwd):
+        seen.append((work / '.venv').is_symlink())
+        return wr.Result(0, '')
+
+    wr.remove('work', main, poetry=poetry)
+    assert seen == [False]
+    assert not work.exists()
+    assert (shared / 'marker').read_text() == 'keep'

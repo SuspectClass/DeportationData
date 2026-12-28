@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-27, unchanged apart from this header and the package name in its usage line (notebook_project -> deportation).
+# Copied from ScottDataNotebookTemplate on 2026-12-27, with one local change (a symlinked .venv is unlinked before Poetry runs, see `remove`) and the package name in its usage line (notebook_project -> deportation).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/8e82072/src/notebook_project/worktree_remove.py
 """Remove a linked Git worktree together with the Poetry environment made for it.
 
@@ -140,6 +140,12 @@ def remove(name_or_path: str, cwd: Path, *, force: bool = False, delete_branch: 
         if status.output:
             raise RefusedError(f'{target.path} has uncommitted changes (nothing was removed); '
                                f'commit or discard them, or pass --force.\n{status.output}')
+
+    link = target.path / '.venv'
+    if link.is_symlink():
+        # Local change: this project's worktrees share the main checkout's .venv through a symlink, and Poetry would
+        # treat it as the worktree's own in-project environment. Unlink it first so nothing can reach the target.
+        link.unlink()
 
     env = poetry(['env', 'remove', '--all'], target.path)
     if env.returncode != 0:

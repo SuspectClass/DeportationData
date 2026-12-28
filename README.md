@@ -148,6 +148,21 @@ no longer has `poetry shell`, so this is its replacement. Activate it again in e
 terminal, or make the shorter form permanent with a shell alias
 (`alias poe='poetry run poe'`). A worktree shares the main checkout's `.venv`
 through a symlink, so activate the environment from the checkout you are running in.
+
+Remove a worktree with `poetry run poe worktree-remove PATH` from the main checkout (PATH is the
+worktree's folder), not with a bare `git worktree remove`. It unlinks the worktree's `.venv`
+symlink (the main checkout's environment is left alone), removes any Poetry environment made for
+the worktree, then removes the worktree. It keeps the branch; add `--delete-branch` once it is
+merged. Run it from outside the worktree. It refuses, removing nothing:
+
+- uncommitted changes (`--force` removes them anyway);
+- a detached HEAD whose commit is on no branch (`--force` removes it anyway);
+- a locked worktree (run `git worktree unlock PATH` first);
+- a worktree with no `pyproject.toml` of its own;
+- a worktree folder that is already gone (run `git worktree prune`).
+
+Git-ignored files in the worktree are deleted without asking, including its `.snapshots/`,
+`exports/` and `published/`, so copy out anything you want first.
 Register the Poetry environment as a Jupyter kernel if it is not already
 available:
 
