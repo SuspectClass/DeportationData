@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and one regex (`(?s)` in the failing-git test, so it passes when TMPDIR is on another volume; issue #33) and its config written as `[reports.example]` (issue #33).
+# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports (notebook_project -> deportation) and one regex (`(?s)` in the failing-git test, so it passes when TMPDIR is on another volume; issue #33) and its config written as `[reports.example]` (issue #33) and the test of `--report` for `compare` (template commit 8e82072).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_snapshot.py
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
 import io
@@ -579,6 +579,17 @@ def test_compare_output_and_repeat_baseline(project, capsys):
     assert main(prefix + ['repeat', 'third-run', '--baseline', 'first-run']) == 0
     comparison = json.loads((project / 'third-run/comparison.json').read_text())
     assert comparison['equal']
+    capsys.readouterr()
+
+
+def test_repeat_of_one_report_is_compared_with_that_report_only(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', 'all-reports']) == 0
+    assert main(prefix + ['repeat', 'one', '--report', 'earlier', '--baseline', 'all-reports']) == 0
+    comparison = json.loads((project / 'one/comparison.json').read_text())
+    assert comparison['equal'] and comparison['run_changes'] == {'added': [], 'removed': []}
+    assert main(prefix + ['compare', 'all-reports', 'one', '--report', 'earlier']) == 0
+    assert main(prefix + ['compare', 'all-reports', 'one']) == 1  # without --report the other report is missing
     capsys.readouterr()
 
 

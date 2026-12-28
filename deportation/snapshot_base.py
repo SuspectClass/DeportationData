@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files.
+# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files. It also takes the template's `only`/`--report` patch for comparing one report (commit 8e82072).
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/deportation/snapshot_base.py
 """Project-independent snapshot behavior on top of the copied BaselineRunner.
 
@@ -479,13 +479,13 @@ class SnapshotBase(BaselineRunner):
             return (header, sorted(body)) if self.comparison_policy["tsv"] == "unordered" else [header, *body]
         return super()._artifact_value(path)
 
-    def compare(self, baseline, candidate):
+    def compare(self, baseline, candidate, *, only=None):
         self.verify(baseline)
         self.verify(candidate)
         left = json.loads((baseline / MANIFEST_FILE).read_text())
         right = json.loads((candidate / MANIFEST_FILE).read_text())
         saved = self.saved_adapter(self.saved_root(baseline, left), left)
-        result = BaselineRunner.compare(saved, baseline, candidate)
+        result = BaselineRunner.compare(saved, baseline, candidate, only=only)
         if left.get("comparison_policy", saved.comparison_policy) != right.get("comparison_policy", saved.comparison_policy):
             result["differences"].append("Comparison policy differs")
             result["equal"] = False
