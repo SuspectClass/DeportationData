@@ -63,7 +63,7 @@ sequence = ["check-static", "test"]
 help = "Run static checks and unit tests (no private data needed)."
 
 [tool.poe.tasks.check-full]
-sequence = ["check", { cmd = "python -m deportation.project_snapshot repeat" }]
+cmd = "python -m deportation.check_full"
 help = "Run `check`, then repeat the reports and compare against the accepted snapshot."
 
 [tool.poe.tasks.test]
