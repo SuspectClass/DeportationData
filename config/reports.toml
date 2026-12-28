@@ -36,7 +36,7 @@ guide_location = "macomb"  # the location (in reports.local.toml) whose publicat
 
 # The production publication locations, by name, with the report each holds and the location that holds its input data
 # (`poe data push`). Only names go here: each location's Drive folder (`url = "gdrive:<folder id>"`) is in the untracked
-# config/reports.local.toml, which must define all six; test locations are local too. A report's guide names its location
+# config/reports.local.toml, which must define all of them; test locations are local too. A report's guide names its location
 # with `guide_location` above.
 [locations.macomb]
 mode = "update"
@@ -56,6 +56,7 @@ data = "oakland-data"
 [locations.willow-run]
 mode = "update"
 report = "analysis-willow-run"
+data = "willow-run-data"
 
 [reports.analysis-willow-run]
 source = "willow_run_pipeline_report.py"
