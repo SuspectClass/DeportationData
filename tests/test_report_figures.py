@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import PathPatch, Rectangle
 import pandas as pd
 
-from deportation.report_figures import create_journey_sankey
+from deportation.report_figures import create_journey_sankey, create_layered_sankey
 
 
 def sample_flows():
@@ -45,4 +45,33 @@ def test_create_journey_sankey_returns_none_for_empty_flows():
     assert create_journey_sankey(
         pd.DataFrame(), 0,
         title="Empty", footnote="", first_stage_label="Apprehension",
+    ) is None
+
+
+def test_create_layered_sankey_preserves_totals_and_hatches_marked_stage():
+    paths = pd.DataFrame(
+        [("A", "Hub", "X", 3), ("A", "Hub", "Y", 1), ("B", "Hub", "X", 2)],
+        columns=["origin", "hub", "outcome", "n"],
+    )
+    paths["color"] = paths["origin"]
+    fig = create_layered_sankey(
+        paths, ["origin", "hub", "outcome"], ["Origin", "Hub", "Outcome"],
+        color_col="color", colors={"A": "#00798c", "B": "#d1495b"}, color_order=["A", "B"],
+        title="Layered", footnote="Note.", hatched_stage="hub", tail_nodes={"outcome": ["Y"]},
+    )
+
+    assert fig is not None
+    ax = fig.axes[0]
+    nodes = [p for p in ax.patches if isinstance(p, Rectangle)]
+    ribbons = [p for p in ax.patches if isinstance(p, PathPatch)]
+    assert len(nodes) == 5 and len(ribbons) == 5   # origin->hub: A and B; hub->outcome: X from A, X from B, Y from A
+    assert sorted(round(p.get_height()) for p in nodes if p.get_hatch()) == [6]
+    assert fig._suptitle.get_text() == "Layered"
+    plt.close(fig)
+
+
+def test_create_layered_sankey_returns_none_for_empty_paths():
+    assert create_layered_sankey(
+        pd.DataFrame(columns=["origin", "hub", "n", "color"]), ["origin", "hub"], ["O", "H"],
+        color_col="color", colors={}, color_order=[], title="Empty", footnote="",
     ) is None
