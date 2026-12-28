@@ -215,6 +215,30 @@ poetry run jupyter notebook macomb_county_report.ipynb
 ```
 Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
+### Using VS Code
+
+Each checkout or worktree needs its own setup. In its folder, run:
+
+```bash
+poetry sync
+poetry run poe vscode
+```
+
+1. Install the Python, Jupyter, Jupytext Sync, Ruff and Mypy Type Checker extensions (`poe vscode` prints
+   their ids).
+2. Open the folder in VS Code. From the Command Palette, run **Python: Select Interpreter** and choose the
+   interpreter whose path `poe vscode` printed, then run **Developer: Reload Window**. In a worktree that
+   is the `.venv` symlink to the main checkout's environment.
+3. If the `.ipynb` files do not exist yet, create them as in step 2 above.
+4. Open a `.ipynb` and choose the same interpreter as its kernel.
+
+Jupytext Sync keeps the `.py` and `.ipynb` paired files in step when you save either one. Without it, VS Code
+does not synchronize them: save the notebook, then run `poetry run poe sync`.
+
+`poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it.
+It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this
+project's configuration. `poetry run poe check-static` runs the checks the commit hook runs.
+
 ### 4. Headless notebook execution
 
 The snapshot tool executes the report notebooks in fresh kernels. To run one notebook manually, first materialize its `.ipynb` and use:
