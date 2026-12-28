@@ -39,6 +39,7 @@ import sys
 import warnings
 from pathlib import Path
 
+import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -81,6 +82,7 @@ from deportation.refusals import (
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", None)
 pd.set_option("display.width", 1000)
+plt.style.use("seaborn-v0_8-whitegrid")
 plt.rcParams["figure.figsize"] = (11, 6)
 plt.rcParams["font.size"] = 11
 
@@ -185,6 +187,10 @@ fmt_table(excluded_summary, title="Requests excluded from agency comparison (not
 # # How Michigan agencies respond to ICE detainer requests
 #
 # From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{n_requests:,} detainer requests** to {n_agencies} Michigan local agencies. {REFERENCE_LABEL} received {ref_requests:,} and declined {ref_declined:,} ({ref_share:.1f}%). Across all other local agencies, {other_declined:,} of {other_requests:,} requests were declined ({other_share:.1f}%).
+#
+# A detainer request is when ICE asks a jail to continue detaining somebody they would otherwise release, typically so that ICE can pick them up and detain them elsewhere.
+#
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion Michigan ICE Detainer Responses Data and Methods Guide.
 
 # %%
 other = agency_summary[agency_summary["agency_name"] != REFERENCE_AGENCY]
@@ -339,6 +345,8 @@ if "All other agencies" in pivot:
     ax.plot(pivot.index, pivot["All other agencies"], color="#999999", linestyle="--", label="All other agencies")
 ax.set_ylabel("Declined detainer requests")
 ax.set_xlabel("Detainer preparation month")
+ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b\n%Y"))
 ax.set_title("Declined detainer requests by month, Michigan agencies")
 ax.legend(frameon=False, fontsize=9)
 figman.render(fig, "michigan_declined_requests_by_month",
