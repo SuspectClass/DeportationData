@@ -1,7 +1,6 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/scripts/bootstrap.py
-# Local changes (docs/VENDORED_FEATURES.md): inputs the data publication records as links (a `url`, no Drive `id`) are
-# downloaded from that URL and checked against their hash; no "code too old to rerun" check (the template's looked for
+# Copied from ScottDataNotebookTemplate on 2026-12-27 (commit 764a6b84), unchanged apart from this header and the repository name (SuspectClass/DeportationData instead of the template's own).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/764a6b84/scripts/bootstrap.py
+# Local changes (docs/VENDORED_FEATURES.md): no "code too old to rerun" check (the template's looked for
 # `src/*/labels.py`, which a flat package never has).
 # The note on tags below names this project's notebooks, not the template's example report.
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
@@ -31,7 +30,7 @@ report and compares the outputs with the published ones.
 # IF YOU CHANGE THIS FILE OR bootstrap.sh: published guides name this script by tag (now reproduce-v2; see
 # GUIDE_REPRODUCE_REF in pax_report.py, oakland_cafe_report.py and macomb_county_report.py). Make the next tag
 # (reproduce-v3), point the constants at it, and do not move a tag a published guide uses. Readers of old guides keep
-# the script they were published with. A change to a comment only, like this one, needs no new tag.
+# the script they were published with. A change to a comment only needs no new tag.
 
 from __future__ import annotations
 
@@ -84,6 +83,11 @@ def open_url(url: str, token: str | None = None) -> BinaryIO:
     return urllib.request.urlopen(request, timeout=60)  # type: ignore[no-any-return]
 
 
+def http_reply(status: int | None, reason: object) -> str:
+    """"HTTP 404 Not Found": what the server answered, as far as it said."""
+    return " ".join(str(part) for part in ("HTTP", status, reason) if part) if status else "no HTTP status"
+
+
 def lines(*rows: tuple[str, str | Path | None]) -> str:
     """`Label: value` lines, aligned, folders absolute (the same closing lines as the repository's own commands)."""
     shown = [(label + ":", str(value.resolve()) if isinstance(value, Path) else value)
@@ -111,22 +115,25 @@ class Source:
     url: str
     opener: Opener = open_url
     token: str | None = None
-    google: bool = True  # False for a link: a file downloaded from its own address, not from Drive
 
     def download(self, file_id: str, destination: Path | None, sha256: str | None,
                  on_bytes: Callable[[int], None] | None = None) -> bytes:
         """Download a file. It goes to `destination` (nothing is kept in memory but its hash and, if there is no
         destination, its content), and is checked against `sha256` when given. `on_bytes` hears each chunk's size."""
-        hasher, kept = hashlib.sha256(), []
+        hasher, kept, size = hashlib.sha256(), [], 0
+        url = self.url.replace("{id}", urllib.parse.quote(file_id))
         part = destination.with_name(destination.name + ".part") if destination else None
         try:
-            with self.opener(self.url.replace("{id}", urllib.parse.quote(file_id)), self.token) as source:
+            with self.opener(url, self.token) as source:
+                reply = http_reply(getattr(source, "status", None), getattr(source, "reason", None))
+                kind = getattr(source, "headers", {}).get("Content-Type", "an unstated type")
                 if part:
                     part.parent.mkdir(parents=True, exist_ok=True)
                 out = part.open("wb") if part else None
                 try:
                     while chunk := source.read(CHUNK):
                         hasher.update(chunk)
+                        size += len(chunk)
                         if on_bytes:
                             on_bytes(len(chunk))
                         if out:
@@ -139,7 +146,7 @@ class Source:
         except urllib.error.HTTPError as error:
             if part:
                 part.unlink(missing_ok=True)
-            raise self.refused(file_id, error.code) from error
+            raise self.refused(file_id, error.code, http_reply(error.code, error.reason)) from error
         except OSError as error:
             if part:
                 part.unlink(missing_ok=True)
@@ -147,26 +154,28 @@ class Source:
         if sha256 is not None and hasher.hexdigest() != sha256:
             if part:
                 part.unlink(missing_ok=True)
-            if not self.google:
-                raise Failure(f"{file_id} is not the file the run read (its sha256 differs), so it has changed since "
-                              "the run was made.")
-            raise Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
-                          "Google limits downloads of popular files; try again in a while.")
+            raise Failure(f"The file from {url} is not the expected one. The server answered {reply} and sent "
+                          f"{size:,} bytes of {kind} with sha256 {hasher.hexdigest()[:12]}; expected {sha256[:12]}.")
         if part and destination:
             part.replace(destination)
         return b"".join(kept)
 
-    def refused(self, file_id: str, code: int) -> Failure:
-        if not self.google:
-            return Failure(f"Downloading {file_id} failed: HTTP {code}")
+    def refused(self, file_id: str, code: int, reply: str) -> Failure:
         if self.token and code == 401:
-            return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} (they last an hour); "
+            return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} ({reply}; they last an hour); "
                            "get a new one.")
         if self.token and code in (403, 404):
-            return Failure(f"The Google account that token is for cannot read file {file_id} (HTTP {code}).")
+            return Failure(f"The Google account that token is for cannot read file {file_id} ({reply}).")
         if code in (401, 403, 404):
-            return NotPublic(SIGN_IN)
-        return Failure(f"Downloading file {file_id} failed: HTTP {code}")
+            return NotPublic(f"{SIGN_IN} ({reply} for file {file_id})")
+        return Failure(f"Downloading file {file_id} failed: {reply}")
+
+
+class LinkSource(Source):
+    """A linked input: one file at its publisher's own `https` address, fetched without any sign-in."""
+
+    def refused(self, file_id: str, code: int, reply: str) -> Failure:
+        return Failure(f"Downloading {file_id} failed: {reply}")
 
 
 class Bar:
@@ -268,7 +277,9 @@ def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destinati
         if "id" in record:
             source.download(record["id"], destination / safe_path(name), digest, bar.advance)
         elif record.get("url"):
-            Source(record["url"], source.opener, None, google=False).download(
+            if not record["url"].startswith("https://"):
+                raise Failure(f"The link for {name} is not an https:// address: {record['url']}")
+            LinkSource(record["url"], source.opener).download(
                 record["url"], destination / safe_path(name), digest, bar.advance)
         else:
             raise Failure(f"The published data has neither a file nor a link for {name}")
