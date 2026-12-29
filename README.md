@@ -444,6 +444,7 @@ places:
 - [`../data/geography/us_place_to_county_2020_mcdc.csv`](../data/geography/us_place_to_county_2020_mcdc.csv) — the Missouri Census Data Center 2020 place-to-county crosswalk. Its key fields are `State FIPS code`, `State abbreviation`, `Place name`, `Place FIPS code`, `County name`, `County FIPS code`, `Total population (2020 Census)`, and `Percent of place in county`.
 - [`../data/geography/census_gazetteer_2025/2025_gaz_place_26.txt`](../data/geography/census_gazetteer_2025/2025_gaz_place_26.txt) and [`../data/geography/census_gazetteer_2025/2025_gaz_counties_26.txt`](../data/geography/census_gazetteer_2025/2025_gaz_counties_26.txt) — 2025 Census Gazetteer place and county references for Michigan, used for name and identifier checks.
 - [`../data/geography/mi_place_aliases.csv`](../data/geography/mi_place_aliases.csv) — project-maintained exceptions for arrest-data names that need explicit handling. Columns are `raw_name`, `state_abbreviation`, `canonical_name`, `county_fips`, `match_type`, and `notes`; match types include `census_place_alias` and `township_or_unincorporated`.
+- [`../data/geography/mi_detainer_agencies.csv`](../data/geography/mi_detainer_agencies.csv) — the agency, agency type and county for each Michigan facility code in the detainer records; see the [SOP](docs/reference-data/mi-detainer-agencies.md).
 
 Dataset Inventory & Verification loads the crosswalk and aliases as DuckDB
 views. `deportation.geography.get_place_county_lookup` normalizes place names

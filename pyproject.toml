@@ -74,6 +74,10 @@ help = "Run the unit test suite."
 cmd = "python -m deportation.project_snapshot"
 help = "Snapshot tool: capture, repeat, compare, verify, cleanup, accept (see `snapshot help`)."
 
+[tool.poe.tasks.generate-mi-detainer-agencies]
+cmd = "python -m deportation.generate_mi_detainer_agencies"
+help = "Show how regenerating mi_detainer_agencies.csv would change it (--write replaces it)."
+
 [tool.poe.tasks.execute]
 cmd = "python -m deportation.project_cli execute"
 help = "Run one report into its sealed folder <output_root>/<report id>/ (needs --report; options: --output-root, --input-root, --parameters)."
