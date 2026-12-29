@@ -830,7 +830,7 @@ print(
 # %% [markdown] tags=["data-guide:introduction", "report_internal"]
 # # Pax Data and Methods Guide
 #
-# This guide accompanies the Pax selected-facility network report. It documents supporting data, selection rules, field definitions, and derivations for the five numbered questions only; supplemental Oakland exports are outside this guide. The main report presents findings and reader-facing limitations.
+# This guide accompanies the Pax selected-facility network report. It documents supporting data, selection rules, field definitions, and derivations for the five numbered questions. The main report presents findings and reader-facing limitations.
 
 # %% [markdown] tags=["data-guide:supporting-data", "report_internal"]
 # ## Supporting data by report question
@@ -1370,10 +1370,6 @@ print('Willow Run value matches in local sources:', int(q3_source_assessment['wi
 #
 # **Spreadsheet check.** There is no deportation total to verify from the current sources. To inspect the source assessment, filter `willow_run_value_matches` and confirm that every value is zero; the Detroit and Oakland airport rows are contextual detainer labels and should not be summed as deportations.
 
-#
-# #### Selection and interpretation rules
-#
-# A future removals or flight source would need a verified departure-airport field or code, a departure date, a person identifier or passenger count, and duplicate and missing-identifier rules.
 
 # %%
 q3_data_path = ANALYSIS_DIR / 'willow_run_source_assessment.tsv'
@@ -1979,9 +1975,6 @@ figman.render(fig, Q5_FIGURE_PATH.stem,
 
 
 # %% [markdown] tags=["markdown-template:pax-question-5-data-sheet-note"]
-# **The 1,800 question.** The reported North Lake figure of 1,800 remains an open question because no source, date, or definition has been established for it. This analysis does not use 1,800 as a capacity limit or claim that the observed population peak is capacity.
-#
-#
 # **Limitations.** The population measures have limited source documentation. This analysis does not establish contractual, operational, or legal capacity; county authorization; specific harms; or a counterfactual North Lake population without county jails.
 # %% [markdown] tags=["data-guide:question-5", "report_internal"]
 # {question_5_heading}
@@ -2165,22 +2158,9 @@ GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODU
 #
 # **Why can't the available sources establish a Willow Run deportation count?** The source assessment found no suitable removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. Detroit departure labels are not specific enough to identify Willow Run, and Oakland County International Airport is PTK, a different airport. Detainer records are requests and recorded dispositions, not a removal-event census. The result is a documented source gap, not a measured zero. Review `willow_run_source_assessment`.
 #
-# **Why are population, population-days, people, and capacity different?** Question 5 compares recorded daily population measures for selected county-jail facilities and North Lake. Monthly averages and peaks summarize those daily measurements; population-days sum repeated daily measurements. Neither is a count of distinct people or a verified contractual capacity. The local utilization source does not define `daily_pop` and `midnight_pop` beyond their field names. Missing facility-days remain missing in the source-based tables and are not evidence of zero population. The reported North Lake figure of 1,800 has no established source, date, or definition here, so it is not used as a capacity limit. These co-occurring population measures do not establish a counterfactual North Lake population without county jails.
+# **Why are population, population-days, people, and capacity different?** Question 5 compares recorded daily population measures for selected county-jail facilities and North Lake. Monthly averages and peaks summarize those daily measurements; population-days sum repeated daily measurements. Neither is a count of distinct people or a verified contractual capacity. The local utilization source does not define `daily_pop` and `midnight_pop` beyond their field names. Missing facility-days remain missing in the source-based tables and are not evidence of zero population. These co-occurring population measures do not establish a counterfactual North Lake population without county jails.
 #
 # **How can I check the source records and calculations?** Use `oakland_jail_starts` for Question 1, `four_jail_arrest_origins` for Question 2, `willow_run_source_assessment` for Question 3, `county_jail_north_lake_lags` for Question 4, and `county_jail_capacity_population` for Question 5. Paired definitions and derivations documents state the row grain and field meanings. The first sheet contains monthly rows and an `ALL MONTHS` total; the population sheet combines daily and monthly rows distinguished by `row_grain`, so those rows must not be summed together. Source identifiers and provenance fields, where provided, support tracing derived records back to the input data. Recorded events do not establish residence, authorization, legal validity, intent, or causation.{GUIDE_REPRODUCE_SECTION}
-
-# %% [markdown] tags=["data-guide:source-sheet-references", "report_internal"]
-# ## Additional source-sheet references
-#
-# The data sheets `oakland_jail_starts`, `four_jail_arrest_origins`, `willow_run_source_assessment`, `county_jail_north_lake_lags`, and `county_jail_capacity_population` support the answers.
-#
-# The monthly breakdown and all-month total are in the data sheet `oakland_jail_starts`.
-#
-# The data sheet `four_jail_arrest_origins` contains every row and status.
-#
-# The data sheet `willow_run_source_assessment` records this field and source check.
-#
-# The data sheet `county_jail_capacity_population` contains the daily facility fields and monthly summaries used here.
 
 # %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # {report_data_tables}

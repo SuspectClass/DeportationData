@@ -1175,8 +1175,6 @@ figman.render(fig, Q4_FIGURE_PATH.stem,
 #
 # The matched and ambiguous records are classified in the detail data sheet by detainer date relative to the arrest: before, same date, after, or ambiguous when multiple detainer candidates exist.
 #
-# The comparison is meaningful only after checking the date range, {LOCALITY_NAME} place-to-county assignment, overlapping city matches, duplicate exclusions, and unresolved or missing geography.
-#
 #
 #
 # A city matching multiple counties is included in each matching county cohort, so county totals can overlap and should not be summed as unique arrests; the city name alone does not identify the county of an individual arrest.
@@ -1758,7 +1756,7 @@ GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODU
 #
 # **How did we identify {JAIL_NAME} detainer requests?** The analysis selects detainer records with facility code `OAKLAMI` and excludes source rows marked by `duplicate_drop_row`. The request cohort is facility-based; the county arrest cohort is selected separately using apprehension cities. Review `detention_facility_code`, `detainer_prepare_date`, and source coordinates in `{DETAINER_REQUESTS_TABLE}`.
 #
-# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://mcdc.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `{COUNTY_FIPS}`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. The reference files are `data/geography/mi_place_aliases.csv` and `data/geography/us_place_to_county_2020_mcdc.csv` in the project. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
+# **How were {COUNTY_NAME} arrest incidents assigned to the county?** Arrests are assigned using the apprehension city, the Missouri Census Data Center's 2020 U.S. place-to-county crosswalk (available through its [geographic reference page](https://mcdc.missouri.edu/geography/reference/)), and project-maintained Michigan aliases. {COUNTY_NAME}'s FIPS code in this analysis is `{COUNTY_FIPS}`. A record whose normalized city maps to multiple counties is included in every matching county cohort. County totals can overlap and should not be summed as unique arrests; the city name alone does not establish which county an individual arrest occurred in. Missing or unmatched cities are outside this cohort. These are name-based assignments, not exact arrest-address geocoding or residence measures. Review `apprehension_city_common_case`, `county_status`, `candidate_counties`, `match_type`, and source coordinates in `{ARRESTS_TABLE}`.
 #
 # **Why are the county arrest and named-jail counts different?** The county arrest cohort is assigned using the recorded apprehension city and geographic references. The named-jail count is separate and requires the recorded arrest landmark to name the jail. A record naming neither jail can still belong to the city-based {COUNTY_NAME} cohort. A conflicting landmark does not replace the recorded city for county assignment.
 #
@@ -1791,21 +1789,6 @@ GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODU
 # A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order. Source-flagged duplicates are excluded, but repeated facility visits remain. Later facilities may be outside {COUNTY_NAME}. The diagram shows at most three detention stints, while the outcome table follows complete recorded journeys, including outcomes beyond that limit. Outcomes use the recorded departure, open-record, and release/transfer fields, with an unknown ending when the fields do not support a clearer label. These are administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
 #
 # **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `{DETAINER_REQUESTS_TABLE}` for facility selection, criminality, and dispositions; `{ARRESTS_TABLE}` for county and jail classification and journey summaries; `{DETENTION_STINTS_TABLE}` for linked facility visits; and `{ARREST_DETAINER_MATCHES_TABLE}` for candidate comparisons. The paired definitions and derivations documents explain each field. Counts describe recorded events and do not establish legal validity, intent, residence, or causation.{GUIDE_REPRODUCE_SECTION}
-
-# %% [markdown] tags=["data-guide:source-sheet-references", "report_internal"]
-# ## Additional source-sheet references
-#
-# The four companion data sheets are `{DETAINER_REQUESTS_TABLE}`, `{ARRESTS_TABLE}`, `{DETENTION_STINTS_TABLE}`, and `{ARREST_DETAINER_MATCHES_TABLE}`; each is self-contained at its stated row grain.
-#
-# The accompanying data sheets retain month, distinct-person, and identifier-audit fields so the trends and denominators can be checked.
-#
-# The data sheet `{DETAINER_REQUESTS_TABLE}` contains the preparation date and month, exact source criminality label, `criminality_group`, and lift reason for every request.
-#
-# The data sheet `{ARRESTS_TABLE}` gives one row per retained arrest, including the arrest date and month, normalized city, county classification, and person identifier.
-#
-# The same `{ARRESTS_TABLE}` data sheet retains the recorded landmark, apprehension method, and local-jail classification.
-#
-# The exact disposition remains in `detainer_lift_reason` in `{DETAINER_REQUESTS_TABLE}` and `{ARREST_DETAINER_MATCHES_TABLE}`.
 
 # %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # {report_data_tables}
