@@ -82,6 +82,7 @@ from deportation.refusals import (
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", None)
 pd.set_option("display.width", 1000)
+plt.style.use("seaborn-v0_8-whitegrid")
 plt.rcParams["figure.figsize"] = (11, 6)
 plt.rcParams["font.size"] = 11
 
@@ -182,6 +183,10 @@ fmt_table(excluded_summary, title="Requests excluded from the county comparison 
 # # ICE Detainer Responses: Oakland vs. Washtenaw
 #
 # From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{w_requests:,} detainer requests to local agencies in Washtenaw County** and **{o_requests:,} to local agencies in Oakland County**. A request counts as *accepted* when ICE recorded the disposition "Booked into Detention", and as *declined* when it recorded "Detainer Declined by LEA". A person counts as *detained* if the same person identifier has an ICE detention stay that begins within {horizon} days of that person's first request in the county.
+#
+# A detainer request is when ICE asks a jail to continue detaining somebody they would otherwise release, typically so that ICE can pick them up and detain them elsewhere.
+#
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion ICE Detainer Responses: Oakland vs. Washtenaw Data and Methods Guide.
 
 # %%
 markdown(render_markdown_template("comparison-intro", dict(
