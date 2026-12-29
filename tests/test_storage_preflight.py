@@ -1,5 +1,3 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_preflight.py
 """What a publisher is told about whether the line that reproduces a run from nothing will work for others."""
 
 import io

@@ -1,5 +1,3 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the package name in imports (notebook_project -> deportation).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_guide_publication.py
 """The publication a guide names so readers can reproduce the report: reserved before the first push, then filled in."""
 
 import io
@@ -18,7 +16,7 @@ from deportation.storage.gdrive import GDriveStorage
 
 def name_guide_location(config, name):
     text = config.read_text()
-    config.write_text(re.sub(r'guide_location = "[^"]*"\n', "", text).replace("[storage]\n", f'[storage]\nguide_location = "{name}"\n'))
+    config.write_text(re.sub(r'guide_location = "[^"]*"\n', "", text).replace("[reports.demo]\n", f'[reports.demo]\nguide_location = "{name}"\n'))
 
 
 @pytest.fixture

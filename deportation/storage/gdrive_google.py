@@ -1,10 +1,10 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: `set_lock` and `contentRestrictions` in `FILE_FIELDS` (docs/VENDORED_FEATURES.md).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/gdrive_google.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/gdrive_google.py
 """Sign in to Google and connect `GDriveStorage` to the real Drive API.
 
     poe gdrive-login          # once: opens a browser to approve read access to Drive
     poe gdrive-login --write  # to publish to Drive too (needs full Drive access; sign in again)
-    python -m notebook_project.storage.gdrive_google --print-token   # a short-lived access token for the saved sign-in
+    python -m deportation.storage.gdrive_google --print-token   # a short-lived access token for the saved sign-in
 
 Each person supplies their own OAuth client (a "Desktop app" client, downloaded as JSON) at
 `~/.config/notebook-project/google_client.json`; the sign-in token is kept beside it in

@@ -1,6 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change (docs/VENDORED_FEATURES.md, publish row):
-# an input the run recorded as a `link` is published as a URL, not uploaded. The closing lines also print a `Link:` to the folder (storage/links.py).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/data_cli.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, with one local change: a run that lacks data/input_sources.csv among its inputs is refused by this project's own input_sources module (docs/VENDORED_FEATURES.md, publish row).
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/data_cli.py
 """`poe data`: publish the report's input data to a location, and fetch it back.
 
     poe data push --to source-data            # the files the report's inputs match, with a confirmation
@@ -9,8 +8,7 @@
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
     poe data pull --for-publication ../pulled/synthetic-voting   # the data that pulled publication was made from
 
-`[storage] data_default` in config/reports.toml (or reports.local.toml) names the location used when
---to / --from is not given.
+Without --to / --from, the `data` of the location that declares the report is used.
 """
 
 from __future__ import annotations
@@ -21,11 +19,11 @@ from pathlib import Path
 
 from .. import input_sources, labels
 from ..run_manifest import read_manifest
-from .base import StorageError
+from .base import LocationError, StorageError
 from .cli import default_source, report_settings
 from .links import folder_link
 from .data import DATA_PUBLICATION, files_of_run, plan_data, preview_data, publish_data, pull_data, version_matching
-from .locations import data_location, load_locations, open_for_pull, open_for_push, storage_setting
+from .locations import Location, data_location, load_locations, open_for_pull, open_for_push
 from .publication import MANIFEST, PublishError, resolve_version
 
 
@@ -36,19 +34,19 @@ def parser() -> argparse.ArgumentParser:
                       help="Explicit project root; defaults to the invocation directory")
     root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
                       help="Report config, relative to the project root (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the first report)")
+    root.add_argument("--report", help="Report id (needed when there are several reports)")
     commands = root.add_subparsers(dest="command", required=True)
     push = commands.add_parser("push", help="Publish the input files a run read")
     push.add_argument("--from", dest="source", type=Path,
                       help="Sealed export folder of the run (default: the report's exports, <output_root>/<report id>)")
-    push.add_argument("--to", help="Location name, or a folder (default: [storage] data_default)")
+    push.add_argument("--to", help="Location name, or a folder (default: the `data` of the report's location)")
     push.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     push.add_argument("--dry-run", action="store_true",
                       help="List what would be uploaded and what is unchanged; write nothing")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                       help="Keep every published version from being expired by the host (default: on)")
     pull = commands.add_parser("pull", help="Fetch published input data, checked against its sha256")
-    pull.add_argument("--from", dest="source", help="Location name, or a folder (default: [storage] data_default)")
+    pull.add_argument("--from", dest="source", help="Location name, or a folder (default: the `data` of the report's location)")
     pull.add_argument("--to", dest="destination", type=Path,
                       help="New or empty folder to fill (default: the report's data folder)")
     which = pull.add_mutually_exclusive_group()
@@ -56,6 +54,16 @@ def parser() -> argparse.ArgumentParser:
     which.add_argument("--for-publication", dest="publication", type=Path, metavar="FOLDER",
                        help="A pulled publication: fetch the version of the data its manifest's inputs match")
     return root
+
+
+def report_data(report_id: str, locations: dict[str, Location], option: str) -> str:
+    """The `data` location of the location that declares the report."""
+    named = sorted({location.data for location in locations.values() if location.report == report_id and location.data})
+    if len(named) == 1:
+        return named[0]
+    why = (f"the locations of {report_id!r} name different data locations ({', '.join(named)})" if named else
+           f"no location that declares report = {report_id!r} has a `data` entry")
+    raise LocationError(f"No location given, and {why}; name one with {option}")
 
 
 def confirmed(question: str) -> bool:
@@ -72,10 +80,14 @@ def main(argv: list[str] | None = None) -> int:
     project_root = args.project_root.resolve()
     config = project_root / args.config
     try:
-        report_id, exports = report_settings(project_root, args.config, args.report)
-        locations, _default = load_locations(config)
-        location = data_location(args.to if args.command == "push" else args.source, locations,
-                                 storage_setting(config, "data_default"))
+        report = args.report
+        if report is None and args.command == "pull" and args.publication:
+            report = (read_manifest(args.publication) or {}).get("report_id")
+        report_id, exports = report_settings(project_root, args.config, report)
+        locations = load_locations(config)
+        named = args.to if args.command == "push" else args.source
+        location = data_location(named or report_data(report_id, locations, "--to" if args.command == "push" else "--from"),
+                                 locations)
         adapter = SnapshotAdapter(project_root, str(args.config), report_id, read_defaults=False)  # only its folders are needed
         data_dir = adapter.input_directory(adapter.reports[0])
         if args.command == "push":

@@ -1,6 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change (docs/VENDORED_FEATURES.md, publish row):
-# an input can be a link, recorded in the data publication as a URL instead of being stored in the location.
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/data.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/data.py
 """Publish a report's input data to a storage location, and fetch it back.
 
 A data publication is the files the report's `inputs` patterns match under its data folder, at
@@ -185,6 +184,7 @@ def pull_data(storage: Storage, destination: Path, *, version: str | None = None
         raise PublishError(f"Destination must be new or empty: {destination}")
     publication = read_data_publication(storage, version)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    # beside the destination, not under TMPDIR: the files are then moved, not copied, into place
     partial = Path(tempfile.mkdtemp(prefix=f".{destination.name}-partial-", dir=destination.parent))
     try:
         total = 0

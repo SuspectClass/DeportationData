@@ -1,5 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/local.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/local.py
 """Storage on a local directory (also any mounted drive).
 
 The head of every file is an ordinary file, so a location can be browsed and copied
@@ -23,10 +23,12 @@ from typing import Any
 from urllib.parse import quote
 
 from ..config import location_base
+from ..ignore_patterns import matches_ignore_patterns
 from .base import (
     VERSIONS_DIR,
     Entry,
     LocationError,
+    NothingPublished,
     NotFound,
     Storage,
     Version,
@@ -104,7 +106,8 @@ class LocalStorage(Storage):
         entries: list[Entry] = []
         for file in sorted(self.root.rglob("*")):
             relative = file.relative_to(self.root).as_posix()
-            if not file.is_file() or relative.split("/")[0] == VERSIONS_DIR or _TMP_MARK in file.name:
+            if (not file.is_file() or relative.split("/")[0] == VERSIONS_DIR or _TMP_MARK in file.name
+                    or matches_ignore_patterns(file)):
                 continue
             if prefix and relative != prefix and not relative.startswith(prefix + "/"):
                 continue
@@ -259,9 +262,9 @@ def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str,
     if mode == "new":
         names = snapshot_names(ref, project_root, report_id)
         if not names:
-            raise LocationError(f"No publications of {report_id} under {_folder(ref, project_root)}")
+            raise NothingPublished(f"No publications of {report_id} under {_folder(ref, project_root)}")
         return open_snapshot(ref, project_root, names[0])
     folder = _folder(ref, project_root)
     if not (folder / record).is_file():
-        raise LocationError(f"Nothing has been published at {folder}")
+        raise NothingPublished(f"Nothing has been published at {folder}")
     return LocalStorage(folder), str(folder)
