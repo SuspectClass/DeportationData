@@ -11,7 +11,7 @@ from IPython.core.interactiveshell import InteractiveShell
 from deportation.report_adapter import ProjectInteractiveReport, export_project_layout
 from tests.conftest import FIGURES
 
-SETUP = "from deportation.report_display import markdown"
+SETUP = "from civic_notebook_tools.authoring.report_display import markdown"
 
 
 @pytest.fixture

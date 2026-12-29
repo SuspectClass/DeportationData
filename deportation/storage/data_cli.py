@@ -17,8 +17,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from .. import input_sources, labels
-from ..run_manifest import read_manifest
+from .. import labels
+from civic_notebook_tools.provenance.run_manifest import read_manifest
+from ..config import SOURCES_FILE
 from .base import LocationError, StorageError
 from .cli import default_source, report_settings
 from .links import folder_link
@@ -99,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise PublishError(f"{run} was made by the report {manifest['report_id']!r}, not {report_id!r}")
             links = {name: info.get("download_url", "") for name, info in (manifest.get("input_sources") or {}).items()
                      if info.get("type") == "link"}
-            if (data_dir / input_sources.SOURCES_FILE).is_file() and input_sources.SOURCES_FILE not in manifest.get("inputs", {}):
-                raise PublishError(f"{run} was sealed before runs listed {input_sources.SOURCES_FILE} among their inputs, "
+            if (data_dir / SOURCES_FILE).is_file() and SOURCES_FILE not in manifest.get("inputs", {}):
+                raise PublishError(f"{run} was sealed before runs listed {SOURCES_FILE} among their inputs, "
                                    "so it does not say which inputs are links, or carry that file (a run will not start "
                                    "without it): pushing it would upload every input, large ones included. "
                                    "Run the report again, then push.")

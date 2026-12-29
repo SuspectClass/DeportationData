@@ -14,7 +14,7 @@ import nbformat
 import pytest
 from PIL import Image, PngImagePlugin
 
-from deportation.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from deportation.snapshot_adapter import SnapshotAdapter
 from deportation.snapshot_cli import main
 from deportation.baseline_runner import BaselineRunner
@@ -65,7 +65,7 @@ def project(tmp_path, monkeypatch):
             archive.writestr('word/document.xml','<document>count</document>')
             archive.writestr('docProps/core.xml','<date>now</date>')
     monkeypatch.setattr('deportation.baseline_runner.pm.execute_notebook', execute)
-    monkeypatch.setattr('deportation.seal.require_locked_environment', lambda root: None)  # the fixture's lock is a placeholder
+    monkeypatch.setattr('civic_notebook_tools.provenance.seal.require_locked_environment', lambda root: None)  # the fixture's lock is a placeholder
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export)
     return tmp_path
 
@@ -1157,25 +1157,25 @@ def test_a_capture_refuses_when_the_environment_has_drifted_from_the_lock(projec
     def drifted(root):
         raise RuntimeError('The installed environment does not match poetry.lock (run `poetry sync`)')
 
-    monkeypatch.setattr('deportation.seal.require_locked_environment',drifted)
+    monkeypatch.setattr('civic_notebook_tools.provenance.seal.require_locked_environment',drifted)
     with pytest.raises(RuntimeError,match='poetry sync'):
         capture(project)
 
 
 def test_a_manifest_that_would_record_an_absolute_path_is_refused(project, tmp_path, monkeypatch):
-    from deportation import seal
+    from civic_notebook_tools.provenance import seal
     adapter=SnapshotAdapter(project)
     exports=tmp_path/'exports'
     exports.mkdir()
     InputFiles(project/'inputs',exports).file('data.csv')
-    monkeypatch.setattr(seal,'produced_files',lambda directory:{'/etc/passwd':'0'})
+    monkeypatch.setattr(seal,'produced_files',lambda directory,**kwargs:{'/etc/passwd':'0'})
     with pytest.raises(ValueError,match='absolute paths'):
-        seal.seal_exports(adapter,'example/default',exports)
+        adapter.seal('example/default',exports)
     assert json.loads((exports/'manifest.json').read_text())['status']=='unsealed'  # still only the notebook's partial manifest
 
 
 def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
-    from deportation.seal import compare_folder, produced_files
+    from civic_notebook_tools.provenance.seal import compare_folder, produced_files
     (tmp_path/'sub').mkdir()
     (tmp_path/'report.md').write_text('one')
     (tmp_path/'sub'/'t.tsv').write_text('t')
@@ -1222,7 +1222,6 @@ def test_a_notebook_that_recorded_no_inputs_is_refused(project,monkeypatch):
 
 
 def test_the_seal_takes_only_the_inputs_from_the_notebooks_partial_manifest(project,tmp_path):
-    from deportation import seal
     adapter=SnapshotAdapter(project)
     exports=tmp_path/'exports'
     exports.mkdir()
@@ -1230,7 +1229,7 @@ def test_the_seal_takes_only_the_inputs_from_the_notebooks_partial_manifest(proj
     partial=json.loads((exports/'manifest.json').read_text())
     partial.update(git={'commit':'invented'},parameters={'VALUE':999},artifacts={'x':'0'},lock_sha256='invented')
     (exports/'manifest.json').write_text(json.dumps(partial))
-    sealed=seal.seal_exports(adapter,'example/default',exports)
+    sealed=adapter.seal('example/default',exports)
     assert sealed['status']=='complete' and sealed['inputs']==partial['inputs']
     assert sealed['git']!={'commit':'invented'} and sealed['parameters']=={'VALUE':40}
     assert sealed['artifacts']=={} and sealed['lock_sha256']!='invented'
@@ -1239,12 +1238,11 @@ def test_the_seal_takes_only_the_inputs_from_the_notebooks_partial_manifest(proj
 
 @pytest.mark.parametrize('bad',[{'../x':'0'*64},{'/etc/passwd':'0'*64},{'data.csv':'short'},['data.csv']])
 def test_a_malformed_record_of_inputs_is_refused(project,tmp_path,bad):
-    from deportation import seal
     exports=tmp_path/'exports'
     exports.mkdir()
     (exports/'manifest.json').write_text(json.dumps({'status':'unsealed','inputs':bad}))
     with pytest.raises((ValueError,RuntimeError)):
-        seal.seal_exports(SnapshotAdapter(project),'example/default',exports)
+        SnapshotAdapter(project).seal('example/default',exports)
 
 
 @pytest.mark.parametrize('name',['t.csv','t.tsv'])

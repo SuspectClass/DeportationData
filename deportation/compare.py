@@ -31,7 +31,7 @@ from typing import Any
 from . import labels
 from .baseline_runner import BaselineRunner
 from .config import load_report, output_directory
-from .run_manifest import MANIFEST_FILE, read_manifest
+from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE, read_manifest
 from .snapshot_adapter import SnapshotAdapter
 from .temporary import unusable_tmpdir
 

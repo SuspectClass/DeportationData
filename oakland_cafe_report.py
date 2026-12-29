@@ -77,13 +77,13 @@ from deportation.config import (
     output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.figures import FigureManager
+from civic_notebook_tools.authoring.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OAKLAND_COUNTS_DIFFER_FAQ  # noqa: F401 (the report templates use these)
-from deportation.report_display import emit, markdown
-from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
+from civic_notebook_tools.authoring.report_display import emit, markdown
+from civic_notebook_tools.authoring.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.report_figures import create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
@@ -1593,7 +1593,7 @@ for _sheet_name, _sheet in handoff_tables.items():
 # %% tags=["table_example"]
 # Small example of the metadata-aware Table interface.
 # The production builders will register each field beside its calculation.
-from deportation.table_metadata import Column, Table
+from civic_notebook_tools.authoring.table_metadata import Column, Table
 
 _example_table = Table(
     "table_example",

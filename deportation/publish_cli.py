@@ -46,8 +46,8 @@ from . import cli, compare, reproduce
 from .compare import CompareError, compare_exports, sealed_manifest
 from .compare import report as comparison_text
 from .config import load_reports, output_directory
-from .git_provenance import git_state
-from .lockcheck import require_locked_environment
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import NothingPublished, StorageError

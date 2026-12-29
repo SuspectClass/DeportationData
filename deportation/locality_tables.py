@@ -2,7 +2,7 @@
 
 from collections import OrderedDict
 
-from .table_metadata import Column, Table
+from civic_notebook_tools.authoring.table_metadata import Column, Table
 
 
 # Shared source fields and derivations used by locality reports.

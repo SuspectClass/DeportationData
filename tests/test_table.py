@@ -5,7 +5,7 @@ from io import StringIO
 import pandas as pd
 import pytest
 
-from deportation.table_metadata import Column, Table
+from civic_notebook_tools.authoring.table_metadata import Column, Table
 
 
 def make_table() -> Table:

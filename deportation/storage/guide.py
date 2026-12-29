@@ -20,10 +20,11 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+from civic_notebook_tools.project.registry import report_entries
+
 from . import local
 from .base import LocationError
 from .bootstrap import REPOSITORY, command
-from ..config import report_entries
 from .locations import Location, held_report, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
 from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION

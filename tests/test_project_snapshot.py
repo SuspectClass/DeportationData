@@ -6,9 +6,10 @@ from pathlib import Path
 import nbformat
 import pytest
 
-from deportation import input_sources, project_snapshot
-from deportation.input_files import InputFiles
-from deportation.run_manifest import file_digest
+from civic_notebook_tools.provenance import input_sources
+from deportation import project_snapshot
+from civic_notebook_tools.provenance.input_files import InputFiles
+from civic_notebook_tools.provenance.run_manifest import file_digest
 from deportation.project_snapshot import ProjectSnapshotAdapter, main
 from deportation.snapshot_adapter import SnapshotAdapter
 
@@ -17,6 +18,7 @@ source = "fake_report.py"
 slug = "ANALYSIS-FAKE"
 title = "Fake report"
 input_root = "inputs"
+input_sources = "data/input_sources.csv"
 required_templates = []
 guide_sections = ["introduction"]
 
@@ -42,7 +44,7 @@ def project(tmp_path, monkeypatch):
     (tmp_path / "fake_report.py").write_text('# %% tags=["parameters"]\nVALUE = 40\n')
     (tmp_path / "poetry.lock").write_text("fixture lock")
     monkeypatch.setitem(project_snapshot.GUIDE_STEMS, "analysis-fake", GUIDE)
-    monkeypatch.setattr("deportation.seal.require_locked_environment", lambda root: None)
+    monkeypatch.setattr("civic_notebook_tools.provenance.seal.require_locked_environment", lambda root: None)
     state = {"guide": GUIDE, "count": 1}
 
     def execute(source, destination, *, parameters, **kwargs):
