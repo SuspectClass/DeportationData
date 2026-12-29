@@ -75,7 +75,7 @@ from deportation.report_templates import render_markdown_template, render_tagged
 from deportation.analysis import fmt_table
 from deportation.refusals import (
     NO_OUTCOME,
-    fisher_p_vs_reference, load_michigan_requests, load_post_request_outcomes,
+    fisher_p_vs_reference, lift_reason_bullets, load_michigan_requests, load_post_request_outcomes,
     register_agency_view, wilson_interval,
 )
 
@@ -193,7 +193,7 @@ EXCLUDED_REQUESTS = "\n".join(
 #
 # An [immigration detainer](https://www.americanimmigrationcouncil.org/fact-sheet/immigration-detainers-overview/) is a request from ICE that a jail hold someone past their release time, or notify ICE before releasing them, so that ICE can take them into custody.
 #
-# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion ICE Detainer Responses: Oakland vs. Washtenaw Data and Methods Guide.
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion ICE Detainer Responses: Oakland vs. Washtenaw Data and Methods Guide. For how requests were counted, along with caveats and limitations, see the frequently asked questions at the end of this document.
 
 # %%
 markdown(render_markdown_template("comparison-intro", dict(
@@ -556,6 +556,40 @@ ax.legend(frameon=False, loc="upper left")
 ax.grid(axis="y", alpha=0.25)
 figman.render(fig, "washtenaw_oakland_counterfactual_cumulative",
                alt_text="Oakland County individuals detained compared with the number expected at Washtenaw County's detention rate")
+
+# %% [markdown] tags=["markdown-template:comparison-faq"]
+# ## Frequently asked questions
+#
+# **Which requests are counted?** Detainer requests to local agencies in the two counties that ICE prepared from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, without the records the source marks as duplicates. Requests to federal facilities and state prisons in these counties are not counted; the methods guide lists how many.
+#
+# **How is a request assigned to a county?** By the facility code on the request, using a file this project maintains that names the agency, agency type and county for each code.
+#
+# **What do the recorded outcomes mean?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes `Detainer Lift Reason` as the “reason detainer lifted.” The field records ICE's disposition; DDP cautions that it does not by itself establish local agency policy or action. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say `Booked into Detention` indicates ICE took custody of the person, and `Detainer Declined by LEA` indicates the local agency did not comply with the detainer. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record. This report groups the reasons as follows:
+#
+# {outcome_bullets}
+#
+# **How are requests and people counted?** Acceptance rates count requests, so a person with several requests is counted several times. Detention rates count each identified person once per county, from their first request. {n_no_id:,} requests have no person identifier and cannot be linked to detention records.
+#
+# **What does “detained” mean here?** An ICE detention stay linked to the same person identifier that begins within {horizon} days of the person's first request. It need not have started at a county jail.
+#
+# **Does the comparison show what would happen if Oakland changed its practice?** No. It applies Washtenaw's detention rate to Oakland's requests as an accounting exercise. It does not control for differences between the counties other than, in one sensitivity check, recorded criminality, and Washtenaw's rate rests on a small number of people.
+#
+# **What does the criminality classification show?** Criminality is the classification ICE recorded when it prepared the request, not an independent finding of this report.
+
+# %%
+markdown(render_markdown_template("comparison-faq", dict(
+    START_DATE=START_DATE, END_DATE=END_DATE, horizon=DETENTION_HORIZON_DAYS,
+    n_no_id=int(requests["unique_identifier"].isna().sum()), outcome_bullets=lift_reason_bullets(requests),
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "comparison-faq")
+
+# %% [markdown] tags=["data-guide:supporting-data", "report_internal"]
+# ## Supporting data by report question
+#
+# `washtenaw_oakland_requests` has every request and is the base for the other sheets.
+#
+# - **1. Acceptance rate by month:** `washtenaw_oakland_acceptance_by_month`, `washtenaw_oakland_acceptance_overall`
+# - **2. Share of individuals detained:** `washtenaw_oakland_individuals`, `washtenaw_oakland_detention_rate_by_month`, `washtenaw_oakland_detention_rate_by_horizon`
+# - **3. Oakland at Washtenaw's rate:** `washtenaw_oakland_counterfactual_scenarios`, `washtenaw_oakland_counterfactual_by_month`
 
 # %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # ## Data sheets

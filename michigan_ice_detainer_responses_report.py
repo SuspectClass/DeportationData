@@ -75,7 +75,7 @@ from deportation.table_metadata import Column, Table
 from deportation.analysis import fmt_table
 from deportation.refusals import (
     NO_OUTCOME, OUTCOME_GROUP_ORDER,
-    load_michigan_requests, load_post_request_outcomes, register_agency_view,
+    lift_reason_bullets, load_michigan_requests, load_post_request_outcomes, register_agency_view,
     summarize_agencies, wilson_interval,
 )
 
@@ -190,7 +190,7 @@ fmt_table(excluded_summary, title="Requests excluded from agency comparison (not
 #
 # An [immigration detainer](https://www.americanimmigrationcouncil.org/fact-sheet/immigration-detainers-overview/) is a request from ICE that a jail hold someone past their release time, or notify ICE before releasing them, so that ICE can take them into custody.
 #
-# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion Michigan ICE Detainer Responses Data and Methods Guide.
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion Michigan ICE Detainer Responses Data and Methods Guide. For how requests were counted, along with caveats and limitations, see the frequently asked questions at the end of this document.
 
 # %%
 other = agency_summary[agency_summary["agency_name"] != REFERENCE_AGENCY]
@@ -500,6 +500,44 @@ top_consistent = "Yes" if tops.nunique() == 1 and tops.iloc[0] == "Washtenaw Cou
 ocso_broad = float(q6[(q6["agency_name"] == REFERENCE_AGENCY) & (q6["definition"] == "not_booked_among_resolved")]["share"].iloc[0])
 markdown(render_markdown_template("refusals-question-6-summary", dict(
     top_consistent=top_consistent, ocso_broad=ocso_broad), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "refusals-question-6-summary")
+
+# %% [markdown] tags=["markdown-template:refusals-faq"]
+# ## Frequently asked questions
+#
+# **Which requests are counted?** Detainer requests to Michigan facilities that ICE prepared from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, without the records the source marks as duplicates. The {n_requests:,} requests compared went to local agencies. Another {n_excluded:,} went to federal facilities, state prisons and other places that are not compared.
+#
+# **What do the recorded outcomes mean?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes `Detainer Lift Reason` as the “reason detainer lifted.” The field records ICE's disposition; DDP cautions that it does not by itself establish local agency policy or action. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say `Booked into Detention` indicates ICE took custody of the person, and `Detainer Declined by LEA` indicates the local agency did not comply with the detainer. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record. This report groups the reasons as follows:
+#
+# {outcome_bullets}
+#
+# **How are requests and people counted?** Each request counts once, so a person with several requests is counted several times. {n_no_id:,} of the compared requests have no person identifier and cannot be linked to later records.
+#
+# **How is a request assigned to an agency?** By the facility code on the request, using a file this project maintains that names the agency, agency type and county for each code.
+#
+# **Do later arrests show the effect of declining?** No. Records are linked by person identifier, so they show what ICE recorded later for the same person, not that declining or honoring a request caused it. The comparison uses requests at least {max_h} days before {ICE_DATA_END:%B %-d, %Y}, the last arrest date in the data.
+#
+# **How should the agency comparison be read?** Many agencies have very few requests, so their rates can change a lot with one request. The significance test compares each agency with {REFERENCE_LABEL} and is not corrected for testing many agencies, so some differences may be due to chance. Requests with no recorded outcome count in the total, which lowers the share declined.
+#
+# **What does the criminality classification show?** Criminality is the classification ICE recorded when it prepared the request, not an independent finding of this report.
+
+# %%
+markdown(render_markdown_template("refusals-faq", dict(
+    START_DATE=START_DATE, END_DATE=END_DATE, n_requests=len(requests), n_excluded=len(all_requests) - len(requests),
+    n_no_id=int(requests["unique_identifier"].isna().sum()), outcome_bullets=lift_reason_bullets(requests),
+    max_h=max_h, ICE_DATA_END=ICE_DATA_END, REFERENCE_LABEL=REFERENCE_LABEL,
+), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "refusals-faq")
+
+# %% [markdown] tags=["data-guide:supporting-data", "report_internal"]
+# ## Supporting data by report question
+#
+# `michigan_detainer_requests` has every request and is the base for the other sheets.
+#
+# - **1. How requests are resolved:** `michigan_agency_outcome_groups`
+# - **2. Which agencies decline more often:** `michigan_agency_refusal_summary`
+# - **3. Pattern over time:** `michigan_agency_refusals_by_month`
+# - **4. What ICE records after a request:** `michigan_post_request_outcomes`
+# - **5. Differences between declined and honored requests:** `michigan_declined_vs_booked_criminality`
+# - **6. Definitions of refusal:** `michigan_refusal_rate_sensitivity`
 
 # %% [markdown] tags=["data-guide:data-tables", "report_internal"]
 # ## Data sheets

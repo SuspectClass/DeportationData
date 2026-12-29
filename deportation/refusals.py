@@ -63,6 +63,20 @@ def outcome_group(reason) -> str:
     return OUTCOME_GROUPS.get(str(reason).strip(), "Other lift reason")
 
 
+def lift_reason_bullets(requests: pd.DataFrame) -> str:
+    """Markdown bullets: each outcome group present, with the exact ICE lift reasons it covers and their counts."""
+    reasons = requests["detainer_lift_reason"].fillna("").astype(str).str.strip()
+    lines = []
+    for group in OUTCOME_GROUP_ORDER:
+        counts = reasons[requests["outcome_group"] == group].value_counts()
+        if counts.empty:
+            continue
+        labels = ", ".join(f"`{reason}` ({n:,})" if reason else f"blank ({n:,})" for reason, n in counts.items())
+        total = int(counts.sum())
+        lines.append(f"- **{group}**: {total:,} request{'' if total == 1 else 's'}. ICE's lift reason: {labels}.")
+    return "\n".join(lines)
+
+
 def wilson_interval(successes, trials, z: float = 1.96) -> tuple[float, float]:
     """Wilson score interval for a proportion; ``(nan, nan)`` when ``trials`` is 0."""
     if trials <= 0:
