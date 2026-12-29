@@ -143,6 +143,8 @@ OUTPUT_TABLES = {}
 #
 # The window ends on the last day of the latest complete month in the detainer source (the final month is partial). Duplicate-flagged rows are dropped, as in the other Michigan reports. Each request carries the reviewed agency assignment from `data/geography/mi_detainer_agencies.csv`. A county's requests are all requests to **local agencies in that county** that the reference file marks for comparison (sheriff, municipal police, state police); federal facilities such as the Milan correctional institution and state prisons are excluded and listed below.
 #
+# {EXCLUDED_REQUESTS}
+#
 # ### Where the input data came from
 #
 # The report read only the files listed below. The run's `manifest.json` records each file's SHA-256 and where it came from.
@@ -178,6 +180,11 @@ if set(requests["county_name"]) != set(COUNTY_ORDER):
 print(f"Window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d} (latest request {source_max_date:%Y-%m-%d}; latest detention book-in {STAY_DATA_END:%Y-%m-%d})")
 print(requests.groupby("county_name").size().rename("local-agency requests").to_string())
 fmt_table(excluded_summary, title="Requests excluded from the county comparison (not local agencies)")
+# The same list, for the guide above.
+EXCLUDED_REQUESTS = "\n".join(
+    ["| County | Agency type | Requests |", "| --- | --- | --- |"]
+    + [f"| {r.county_name} | {r.agency_type.replace('_', ' ')} | {r.requests:,} |" for r in excluded_summary.itertuples()]
+) if len(excluded_summary) else "No requests in these counties were excluded."
 
 # %% [markdown] tags=["markdown-template:comparison-intro"]
 # # ICE Detainer Responses: Oakland vs. Washtenaw
