@@ -1546,17 +1546,17 @@ print(f"Copied the Willow Run flight inputs to {SOURCE_INPUTS_DIR}")
 
 TABLE_DOCS = {
     "willow_run_flights_by_month": (
-        "Outbound Willow Run flight segments per month, by next stop (Question 1).",
+        "Outbound Willow Run flight segments per month, by next stop (Section 1).",
         {"month": "Calendar month (YYYY-MM).",
          "outbound_transfer_flights": "Outbound segments from Willow Run that month in flight chains classified as domestic transfers.",
          "to_alexandria_la": "Segments whose next displayed stop is Alexandria, Louisiana.",
          "to_harlingen_tx": "Segments whose next displayed stop is Harlingen, Texas.",
          "to_other_destinations": "Segments whose next displayed stop is any other city."}),
     "willow_run_flights_by_weekday": (
-        "Number of dates with at least one outbound segment, by weekday, January through November 2026 (Question 1).",
+        "Number of dates with at least one outbound segment, by weekday, January through November 2026 (Section 1).",
         {"weekday": "Day of the week.", "flight_days": "Dates in the flight extract with at least one outbound segment on that weekday."}),
     "willow_run_aircraft_visits": (
-        "One row per aircraft visit to Willow Run from October 1 to December 20, 2026 (Question 7).",
+        "One row per aircraft visit to Willow Run from October 1 to December 20, 2026 (Section 7).",
         {"visit_date": "Date of arrival (Eastern).", "weekday": "Day of the week.", "tail": "Aircraft registration (tail number).",
          "arrival_et": "Arrival time, Eastern.", "departure_et": "Departure time, Eastern; empty if not recorded.", "ground_hours": "Hours between arrival and departure.",
          "from_airport": "Airport before the visit (IATA code).", "to_airport": "Airport after the visit; `na` if not recorded.",
@@ -1569,37 +1569,37 @@ TABLE_DOCS = {
          "adsb_minus_record_arrival_min": "ADS-B first ground time minus the record's arrival, in minutes.", "adsb_minus_record_departure_min": "ADS-B last ground time minus the record's departure, in minutes.",
          "aircraft_group": "Alexandria shuttle (a CRJ-200 with a tail ending AW or ZW, or any aircraft flying to or from Alexandria on a Sunday, Tuesday, Wednesday or Thursday), U.S. Marshals (JPATS) 737, other 737, or other."}),
     "willow_run_shuttle_by_weekday": (
-        "Typical landing and departure times of the Alexandria shuttle at Willow Run by weekday, October 1 to December 20, 2026 (Question 7).",
+        "Typical landing and departure times of the Alexandria shuttle at Willow Run by weekday, October 1 to December 20, 2026 (Section 7).",
         {"weekday": "Day of the week.", "visits": "Shuttle visits with a closed arrival and departure on the same day, 15 minutes to 6 hours on the ground.",
          "median_arrival": "Median landing time, Eastern (H:MM).", "median_departure": "Median departure time, Eastern.",
          "median_minutes_on_ground": "Median minutes between landing and departure.", "earliest_arrival": "Earliest landing time seen that weekday."}),
     "willow_run_shuttle_routes": (
-        "Airports the Alexandria shuttle arrived from and left for, by weekday (Question 7).",
+        "Airports the Alexandria shuttle arrived from and left for, by weekday (Section 7).",
         {"weekday": "Day of the week.", "direction": "`Arrived from` or `Left for`.", "airport": "Airport code (IATA); `na` or `not recorded` if missing.",
          "airport_name": "Airport name where known.", "visits": "Shuttle visits on that weekday with that airport."}),
     "willow_run_takeoff_lag": (
-        "One row per group day with exactly one departure from Willow Run in the flight records: median book-out, takeoff, and the hours between (Question 3.1).",
+        "One row per group day with exactly one departure from Willow Run in the flight records: median book-out, takeoff, and the hours between (Section 3.1).",
         {"date": "Date (Eastern).", "period": "Current period or earlier.", "transfers": "People booked out of Michigan facilities that day on far-state transfers.",
          "median_book_out_hour": "Median book-out time that day, decimal hours, Eastern.", "takeoff_hour": "Takeoff time from Willow Run, decimal hours, Eastern.",
          "lag_hours": "`takeoff_hour` minus `median_book_out_hour`.", "next_airport": "Airport of the next stop (ICAO code).", "tail_number": "Aircraft registration as given in the flight records.", "call_sign": "Call sign as given."}),
     "willow_run_flight_chain_departures_by_month": (
-        "Departures from Willow Run in the Habeas flight-chain file, by month (Questions 3.1 and 4).",
+        "Departures from Willow Run in the Habeas flight-chain file, by month (Sections 3.1 and 4).",
         {"month": "Calendar month of takeoff (Eastern).", "departures": "Departures from Willow Run in the file.", "days_with_departure": "Distinct days with a departure in the file.",
          "to_alexandria": "Departures whose next stop is Alexandria, Louisiana.", "to_harlingen": "Departures whose next stop is Harlingen, Texas.", "to_other": "All other departures."}),
     "willow_run_departures_by_call_sign": (
-        "Departures from Willow Run in the Habeas flight-chain file by month and call sign (Question 7).",
+        "Departures from Willow Run in the Habeas flight-chain file by month and call sign (Section 7).",
         {"month": "Calendar month of takeoff (Eastern).", "tyson_call_sign": "Departures with a call sign starting TYSON.", "awi_call_sign": "Departures with a call sign starting AWI.",
          "other_call_signs": "All other departures, including the one row whose call sign cell reads DATE."}),
     "willow_run_flight_chain_onward_stops": (
-        "Next stop after Willow Run, and the stop after that, from the Habeas flight-chain file (Question 4).",
+        "Next stop after Willow Run, and the stop after that, from the Habeas flight-chain file (Section 4).",
         {"first_stop": "Airport after Willow Run (ICAO code).", "first_stop_name": "Name where known.", "next_stop": "Following airport; empty if the record has no further leg.",
          "next_stop_name": "Name where known.", "departures": "Departures from Willow Run with that pair."}),
     "willow_run_shuttle_fleet": (
-        "Registered owners of the shuttle aircraft seen at Willow Run (Question 7).",
+        "Registered owners of the shuttle aircraft seen at Willow Run (Section 7).",
         {"registered_owner": "Registered owner in the FAA registry snapshot.", "tails": "Number of shuttle tail numbers registered to that owner.",
          "registered_since_may_2026": "How many of those were registered on or after May 1, 2026."}),
     "willow_run_origin_facilities": (
-        "Michigan facilities that sent people to distant states on flight days, with distance to Willow Run and participation in large-group days (Question 3).",
+        "Michigan facilities that sent people to distant states on flight days, with distance to Willow Run and participation in large-group days (Section 3).",
         {"facility_code": "ICE detention facility code.",
          "facility": "Facility name and location.",
          "city": "City from the facility locations file.",
@@ -1610,7 +1610,7 @@ TABLE_DOCS = {
          "share_of_group_days": "`group_days_with_5plus` divided by all large-group days.",
          "median_people_on_those_days": "Median number of people booked out of this facility on those days."}),
     "willow_run_batch_days_by_weekday": (
-        "Share of days that were batch days, by weekday and period (Question 3.1).",
+        "Share of days that were batch days, by weekday and period (Section 3.1).",
         {"period": "`May 1 onward` (current) or `before May 1` (earlier).",
          "weekday": "Day of the week of the Michigan book-out date (Eastern time).",
          "days": "Days of that weekday in the period.",
@@ -1619,7 +1619,7 @@ TABLE_DOCS = {
          "share_low80": "Lower end of the 80% credible interval for the share (Beta posterior, uniform prior).",
          "share_high80": "Upper end of the same interval."}),
     "willow_run_watch_window_chances": (
-        "Past chance that a watch at North Lake sees a batch booked out, by weekday and watch window, current period (Question 3.1).",
+        "Past chance that a watch at North Lake sees a batch booked out, by weekday and watch window, current period (Section 3.1).",
         {"weekday": "A weekday that was active in the current period, or `All active weekdays` pooled.",
          "window_hours": "Length of the watch window in hours.",
          "start_hour": "Start of the window in hours after midnight (Eastern; 8.5 is 8:30 a.m.).",
@@ -1630,7 +1630,7 @@ TABLE_DOCS = {
          "share_low80": "Lower end of the 80% credible interval (Beta posterior, uniform prior).",
          "share_high80": "Upper end of the same interval."}),
     "willow_run_batch_book_out_times": (
-        "When people were booked out of Michigan facilities on batch days, by origin and period (record times, Eastern; Question 3.1).",
+        "When people were booked out of Michigan facilities on batch days, by origin and period (record times, Eastern; Section 3.1).",
         {"period": "`May 1 onward` (current) or `before May 1` (earlier).",
          "origin_group": "Michigan origin facility code (NRLKCMI North Lake, CALHOMI Calhoun).",
          "batch_days": "Batch days with at least five transfers from that origin.",
@@ -1640,7 +1640,7 @@ TABLE_DOCS = {
          "share_5_to_14": "Share from 5:00 a.m. to 2:00 p.m.",
          "middle_half_width_minutes": "Median over days of the spread between the 25th and 75th percentile book-out times within the day, in minutes."}),
     "willow_run_batch_pattern_by_month": (
-        "Month-by-month batch pattern (Question 3.1, \"How this has changed\").",
+        "Month-by-month batch pattern (Section 3.1, \"How this has changed\").",
         {"month": "Calendar month (`YYYY-MM`); the last month is partial.",
          "days": "Days of the month in the analysis window.",
          "batch_days": "Days with a batch.",
@@ -1651,42 +1651,42 @@ TABLE_DOCS = {
          "north_lake_share_of_transfers": "Share of batch-day transfers from North Lake.",
          "median_book_out_hour": "Median over batch days of the day's median book-out time, in hours after midnight."}),
     "willow_run_daily_transfers": (
-        "People leaving Michigan facilities for distant states, per day, by origin facility (Question 2).",
+        "People leaving Michigan facilities for distant states, per day, by origin facility (Section 2).",
         {"date": "Eastern-time date of the Michigan facility book-out.",
          "origin_group": "Facility code of the Michigan origin (NRLKCMI North Lake, CALHOMI Calhoun, MONROMI Monroe, STCLAMI St. Clair) or `other`.",
          "transfers": "Transfers meeting the main definition (see Methods) on that date from that origin.",
          "flight_day": "True when the flight extract lists an outbound Willow Run segment on that date."}),
     "willow_run_transfers_by_origin": (
-        "Transfers on flight days by Michigan origin facility (Question 2).",
+        "Transfers on flight days by Michigan origin facility (Section 2).",
         {"from_fac": "ICE facility code of the Michigan facility.", "transfers": "Transfers on flight days from that facility.",
          "facility": "Facility name and city.", "share": "Share of all transfers on flight days."}),
     "willow_run_transfers_by_destination": (
-        "Transfers on flight days by the next facility (Question 4).",
+        "Transfers on flight days by the next facility (Section 4).",
         {"to_state": "State of the next facility.", "to_fac": "ICE facility code of the next facility.",
          "transfers": "Transfers on flight days into that facility.", "facility": "Facility name and city.",
          "share": "Share of all transfers on flight days."}),
     "willow_run_sankey_paths": (
-        "Path counts behind the Sankey diagram (Question 4). One row per distinct path.",
+        "Path counts behind the Sankey diagram (Section 4). One row per distinct path.",
         {"origin": "Michigan facility the person left.", "airport": "Constant: Willow Run Airport (a date match).",
          "next_facility": "Next facility, shortened; facilities outside the seven largest are grouped as `Other facilities`.",
          "outcome": "Recorded destination country (Mexico, Venezuela, Guatemala, Honduras), `Other countries`, or `No recorded departure`.",
          "n": "Number of transfers on that path."}),
     "willow_run_destination_mix_by_facility": (
-        "Destination-country mix of each large next facility (Question 4).",
+        "Destination-country mix of each large next facility (Section 4).",
         {"next_facility": "Next facility (only facilities with at least 150 transfers).",
          "Guatemala": "Share of that facility's transfers recorded as going to Guatemala.",
          "Honduras": "Share recorded as going to Honduras.", "Mexico": "Share recorded as going to Mexico.",
          "Venezuela": "Share recorded as going to Venezuela.", "Other countries": "Share recorded as going to any other country.",
          "No recorded departure": "Share with no recorded departure date."}),
     "willow_run_days_to_departure": (
-        "Distribution of days from leaving Michigan to a recorded departure (Question 5).",
+        "Distribution of days from leaving Michigan to a recorded departure (Section 5).",
         {"days_after_leaving_michigan_capped_at_30": "Whole days from the Michigan book-out date to the recorded departure date; 30 means 30 or more.",
          "transfers": "Transfers on flight days with that value."}),
     "willow_run_destination_countries": (
-        "Recorded destination country for transfers on flight days with a recorded departure (Question 5).",
+        "Recorded destination country for transfers on flight days with a recorded departure (Section 5).",
         {"country": "Country in the ICE data's departure-country field, title-cased.", "transfers": "Transfers on flight days recorded as going to that country."}),
     "willow_run_match_robustness": (
-        "Share of large-departure days that have a listed flight, under alternative definitions (Question 6).",
+        "Share of large-departure days that have a listed flight, under alternative definitions (Section 6).",
         {"batch_min": "People leaving Michigan in a day needed to count as a batch day.",
          "max_gap_hours": "Maximum hours between the Michigan book-out and the next book-in for a transfer to count.",
          "excl_neighbor_states": f"True when transfers to {NEAR_STATES_TEXT} are excluded.",
@@ -1789,11 +1789,11 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # %% [markdown] tags=["data-guide:methods", "report_internal"]
 # ## Methods
 #
-# **Window.** The analysis runs from {WINDOW_START:%B %-d, %Y} (the start of the flight extract) through {WINDOW_END:%B %-d, %Y}, the day before the latest detention book-in, so that the final day is complete. Flight counts in Question 1 use the full extract (through {FLIGHT_EXTRACT_LAST:%B %-d, %Y}); the person-level analysis stops where the detention data stop.
+# **Window.** The analysis runs from {WINDOW_START:%B %-d, %Y} (the start of the flight extract) through {WINDOW_END:%B %-d, %Y}, the day before the latest detention book-in, so that the final day is complete. Flight counts in Section 1 use the full extract (through {FLIGHT_EXTRACT_LAST:%B %-d, %Y}); the person-level analysis stops where the detention data stop.
 #
 # **Transfers.** Within each stay, stints are ordered by book-in and book-out time. A *transfer* is a Michigan stint followed immediately by a stint in another state whose book-in is no more than {MAX_GAP_HOURS} hours after the Michigan book-out (and not before it). That gives {N_TRANSFERS_24H:,} transfers with a gap of up to 24 hours. The main definition keeps gaps of {MAX_GAP_HOURS} hours or less and drops transfers to {NEAR_STATES_TEXT}, which can be reached by road, leaving {N_TRANSFERS_MAIN:,}. Dates are the Michigan book-out date in Eastern time.
 #
-# **Flight days and the match.** A transfer is on a *flight day* when its book-out date has a listed outbound Willow Run segment. {N_TRANSFERS_ON_FLIGHT_DAYS:,} transfers ({N_PEOPLE_ON_FLIGHT_DAYS:,} people) fall on flight days. A *batch day* is a day on which {BATCH_MIN} or more people leave Michigan for distant states. Question 6 reports the share of batch days that are flight days, against the share of all days and of other days. The robustness table varies the batch size (10, 20, 40 people), the gap (6, 12, 24 hours) and the neighboring-state exclusion.
+# **Flight days and the match.** A transfer is on a *flight day* when its book-out date has a listed outbound Willow Run segment. {N_TRANSFERS_ON_FLIGHT_DAYS:,} transfers ({N_PEOPLE_ON_FLIGHT_DAYS:,} people) fall on flight days. A *batch day* is a day on which {BATCH_MIN} or more people leave Michigan for distant states. Section 6 reports the share of batch days that are flight days, against the share of all days and of other days. The robustness table varies the batch size (10, 20, 40 people), the gap (6, 12, 24 hours) and the neighboring-state exclusion.
 #
 # **Departure and destination.** For each stay, `departed_date` and `departure_country` come from the stay's stint with the latest departure date. The days from leaving Michigan to departure are whole days from the book-out date to `departed_date`; departures dated before the transfer are treated as missing. The destination country is the value of the departure-country field, which we read as where the person was sent, not their citizenship; the field has not been checked against the codebook. A recorded departure is not necessarily a formal removal.
 #
@@ -1804,7 +1804,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # **What the data cannot show.** Who was on which aircraft, whether a transfer date is the takeoff date, whether a flight carried people from other states, hearings or legal representation, or whether a recorded departure was a formal removal. People without a person identifier, or whose next book-in is recorded more than {MAX_GAP_HOURS} hours later, are missed.{GUIDE_REPRODUCE_SECTION}
 
 # %% [markdown] tags=["data-guide:predicting-loading", "report_internal"]
-# ## Where do Willow Run ICE flight detainees come from? (method, Questions 3 and 3.1)
+# ## Where do Willow Run ICE flight detainees come from?
 #
 # **Origin facilities (Section 3).** The table counts far-state transfers on flight days (the transfers defined under Methods) by the Michigan facility of the stint being left. Distances are great-circle (straight-line) miles from the facility coordinates in `facilities.csv` to Willow Run (about 42.238 N, 83.530 W); they understate driving distances. A *group day* is a batch day, and a facility "takes part" when at least five people were booked out of it that day. The monthly stability figure uses all far-state transfers in months with at least 50 transfers. Only Michigan book-outs are observed, so people picked up elsewhere on the flight chain are not counted.
 #
@@ -1830,7 +1830,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # * Counts are of detention records, not vehicles, and do not say who was on any flight.
 
 # %% [markdown] tags=["data-guide:aircraft-visits", "report_internal"]
-# ## Aircraft visit records (method, Question 7)
+# ## Aircraft visit records
 #
 # **Sources.** The visit table covers October 1 to December 20, 2026 and combines four sources.
 #
@@ -1861,7 +1861,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # * Of the 51 visits checked against ADS-B, 2 had a tail it did not see at the field; one looks like a typo. The CSC ICE Watch log has gaps. The ADS-B check read only each day's UTC file, so activity after about 8 p.m. Eastern is not covered. Headcounts in the observers' notes are not used in the report.
 
 # %% [markdown] tags=["data-guide:flight-chains", "report_internal"]
-# ## Flight chains and takeoff times (method, Question 3.1)
+# ## Flight chains and takeoff times
 #
 # **Source.** [Habeas Flight Watch](https://habeasflightwatch.org/), manual data dump, December 22, 2026, provided to us as `kyip.csv` and stored as `data/yip/KYIP-habeas-flight-chains-2026-12-22.csv` (copied to `source_inputs/`). We do not know how the project assembled it or what it was meant to cover.
 #
