@@ -77,6 +77,15 @@ input_root = ".."
 output_root = "../exports"
 required_templates = []
 
+[reports.analysis-oakland-vs-washtenaw-responses]
+source = "ice_detainer_responses_oakland_vs_washtenaw_report.py"
+slug = "ICE_Detainer_Responses_Oakland_vs_Washtenaw"
+title = "ICE Detainer Responses: Oakland vs. Washtenaw"
+guide_sections = ["introduction", "methods", "data-tables"]
+input_root = ".."
+output_root = "../exports"
+required_templates = []
+
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
 [snapshot]

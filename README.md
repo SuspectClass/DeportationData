@@ -189,19 +189,20 @@ spreadsheet export definitions and conventions are documented in
 The tracked sources of truth are [`pax_report.py`](pax_report.py),
 [`oakland_cafe_report.py`](oakland_cafe_report.py),
 [`macomb_county_report.py`](macomb_county_report.py), and
-[`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py), in Jupytext percent
+[`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py), and
+[`ice_detainer_responses_oakland_vs_washtenaw_report.py`](ice_detainer_responses_oakland_vs_washtenaw_report.py), in Jupytext percent
 format. Their paired `.ipynb` files are local working copies ignored by Git.
 Create or refresh them after a clean checkout with:
 
 ```bash
-poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py
+poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py ice_detainer_responses_oakland_vs_washtenaw_report.py
 ```
 
 If you edit cells in the notebook UI, sync the changes back to the corresponding
 tracked text source before committing:
 
 ```bash
-poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py
+poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py ice_detainer_responses_oakland_vs_washtenaw_report.py
 ```
 
 ### 3. Launch Jupyter
@@ -279,6 +280,8 @@ restricted execution environments may need permission to create that socket.
     ├── macomb_county_report.py      # Tracked Macomb County report source
     ├── macomb_county_report.ipynb   # Local generated notebook (ignored)
     ├── michigan_ice_detainer_responses_report.py  # Tracked Michigan ICE detainer responses report source
+    ├── ice_detainer_responses_oakland_vs_washtenaw_report.py  # Tracked Oakland vs. Washtenaw ICE detainer responses report source
+    ├── washtenaw_oakland_pictograms.py  # Optional alternative pictograms (reads that report's data sheets)
     ├── deportation/                  # Reusable library package
     │   ├── __init__.py               # Top-level exports
     │   ├── config.py                 # Paths, codebook mappings, constants
@@ -304,7 +307,9 @@ The standalone report notebooks are [`pax_report.py`](pax_report.py),
 [`oakland_cafe_report.py`](oakland_cafe_report.py), and
 [`macomb_county_report.py`](macomb_county_report.py), and
 [`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py) (how agencies
-respond to ICE detainer requests, from `deportation/refusals.py`). Each runs independently;
+respond to ICE detainer requests, from `deportation/refusals.py`) and
+[`ice_detainer_responses_oakland_vs_washtenaw_report.py`](ice_detainer_responses_oakland_vs_washtenaw_report.py) (Washtenaw and
+Oakland detainer acceptance and detention, on the same refusal measures). Each runs independently;
 the Oakland and Macomb reports share the tested city-based arrest cohort and
 canonical linked journey calculation through `deportation/locality_reports.py`.
 
