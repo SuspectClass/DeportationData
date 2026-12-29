@@ -138,8 +138,7 @@ any of the four provisionally selected county-jail facility groups during that
 stay.** The current analysis uses Calhoun, Monroe, St. Clair and Chippewa;
 Monroe has two facility codes. This selection implements the working scope of
 the analysis; it is not a verified exhaustive list of county facilities
-participating in ICE detention. Facility identity and coverage require source
-verification where they affect a conclusion.
+participating in ICE detention.
 
 Use this file to compare the first selected jail reached, associated arrest
 city/state, and facility/stay durations. Count rows for selected person/stay
@@ -328,8 +327,7 @@ measurements for any selected facility are not added.
 
 All available dates are included. The source material available here does not
 explain exactly how `daily_pop` was calculated, so it should not be described as
-midnight occupancy, facility capacity or a count of different people. The
-unverified North Lake “1,800” reference is not part of this file.
+midnight occupancy, facility capacity or a count of different people.
 
 ## oakland_detainers
 
@@ -488,10 +486,7 @@ MCDC lists it among its
 The Census Bureau explains the
 [geographic identifiers used for places and counties](https://www.census.gov/programs-surveys/geography/guidance/geo-identifiers.html).
 
-The locally downloaded source artifact is
-`data/geography/us_place_to_county_2020_mcdc.csv`; the reviewed local name list
-is `data/geography/mi_place_aliases.csv`. These are preparation references, not
-additional spreadsheets the reader needs to analyze. The name list covers
+The reviewed local name list covers
 Michigan spelling variations and local names. Places that could be in more than one county are
 excluded. The additional names include townships and unincorporated places;
 they need not be incorporated cities. County assignment is based on the recorded
@@ -504,24 +499,13 @@ used as the person's arrest location or home address.
 
 ### County Jails utilization data
 
-Population data comes from the local source artifact
-[michigan.csv](<../County Jails/Detention Utilization /michigan.csv>) in the County
-Jails collection's Detention Utilization folder. It supplies existing daily
+Population data comes from `michigan.csv`, a source file in the County Jails
+collection. It supplies existing daily
 population figures; they are not calculated from the admissions spreadsheet.
-Its accompanying local source document,
-[ICE Data Code Book Link](<../County Jails/Detention Utilization /ICE Data Code Book Link.docx>),
-points to the external
-[ICE core data codebook](https://deportationdata.org/docs/ice/codebook.html).
-These local-file links require access to the project source collection and may
-not open for recipients of the shared spreadsheets alone.
 
 The external
 [ICE detention facilities codebook](https://deportationdata.org/docs/ice/codebook-facilities.html)
-provides related facility documentation. A public download or dedicated
-methodology page for this exact local Michigan daily series has not been
-verified. Its `daily_pop` and `midnight_pop` definitions therefore remain an open
-source question; the general facility codebook is not proof of how those
-measurements were calculated.
+provides related facility documentation.
 
 ### Duplicate rules and date coverage
 
@@ -537,18 +521,13 @@ separate stay involving the same person can still be a valid additional row.
 In the population file, a repeated facility/date uses the first nonblank value;
 the person-event duplicate flags do not apply to that file.
 
-The analysis notebook displays an inclusion audit with the number of rows kept,
-the source rows considered, duplicate exclusions, and other exclusions. This
-audit records how the spreadsheets were prepared; it is not an additional
-spreadsheet or a set of columns in these files. The exported files contain the
-retained rows only.
+The exported files contain the retained rows only.
 
-The analytical goal is January 2025 through the latest complete usable month,
-with earlier context. **Current exports do not enforce one common date window
+**Current exports do not enforce one common date window
 or automatically remove incomplete final months.** Apply explicit date filters
 and check source coverage before calling a month complete.
 
-| File | Dates included | Observed dates, reviewed September 20, 2026 |
+| File | Dates included | Observed dates |
 | --- | --- | --- |
 | Oakland journeys | All available qualifying arrests | Arrests October 18, 2022–August 5, 2026. |
 | Four-county admissions | Stays with a selected jail visit beginning from January 1, 2025; the row shows the first selected jail visit in that stay | Selected first admissions May 2, 2024–August 4, 2026. The first visit can predate 2025. |
@@ -556,6 +535,5 @@ and check source coverage before calling a month complete.
 | Oakland detainers | No date filter | Requests October 25, 2022–August 3, 2026. |
 
 These are the ranges in the files reviewed, not a guarantee that every facility
-or month has complete information. Later spreadsheet releases may have different
-coverage. For comparisons, choose a period supported by all relevant sources
+or month has complete information. For comparisons, choose a period supported by all relevant sources
 and keep missing information visible.
