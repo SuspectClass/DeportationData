@@ -39,6 +39,7 @@ import sys
 import warnings
 from pathlib import Path
 
+import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -70,6 +71,7 @@ from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
+from deportation.table_metadata import Column, Table
 from deportation.analysis import fmt_table
 from deportation.refusals import (
     NO_OUTCOME, OUTCOME_GROUP_ORDER,
@@ -80,6 +82,7 @@ from deportation.refusals import (
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", None)
 pd.set_option("display.width", 1000)
+plt.style.use("seaborn-v0_8-whitegrid")
 plt.rcParams["figure.figsize"] = (11, 6)
 plt.rcParams["font.size"] = 11
 
@@ -184,6 +187,10 @@ fmt_table(excluded_summary, title="Requests excluded from agency comparison (not
 # # How Michigan agencies respond to ICE detainer requests
 #
 # From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{n_requests:,} detainer requests** to {n_agencies} Michigan local agencies. {REFERENCE_LABEL} received {ref_requests:,} and declined {ref_declined:,} ({ref_share:.1f}%). Across all other local agencies, {other_declined:,} of {other_requests:,} requests were declined ({other_share:.1f}%).
+#
+# A detainer request is when ICE asks a jail to continue detaining somebody they would otherwise release, typically so that ICE can pick them up and detain them elsewhere.
+#
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion Michigan ICE Detainer Responses Data and Methods Guide.
 
 # %%
 other = agency_summary[agency_summary["agency_name"] != REFERENCE_AGENCY]
@@ -338,6 +345,8 @@ if "All other agencies" in pivot:
     ax.plot(pivot.index, pivot["All other agencies"], color="#999999", linestyle="--", label="All other agencies")
 ax.set_ylabel("Declined detainer requests")
 ax.set_xlabel("Detainer preparation month")
+ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b\n%Y"))
 ax.set_title("Declined detainer requests by month, Michigan agencies")
 ax.legend(frameon=False, fontsize=9)
 figman.render(fig, "michigan_declined_requests_by_month",
@@ -491,6 +500,8 @@ markdown(render_markdown_template("refusals-question-6-summary", dict(
 # ## Data sheets
 #
 # Data sheets are written as tab-separated files next to the figures. `michigan_detainer_requests` has one row per retained request and is the base for every other sheet.
+#
+# {DATA_SHEET_DEFINITIONS}
 
 # %%
 request_columns = [
@@ -509,6 +520,120 @@ for name, frame in OUTPUT_TABLES.items():
 INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide above
 GUIDE_REPRODUCE_REF = "reproduce-v2"  # the tag of this repository that holds the hosted script
 GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)  # "" unless the run was given a publication
+
+# %%
+# Column definitions for the guide. Each sheet is checked against its definition, so a column
+# cannot be added, renamed or reordered without documenting it.
+def _table(name, grain, columns):
+    table = Table(name, grain, artifact=f"{name}.tsv")
+    for column, description in columns:
+        table.add_column(Column(column, description))
+    table.validate(OUTPUT_TABLES[name])
+    return table
+
+
+AGENCY_COLUMNS = {
+    "agency_name": "Agency assigned to the facility code in the Michigan agency file.",
+    "agency_type": "Kind of agency in that file, such as county jail or municipal police.",
+    "county_name": "County of the agency in that file.",
+    "requests": "Number of detainer requests.",
+}
+DATE_NOTE = "Blank when there is none."
+
+table_specs = [
+    _table(REQUESTS_TABLE, "One row per retained Michigan detainer request in the window, including facilities left out of the agency comparison.", [
+        ("request_id", "Identifier built from the source file, sheet and row."),
+        ("unique_identifier", "Anonymized person identifier in the source data. Blank when ICE data gives none."),
+        ("detainer_prepare_date", "Date ICE prepared the request."),
+        ("detainer_prepare_month", "First day of that month."),
+        ("detainer_lift_reason", "Lift reason as ICE recorded it. Blank when none is recorded."),
+        ("outcome_group", "The report's grouping of the lift reason."),
+        ("is_declined", "True when the lift reason is exactly `Detainer Declined by LEA`."),
+        ("detainer_type", "Request type as ICE recorded it."),
+        ("detainer_prepared_criminality", "Criminality ICE recorded when it prepared the request."),
+        ("detainer_prep_threat_level", "Threat level ICE recorded when it prepared the request."),
+        ("detention_facility_code", "Facility code the request was sent to."),
+        ("detention_facility", "Facility name the request was sent to."),
+        ("agency_name", AGENCY_COLUMNS["agency_name"]),
+        ("agency_type", AGENCY_COLUMNS["agency_type"]),
+        ("county_fips", "County FIPS code of the agency."),
+        ("county_name", AGENCY_COLUMNS["county_name"]),
+        ("include_in_comparison", "True when the agency is compared with other local agencies."),
+        ("file_original", "Source file of the record."),
+        ("sheet_original", "Sheet within that file."),
+        ("row_original", "Row within that sheet."),
+    ]),
+    _table(AGENCY_SUMMARY_TABLE, "One row per compared local agency.", [
+        ("agency_name", AGENCY_COLUMNS["agency_name"]),
+        ("requests", AGENCY_COLUMNS["requests"]),
+        ("declined", "Requests declined."),
+        ("booked", "Requests booked into ICE custody."),
+        ("no_outcome", "Requests with no recorded lift reason."),
+        ("insufficient_notice", "Requests lifted for insufficient notice to ICE."),
+        ("identified_people", "Distinct person identifiers."),
+        ("resolved", "`requests` minus `no_outcome`."),
+        ("decided", "`declined` plus `booked`."),
+        ("declined_share_all", "`declined` as a percent of `requests`."),
+        ("declined_share_resolved", "`declined` as a percent of `resolved`. Blank when `resolved` is zero."),
+        ("declined_share_decided", "`declined` as a percent of `decided`. Blank when `decided` is zero."),
+        ("ci_low_all", "Low end of the 95% Wilson interval for `declined_share_all`, in percent."),
+        ("ci_high_all", "High end of that interval, in percent."),
+        ("fisher_p_vs_reference", f"Two-sided Fisher exact p-value against {REFERENCE_LABEL}, not corrected for testing many agencies. Blank for {REFERENCE_AGENCY}."),
+        ("meets_min_requests", f"True when the agency has at least {MIN_REQUESTS} requests."),
+        ("significantly_higher_than_reference", f"True when `declined_share_all` is above that of {REFERENCE_LABEL} and the p-value is below 0.05."),
+    ]),
+    _table(AGENCY_OUTCOMES_TABLE, "One row per compared local agency, with requests counted by outcome group.", [
+        *AGENCY_COLUMNS.items(),
+        *[(group, f"Requests in the outcome group {group}.") for group in OUTCOME_GROUP_ORDER],
+    ]),
+    _table(AGENCY_MONTH_TABLE, "One row per compared local agency and month, including months with no requests.", [
+        ("agency_name", AGENCY_COLUMNS["agency_name"]),
+        ("month", "First day of the month the requests were prepared."),
+        ("requests", AGENCY_COLUMNS["requests"]),
+        ("declined", "Requests declined."),
+        ("declined_share_all", "`declined` as a percent of `requests`. Blank when there are no requests."),
+    ]),
+    _table(POST_REQUEST_TABLE, "One row per request to a compared local agency, with later ICE records for the same person identifier.", [
+        ("request_id", "Same identifier as in the request sheet."),
+        ("unique_identifier", "Anonymized person identifier. Blank when ICE data gives none."),
+        ("agency_name", AGENCY_COLUMNS["agency_name"]),
+        ("detainer_prepare_date", "Date ICE prepared the request."),
+        ("detainer_lift_reason", "Lift reason as ICE recorded it."),
+        ("outcome_group", "The report's grouping of the lift reason."),
+        ("identified", "True when the request has a person identifier."),
+        ("observable_full_horizon", f"True when the request is at least {max_h} days before the last arrest date in the data."),
+        ("arrests_before", "ICE arrests of the person dated before the request."),
+        ("arrests_on_or_after", "ICE arrests of the person dated on or after the request."),
+        ("first_arrest_date", f"Date of the first such arrest on or after the request. {DATE_NOTE}"),
+        ("days_to_first_arrest", f"Days from the request to that arrest. {DATE_NOTE}"),
+        ("first_arrest_method", f"Apprehension method of that arrest. {DATE_NOTE}"),
+        ("first_arrest_state", f"State of that arrest. {DATE_NOTE}"),
+        ("stays_on_or_after", "Detention stays of the person booked in on or after the request."),
+        ("first_stay_book_in_date", f"Book-in date of the first such stay. {DATE_NOTE}"),
+        ("days_to_first_stay", f"Days from the request to that book-in. {DATE_NOTE}"),
+        ("first_stay_release_reason", f"Release reason of that stay. {DATE_NOTE}"),
+        ("first_stay_final_order", f"Whether ICE records a final order for that stay. {DATE_NOTE}"),
+        ("first_stay_departed_date", f"Departure date recorded for that stay. {DATE_NOTE}"),
+    ]),
+    _table(CRIMINALITY_TABLE, "One row per comparison group and recorded criminality, for requests declined or booked into ICE custody.", [
+        ("comparison_group", f"Declined by any compared agency, booked at {REFERENCE_LABEL}, or booked at another compared agency."),
+        ("detainer_prepared_criminality", "Criminality ICE recorded when it prepared the request."),
+        ("requests", AGENCY_COLUMNS["requests"]),
+        ("share_of_group", "`requests` as a percent of the comparison group."),
+    ]),
+    _table(SENSITIVITY_TABLE, "One row per definition of refusal and compared local agency.", [
+        ("definition", "Short name of the definition."),
+        ("definition_label", "What is divided by what."),
+        ("agency_name", AGENCY_COLUMNS["agency_name"]),
+        ("numerator", "Requests counted as refusals under the definition."),
+        ("denominator", "Requests the definition is measured against."),
+        ("share", "`numerator` as a percent of `denominator`. Blank when `denominator` is zero."),
+        ("ci_low", "Low end of the 95% Wilson interval, in percent."),
+        ("ci_high", "High end of that interval, in percent."),
+        ("rank_among_agencies_min_requests", f"Rank of `share` among agencies with at least {MIN_REQUESTS} requests, highest first. Blank for the others."),
+    ]),
+]
+DATA_SHEET_DEFINITIONS = "\n\n".join(f"### {table.name}\n\n{table.guide_markdown()}" for table in table_specs)
 
 # %%
 # Render after all calculations; the exporter writes the companion guide from these sections.
