@@ -31,7 +31,8 @@ These conventions apply throughout this repository. Keep project-specific setup,
 ## Project guidance
 
 - Keep report ID, parameters and required templates aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs. Name a figure or table only where the notebook renders it.
-- Do not add a runtime dependency on sibling repositories or on the template.
+- Do not add a runtime dependency on sibling repositories or on the template. The one exception is
+  [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools), pinned to a commit in `pyproject.toml`.
 - Keep wording and design decisions (layout, captions, titles, prose) in the notebook, and reusable, unit-testable logic in libraries. Where practical, keep reusable logic general, so it could be contributed back to the template.
 
 ## Features from the template

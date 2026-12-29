@@ -14,6 +14,7 @@ dependencies = [
     "scipy>=1.15.0,<1.18.0; python_version < '3.12'",
     "scipy>=1.18.0,<2.0.0; python_version >= '3.12'",
     "tqdm>=4.67.0,<5.0.0",
+    "civic-notebook-tools[authoring,runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@045788499d331449a1a135f8893b3bbff54d2ce3",
 ]
 
 [tool.poetry]
