@@ -67,6 +67,7 @@ from deportation.config import (
 from deportation.db import get_default_con, query
 from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
+from deportation.table_metadata import Column, Table
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.report_display import emit, markdown
@@ -81,6 +82,7 @@ from deportation.refusals import (
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", None)
 pd.set_option("display.width", 1000)
+plt.style.use("seaborn-v0_8-whitegrid")
 plt.rcParams["figure.figsize"] = (11, 6)
 plt.rcParams["font.size"] = 11
 
@@ -181,6 +183,10 @@ fmt_table(excluded_summary, title="Requests excluded from the county comparison 
 # # ICE Detainer Responses: Oakland vs. Washtenaw
 #
 # From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{w_requests:,} detainer requests to local agencies in Washtenaw County** and **{o_requests:,} to local agencies in Oakland County**. A request counts as *accepted* when ICE recorded the disposition "Booked into Detention", and as *declined* when it recorded "Detainer Declined by LEA". A person counts as *detained* if the same person identifier has an ICE detention stay that begins within {horizon} days of that person's first request in the county.
+#
+# A detainer request is when ICE asks a jail to continue detaining somebody they would otherwise release, typically so that ICE can pick them up and detain them elsewhere.
+#
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion ICE Detainer Responses: Oakland vs. Washtenaw Data and Methods Guide.
 
 # %%
 markdown(render_markdown_template("comparison-intro", dict(
@@ -543,6 +549,8 @@ figman.render(fig, "washtenaw_oakland_counterfactual_cumulative",
 # ## Data sheets
 #
 # Data sheets are written as tab-separated files next to the figures. `washtenaw_oakland_requests` has one row per retained request with its linked later arrests and detention stays; `washtenaw_oakland_individuals` has one row per person per county.
+#
+# {DATA_SHEET_DEFINITIONS}
 
 # %%
 OUTPUT_TABLES["washtenaw_oakland_requests"] = request_outcomes[[
@@ -562,6 +570,124 @@ for name, frame in OUTPUT_TABLES.items():
 INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read came from, for the guide above
 GUIDE_REPRODUCE_REF = "reproduce-v2"  # the tag of this repository that holds the hosted script
 GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)  # "" unless the run was given a publication
+
+# %%
+# Column definitions for the guide. Each sheet is checked against its definition, so a column
+# cannot be added, renamed or reordered without documenting it.
+def _table(name, grain, columns):
+    table = Table(name, grain, artifact=f"{name}.tsv")
+    for column, description in columns:
+        table.add_column(Column(column, description))
+    table.validate(OUTPUT_TABLES[name])
+    return table
+
+
+COUNTY = ("county_name", "Washtenaw County or Oakland County.")
+MONTH = ("month", "First day of the month.")
+PERSON = ("unique_identifier", "Anonymized person identifier in the source data.")
+REQUEST_COUNTS = [
+    ("requests", "Number of detainer requests."),
+    ("booked", "Requests booked into ICE custody (counted as accepted)."),
+    ("declined", "Requests declined."),
+    ("no_outcome", "Requests with no recorded lift reason."),
+    ("decided", "`booked` plus `declined`."),
+]
+SHARE_ALL = ("accepted_share_all", "`booked` as a percent of `requests`. Blank when there are no requests.")
+SHARE_DECIDED = ("accepted_share_decided", "`booked` as a percent of `decided`. Blank when `decided` is zero.")
+DETAINED_COUNTS = [
+    ("individuals", "Identified people, counted once per county by their first request, with a full follow-up window."),
+    ("detained", "Of those, people with an ICE detention stay beginning within the window."),
+    ("detained_share", "`detained` as a percent of `individuals`. Blank when there are no individuals."),
+]
+EXPECTED = f"Oakland individuals times Washtenaw's {DETENTION_HORIZON_DAYS}-day detention rate"
+
+table_specs = [
+    _table("washtenaw_oakland_acceptance_by_month", "One row per county and month, by the month ICE prepared the request.",
+           [COUNTY, MONTH, *REQUEST_COUNTS, SHARE_ALL, SHARE_DECIDED]),
+    _table("washtenaw_oakland_acceptance_overall", "One row per set of requests and county, over the whole window.", [
+        ("subset", "Which requests are counted."),
+        COUNTY,
+        *REQUEST_COUNTS,
+        SHARE_ALL,
+        ("ci_low_all", "Low end of the 95% Wilson interval for `accepted_share_all`, in percent."),
+        ("ci_high_all", "High end of that interval, in percent."),
+        SHARE_DECIDED,
+        ("ci_low_decided", "Low end of the 95% Wilson interval for `accepted_share_decided`, in percent."),
+        ("ci_high_decided", "High end of that interval, in percent."),
+        ("fisher_p_all", "Two-sided Fisher exact p-value comparing the two counties' `accepted_share_all`."),
+        ("fisher_p_decided", "The same for `accepted_share_decided`."),
+    ]),
+    _table("washtenaw_oakland_detention_rate_by_horizon", "One row per follow-up window and county.", [
+        COUNTY,
+        ("horizon_days", "Length of the follow-up window, in days."),
+        *DETAINED_COUNTS,
+        ("ci_low", "Low end of the 95% Wilson interval for `detained_share`, in percent."),
+        ("ci_high", "High end of that interval, in percent."),
+        ("unlinkable_requests", "Requests with a full follow-up window but no person identifier, so not counted in `individuals`."),
+        ("fisher_p", "Two-sided Fisher exact p-value comparing the two counties."),
+    ]),
+    _table("washtenaw_oakland_detention_rate_by_month",
+           f"One row per county and month of a person's first request, for the {DETENTION_HORIZON_DAYS}-day window.",
+           [COUNTY, MONTH, *DETAINED_COUNTS]),
+    _table("washtenaw_oakland_counterfactual_scenarios", "One row per sensitivity check of the Oakland comparison.", [
+        ("scenario", "Description of the check."),
+        ("horizon_days", "Length of the follow-up window, in days."),
+        ("washtenaw_individuals", "Washtenaw people in the check."),
+        ("washtenaw_detained", "Of those, people detained."),
+        ("washtenaw_rate", "Percent of Washtenaw people detained."),
+        ("oakland_individuals", "Oakland people in the check."),
+        ("oakland_detained", "Of those, people detained."),
+        ("oakland_rate", "Percent of Oakland people detained."),
+        ("oakland_expected_at_washtenaw_rate", "Oakland detentions expected at Washtenaw's rate."),
+        ("fewer_detained", "`oakland_detained` minus the expected number."),
+        ("fewer_detained_low", "`fewer_detained` using the high end of the 95% interval on Washtenaw's rate. Blank for the criminality-adjusted and worst-case checks."),
+        ("fewer_detained_high", "The same using the low end of that interval."),
+        ("share_fewer", "`fewer_detained` as a percent of `oakland_detained`."),
+    ]),
+    _table("washtenaw_oakland_counterfactual_by_month", "One row per month of an Oakland person's first request.", [
+        MONTH,
+        ("individuals", "Oakland people with a full follow-up window."),
+        ("detained", "Of those, people detained within the window."),
+        ("expected_at_washtenaw_rate", f"{EXPECTED}."),
+        ("expected_low", f"{EXPECTED}, at the low end of its 95% interval."),
+        ("expected_high", f"{EXPECTED}, at the high end of its 95% interval."),
+        ("fewer_detained", "`detained` minus `expected_at_washtenaw_rate`."),
+        ("cumulative_detained", "Running total of `detained`."),
+        ("cumulative_expected_at_washtenaw_rate", "Running total of `expected_at_washtenaw_rate`."),
+        ("cumulative_expected_low", "Running total of `expected_low`."),
+        ("cumulative_expected_high", "Running total of `expected_high`."),
+        ("cumulative_fewer_detained", "Running total of `fewer_detained`."),
+    ]),
+    _table("washtenaw_oakland_requests", "One row per retained detainer request to a compared local agency in either county.", [
+        ("request_id", "Identifier built from the source file, sheet and row."),
+        ("unique_identifier", "Anonymized person identifier. Blank when ICE data gives none."),
+        COUNTY,
+        ("agency_name", "Agency assigned to the facility code in the Michigan agency file."),
+        ("agency_type", "Kind of agency in that file, such as county jail or municipal police."),
+        ("detainer_prepare_date", "Date ICE prepared the request."),
+        ("detainer_type", "Request type as ICE recorded it."),
+        ("detainer_lift_reason", "Lift reason as ICE recorded it. Blank when none is recorded."),
+        ("outcome_group", "The report's grouping of the lift reason."),
+        ("detainer_prepared_criminality", "Criminality ICE recorded when it prepared the request."),
+        ("identified", "True when the request has a person identifier."),
+        ("first_arrest_date", "Date of the person's first ICE arrest on or after the request. Blank when there is none."),
+        ("first_stay_book_in_date", "Book-in date of the first ICE detention stay on or after the request. Blank when there is none."),
+        ("first_stay_release_reason", "Release reason of that stay. Blank when there is none."),
+        ("file_original", "Source file of the record."),
+        ("sheet_original", "Sheet within that file."),
+        ("row_original", "Row within that sheet."),
+    ]),
+    _table("washtenaw_oakland_individuals", "One row per identified person and county, including people without a full follow-up window.", [
+        COUNTY,
+        PERSON,
+        ("detainer_prepare_date", "Date ICE prepared the person's first request in the county."),
+        ("n_requests", "Number of requests for the person in the county."),
+        ("criminality", "Criminality recorded on that first request, or `Missing`."),
+        ("first_stay_book_in_date", "Book-in date of the first ICE detention stay on or after that request. Blank when there is none."),
+        ("days_to_first_stay", "Days from that request to that book-in. Blank when there is none."),
+    ]),
+]
+DATA_SHEET_DEFINITIONS = "\n\n".join(f"### {table.name}\n\n{table.guide_markdown()}" for table in table_specs)
 
 # %%
 # Render after all calculations; the exporter writes the companion guide from these sections.
