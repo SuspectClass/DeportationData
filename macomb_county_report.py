@@ -80,6 +80,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
+from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER  # noqa: F401 (the intro template uses the sentence)
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.analysis import (
@@ -378,7 +379,9 @@ HANDOFF_PATHS = OrderedDict([
 # %% [markdown] tags=["markdown-template:macomb-intro"]
 # # ICE detainers, arrests, and detention outcomes in Macomb County
 #
-# This report examines ICE detainer requests sent to Macomb County Jail, arrests recorded in Macomb County, and subsequent detention paths and outcomes. Detainer requests and arrests cover the period from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}.  A detainer request is when ICE asks a jail to continue detaining somebody they would otherwise release, typically so that ICE can pick them up and detain them elsewhere.
+# This report examines ICE detainer requests sent to Macomb County Jail, arrests recorded in Macomb County, and subsequent detention paths and outcomes. Detainer requests and arrests cover the period from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}.
+#
+# {DETAINER_SENTENCE}
 #
 # This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook).  For details on how we identified locations in Macomb County, along with caveats and limitations, see the frequently asked questions at the end of this document. Supporting data sheets, field definitions, and derivations are described in the companion Macomb County Data and Methods Guide.
 
@@ -395,6 +398,9 @@ markdown(report_intro, 'macomb-intro')
 # The primary measure is the number of deduplicated detainer requests prepared each month. The monthly data sheet retains distinct identified people, requests without a person identifier, and additional within-month requests as audit fields, but those measures are not mixed into the request-volume chart.
 #
 #
+
+# %%
+markdown(WHAT_IS_A_DETAINER, "what-is-a-detainer")
 
 # %% [markdown]
 # ## 1. How many Macomb County Jail detainer requests did ICE issue?

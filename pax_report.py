@@ -82,6 +82,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
+from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER  # noqa: F401 (the intro template uses the sentence)
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.report_figures import create_journey_sankey
@@ -756,6 +757,8 @@ four_jail_admissions = (
 #
 # This report examines Oakland County Jail arrests and selected facilities in Michigan’s detention network. The main arrest and admission window is **{window_label}**. The Willow Run source assessment and population comparison state their own usable date ranges; linked detention paths can extend beyond the admission cutoff.
 #
+# {DETAINER_SENTENCE}
+#
 # Question 1 is an arrest-based measure. Question 2 describes recorded arrest origins before selected county-jail admissions. Question 3 documents a source gap for airport-specific deportation counts. Question 4 describes observed same-stay timing to North Lake. Question 5 compares recorded population measures for selected county jails and North Lake. None of these measures establishes residence or causation.
 #
 #
@@ -767,6 +770,9 @@ four_jail_admissions = (
 report_intro = render_markdown_template('pax-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 # The template cell ends in blank lines; the report has always dropped them.
 markdown(report_intro.rstrip(), 'pax-intro')
+
+# %%
+markdown(WHAT_IS_A_DETAINER, "what-is-a-detainer")
 
 # %% [markdown] tags=["markdown-template:pax-question-1-heading"]
 # ## 1. How many interactions begin at Oakland County Jail?

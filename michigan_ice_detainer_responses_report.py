@@ -69,6 +69,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
+from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
 from deportation.table_metadata import Column, Table
@@ -188,14 +189,14 @@ fmt_table(excluded_summary, title="Requests excluded from agency comparison (not
 #
 # From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{n_requests:,} detainer requests** to {n_agencies} Michigan local agencies. {REFERENCE_LABEL} received {ref_requests:,} and declined {ref_declined:,} ({ref_share:.1f}%). Across all other local agencies, {other_declined:,} of {other_requests:,} requests were declined ({other_share:.1f}%).
 #
-# An [immigration detainer](https://www.americanimmigrationcouncil.org/fact-sheet/immigration-detainers-overview/) is a request from ICE that a jail hold someone past their release time, or notify ICE before releasing them, so that ICE can take them into custody.
+# {DETAINER_SENTENCE}
 #
 # This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion Michigan ICE Detainer Responses Data and Methods Guide. For how requests were counted, along with caveats and limitations, see the frequently asked questions at the end of this document.
 
 # %%
 other = agency_summary[agency_summary["agency_name"] != REFERENCE_AGENCY]
 intro_values = dict(
-    START_DATE=START_DATE, END_DATE=END_DATE, REFERENCE_LABEL=REFERENCE_LABEL,
+    START_DATE=START_DATE, END_DATE=END_DATE, REFERENCE_LABEL=REFERENCE_LABEL, DETAINER_SENTENCE=DETAINER_SENTENCE,
     n_requests=len(requests), n_agencies=len(agency_summary),
     ref_requests=int(ref_row["requests"]), ref_declined=int(ref_row["declined"]), ref_share=ref_row["declined_share_all"],
     other_requests=int(other["requests"].sum()), other_declined=int(other["declined"].sum()),
@@ -203,10 +204,8 @@ intro_values = dict(
 )
 markdown(render_markdown_template("refusals-intro", intro_values, notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "refusals-intro")
 
-# %% [markdown]
-# ## What is a Detainer?
-#
-# An immigration detainer, sometimes called an "immigration hold," is a request from a federal immigration agency, usually U.S. Immigration and Customs Enforcement (ICE), to a jail or other law enforcement agency about a person that the jail or agency is holding and whom the federal agency believes can be deported. It asks the jail or agency to notify ICE before releasing the person, or to hold them for up to 48 hours past the time they would otherwise go free, so that ICE can take them into custody. A detainer is not a judge's order: ICE officers sign it, and although ICE policy requires probable cause and an accompanying administrative warrant, neither is reviewed by a neutral judge. Federal law does not require local agencies to comply, many limit when they will, and courts have found that holding people on detainers can in some circumstances violate state law or the Constitution. A detainer does not mean that a person has been convicted of a crime, is undocumented, or will be deported, and ICE has sometimes issued detainers in error, including against U.S. citizens. (Summarized from the American Immigration Council, [Immigration Detainers: An Overview](https://www.americanimmigrationcouncil.org/fact-sheet/immigration-detainers-overview/).)
+# %%
+markdown(WHAT_IS_A_DETAINER, "what-is-a-detainer")
 
 # %% [markdown]
 # ## 1. How are detainer requests resolved at each agency?
