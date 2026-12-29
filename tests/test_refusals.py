@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from deportation.refusals import (
-    DECLINED, NO_OUTCOME, fisher_p_vs_reference, outcome_group, summarize_agencies, wilson_interval,
+    DECLINED, NO_OUTCOME, fisher_p_vs_reference, lift_reason_bullets, outcome_group, summarize_agencies, wilson_interval,
 )
 
 
@@ -58,3 +58,14 @@ def test_summary_reports_three_denominators_and_reference_test():
 def test_summary_requires_the_reference_agency():
     with pytest.raises(ValueError, match="no requests"):
         summarize_agencies(_requests({"Other": ["Declined by agency"]}), "Ref")
+
+
+def test_lift_reason_bullets_name_each_reason_and_its_count():
+    reasons = ["Detainer Declined by LEA", None, "Died", "Early Release", "Early Release"]
+    requests = pd.DataFrame({"detainer_lift_reason": reasons, "outcome_group": [outcome_group(r) for r in reasons]})
+
+    assert lift_reason_bullets(requests).splitlines() == [
+        "- **Declined by agency**: 1 request. ICE's lift reason: `Detainer Declined by LEA` (1).",
+        "- **Released or no longer in custody**: 3 requests. ICE's lift reason: `Early Release` (2), `Died` (1).",
+        "- **No outcome recorded**: 1 request. ICE's lift reason: blank (1).",
+    ]
