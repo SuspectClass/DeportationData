@@ -1,5 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files. It also takes the template's `only`/`--report` patch for comparing one report (commit 8e82072).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/baseline_runner.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/baseline_runner.py
 """Shared command-line and comparison logic for notebook baseline adapters."""
 
 from __future__ import annotations
@@ -56,6 +56,20 @@ class ReviewEntry(TypedDict):
     status: str
     reason: str
     members: NotRequired[dict[str, list[str]]]
+
+
+def exports_to_check(record: dict, required: tuple[str, ...], complete: bool) -> tuple[str, ...]:
+    """The required exports a capture is held to when it is verified.
+
+    A new capture (``complete``) must have every export the code requires now. An existing capture is held to
+    the exports it recorded: its manifest lists and hashes every file it holds, and it was complete by the
+    code of its day when it was captured and accepted. Requiring today's exports of it would make every new
+    export fail the accepted capture, so the comparison could not be made. A file it lacks that is required
+    now shows in a comparison as added.
+    """
+    if complete:
+        return required
+    return tuple(name for name in required if f"exports/{name}" in record["artifact_sha256"])
 
 
 def _normalized_member(name: str, data: bytes, ignored: dict[str, dict[str, str]]) -> bytes:
@@ -241,6 +255,7 @@ class BaselineRunner(ABC):
     @contextmanager
     def capture_workspace(self, parent: Path):
         # Retain interrupted/failed workspaces for diagnosis; remove only on success.
+        # Beside the snapshot, not under TMPDIR, so that what is kept is found with it.
         path = Path(tempfile.mkdtemp(prefix=".snapshot-work-", dir=parent))
         try:
             yield str(path)
@@ -314,7 +329,7 @@ class BaselineRunner(ABC):
         ignored = []
         equivalent = []
         left_runs, right_runs = set(expected["runs"]), set(actual["runs"])
-        if only is not None:  # template patch: compare one report of captures that may hold several
+        if only is not None:  # template patch: compare one run of captures that may hold several
             chosen = {label for label in left_runs | right_runs if label.split("/")[0] == only}  # <report>/<mode>
             if not chosen:
                 raise ValueError(f"Neither capture holds the report {only!r}")
@@ -536,15 +551,18 @@ class BaselineRunner(ABC):
                 **self.capture_metadata(),
             }
             (snapshot / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-            self.verify(snapshot)
+            self.verify(snapshot, complete=True)
             # Publish only after all runs complete; baseline replacement is never automatic.
             if destination.exists():
                 raise FileExistsError(f"Refusing to replace existing baseline: {destination}")
             snapshot.rename(destination)
 
 
-    def verify(self, destination: Path) -> dict:
-        """Validate configured notebook executions, capture metadata, and required exports."""
+    def verify(self, destination: Path, *, complete: bool = False) -> dict:
+        """Validate configured notebook executions, capture metadata, and required exports.
+
+        ``complete`` is for a capture just made or about to be accepted; see ``exports_to_check``.
+        """
         destination = destination.expanduser().resolve()
         manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
         expected_runs = self.run_settings
@@ -583,7 +601,8 @@ class BaselineRunner(ABC):
                         f"{label}/{notebook_relative}: notebook has error outputs in {', '.join(errors)}"
                     )
             exports = run / "exports"
-            missing = [name for name in self.required_exports_for_run(label) if not (exports / name).is_file()]
+            required = exports_to_check(run_record, self.required_exports_for_run(label), complete)
+            missing = [name for name in required if not (exports / name).is_file()]
             if missing:
                 raise RuntimeError(f"{label}: required exports missing: {', '.join(missing)}")
             verified[label] = {
@@ -629,13 +648,13 @@ class BaselineRunner(ABC):
         if suffix in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
             def lines(path: Path) -> list[str]:
                 if suffix == ".tsv":
-                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                    with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
                         reader = csv.reader(stream, delimiter="\t")
                         rows = list(reader)
                     body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
                     return (["\t".join(rows[0])] if rows else []) + ["\t".join(row) for row in body]
                 if suffix == ".csv":
-                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                    with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
                         rows = list(csv.reader(stream))
                     body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
                     return ([",".join(rows[0])] if rows else []) + [",".join(row) for row in body]
@@ -881,7 +900,7 @@ class BaselineRunner(ABC):
         if not selected.is_relative_to(root):
             raise ValueError(f"Refusing to accept a capture outside {root}: {selected}")
         # A completed capture must carry its manifest and both report runs.
-        self.verify(selected)
+        self.verify(selected, complete=True)
         link = self._set_link("accepted", selected)
         # Append-only audit trail of acceptances (idea from NoviElectionResults2026).
         record = {

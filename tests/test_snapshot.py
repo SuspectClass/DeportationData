@@ -18,7 +18,7 @@ from deportation.input_files import InputFiles
 from deportation.snapshot_adapter import SnapshotAdapter
 from deportation.snapshot_cli import main
 from deportation.baseline_runner import BaselineRunner
-from deportation.config import load_reports, effective_parameters
+from deportation.config import Report, load_reports, effective_parameters
 
 CONFIG = '''[reports.example]
 source = "notebooks/example.py"
@@ -218,6 +218,14 @@ def test_operating_system_files_in_the_exports_do_not_stop_a_run_or_a_verificati
     (run/'example/default/exports/._example.md').write_bytes(b'\xb0')
     (run/'example/default/exports/.DS_Store').write_text('junk')
     assert adapter.verify(run)['runs']  # the folder still matches what was captured
+
+
+def test_a_capture_that_recorded_an_operating_system_file_still_verifies(project):
+    adapter,run=capture(project)
+    record=json.loads((run/'manifest.json').read_text())
+    record['runs']['example/default']['artifact_sha256']['exports/.DS_Store']='0'*64  # captured before the list
+    (run/'manifest.json').write_text(json.dumps(record))
+    assert adapter.verify(run)['runs']
 
 
 @pytest.mark.parametrize('fault',['source','artifact','notebook','missing','parameter','error'])
@@ -1237,3 +1245,19 @@ def test_a_malformed_record_of_inputs_is_refused(project,tmp_path,bad):
     (exports/'manifest.json').write_text(json.dumps({'status':'unsealed','inputs':bad}))
     with pytest.raises((ValueError,RuntimeError)):
         seal.seal_exports(SnapshotAdapter(project),'example/default',exports)
+
+
+@pytest.mark.parametrize('name',['t.csv','t.tsv'])
+def test_the_review_shows_a_table_that_is_not_utf8(project,tmp_path,name):
+    (tmp_path/name).write_bytes(b'id\n\xb0\n')
+    preview=SnapshotAdapter(project)._review_diff(None,tmp_path/name,name)
+    assert '+id' in preview and '\ufffd' in preview
+
+
+def test_a_capture_made_before_the_code_required_another_export_is_still_verified(project, monkeypatch):
+    adapter, run = capture(project)
+    before = Report.report_files.fget
+    monkeypatch.setattr(Report, 'report_files', property(lambda self: [*before(self), 'added-since.txt']))
+    assert adapter.verify(run)['verified']  # held to what it recorded, so a new run can be compared with it
+    with pytest.raises(RuntimeError, match='required exports missing: added-since.txt'):
+        adapter.verify(run, complete=True)  # a capture being made or accepted is held to the code's list
