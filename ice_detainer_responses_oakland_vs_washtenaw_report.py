@@ -184,7 +184,7 @@ fmt_table(excluded_summary, title="Requests excluded from the county comparison 
 #
 # From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data records **{w_requests:,} detainer requests to local agencies in Washtenaw County** and **{o_requests:,} to local agencies in Oakland County**. A request counts as *accepted* when ICE recorded the disposition "Booked into Detention", and as *declined* when it recorded "Detainer Declined by LEA". A person counts as *detained* if the same person identifier has an ICE detention stay that begins within {horizon} days of that person's first request in the county.
 #
-# A detainer request is when ICE asks a jail to continue detaining somebody they would otherwise release, typically so that ICE can pick them up and detain them elsewhere.
+# An [immigration detainer](https://www.americanimmigrationcouncil.org/fact-sheet/immigration-detainers-overview/) is a request from ICE that a jail hold someone past their release time, or notify ICE before releasing them, so that ICE can take them into custody.
 #
 # This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). Supporting data sheets and field definitions are described in the companion ICE Detainer Responses: Oakland vs. Washtenaw Data and Methods Guide.
 
@@ -193,6 +193,11 @@ markdown(render_markdown_template("comparison-intro", dict(
     START_DATE=START_DATE, END_DATE=END_DATE, horizon=DETENTION_HORIZON_DAYS,
     w_requests=int((requests["county_name"] == WASHTENAW).sum()),
     o_requests=int((requests["county_name"] == OAKLAND).sum())), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "comparison-intro")
+
+# %% [markdown]
+# ## What is a Detainer?
+#
+# An immigration detainer, sometimes called an "immigration hold," is a request from a federal immigration agency, usually U.S. Immigration and Customs Enforcement (ICE), to a jail or other law enforcement agency about a person that the jail or agency is holding and whom the federal agency believes can be deported. It asks the jail or agency to notify ICE before releasing the person, or to hold them for up to 48 hours past the time they would otherwise go free, so that ICE can take them into custody. A detainer is not a judge's order: ICE officers sign it, and although ICE policy requires probable cause and an accompanying administrative warrant, neither is reviewed by a neutral judge. Federal law does not require local agencies to comply, many limit when they will, and courts have found that holding people on detainers can in some circumstances violate state law or the Constitution. A detainer does not mean that a person has been convicted of a crime, is undocumented, or will be deported, and ICE has sometimes issued detainers in error, including against U.S. citizens. (Summarized from the American Immigration Council, [Immigration Detainers: An Overview](https://www.americanimmigrationcouncil.org/fact-sheet/immigration-detainers-overview/).)
 
 # %% [markdown]
 # ## 1. How does the detainer acceptance rate compare by month?
