@@ -22,6 +22,7 @@ GUIDE_STEMS = {
     "analysis-cafe": "Oakland_County_Data_and_Methods_Guide",
     "analysis-macomb": "Macomb_County_Data_and_Methods_Guide",
     "analysis-willow-run": "Willow_Run_Pipeline_Data_and_Methods_Guide",
+    "analysis-michigan-responses": "Michigan_ICE_Detainer_Responses_Data_and_Methods_Guide",
 }
 
 

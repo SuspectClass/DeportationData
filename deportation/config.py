@@ -58,6 +58,9 @@ REFERENCE_FILES: Dict[str, str] = {
     'michigan_place_aliases': os.path.join(
         BASE_DIR, 'data', 'geography', 'mi_place_aliases.csv'
     ),
+    'michigan_detainer_agencies': os.path.join(
+        BASE_DIR, 'data', 'geography', 'mi_detainer_agencies.csv'
+    ),
     'offense_codebook': os.path.join(
         BASE_DIR, 'data', 'ice_criminal_offense_levels_business_rules.tsv'
     ),

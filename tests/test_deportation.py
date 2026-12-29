@@ -85,6 +85,7 @@ def test_input_names_are_the_same_files_relative_to_the_data_root():
     from deportation.config import DATASET_INPUTS, REFERENCE_FILES, REFERENCE_INPUTS
     assert DATASET_INPUTS['arrests'] == 'parquet/arrests-latest.parquet'
     assert REFERENCE_INPUTS['offense_codebook'] == 'data/ice_criminal_offense_levels_business_rules.tsv'
+    assert REFERENCE_INPUTS['michigan_detainer_agencies'] == 'data/geography/mi_detainer_agencies.csv'
     assert REFERENCE_INPUTS['county_jail_utilization'] == 'County Jails/Detention Utilization /michigan.csv'
     assert set(DATASET_INPUTS) == set(DATASET_FILES) and set(REFERENCE_INPUTS) == set(REFERENCE_FILES)
     for name, path in {**DATASET_FILES, **REFERENCE_FILES}.items():

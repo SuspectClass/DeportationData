@@ -187,20 +187,21 @@ spreadsheet export definitions and conventions are documented in
 ### 2. Create or sync the working notebooks
 
 The tracked sources of truth are [`pax_report.py`](pax_report.py),
-[`oakland_cafe_report.py`](oakland_cafe_report.py), and
-[`macomb_county_report.py`](macomb_county_report.py), in Jupytext percent
+[`oakland_cafe_report.py`](oakland_cafe_report.py),
+[`macomb_county_report.py`](macomb_county_report.py), and
+[`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py), in Jupytext percent
 format. Their paired `.ipynb` files are local working copies ignored by Git.
 Create or refresh them after a clean checkout with:
 
 ```bash
-poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py
+poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py
 ```
 
 If you edit cells in the notebook UI, sync the changes back to the corresponding
 tracked text source before committing:
 
 ```bash
-poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py
+poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py
 ```
 
 ### 3. Launch Jupyter
@@ -277,6 +278,7 @@ restricted execution environments may need permission to create that socket.
     ├── oakland_cafe_report.ipynb    # Local generated notebook (ignored)
     ├── macomb_county_report.py      # Tracked Macomb County report source
     ├── macomb_county_report.ipynb   # Local generated notebook (ignored)
+    ├── michigan_ice_detainer_responses_report.py  # Tracked Michigan ICE detainer responses report source
     ├── deportation/                  # Reusable library package
     │   ├── __init__.py               # Top-level exports
     │   ├── config.py                 # Paths, codebook mappings, constants
@@ -300,7 +302,9 @@ restricted execution environments may need permission to create that socket.
 
 The standalone report notebooks are [`pax_report.py`](pax_report.py),
 [`oakland_cafe_report.py`](oakland_cafe_report.py), and
-[`macomb_county_report.py`](macomb_county_report.py). Each runs independently;
+[`macomb_county_report.py`](macomb_county_report.py), and
+[`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py) (how agencies
+respond to ICE detainer requests, from `deportation/refusals.py`). Each runs independently;
 the Oakland and Macomb reports share the tested city-based arrest cohort and
 canonical linked journey calculation through `deportation/locality_reports.py`.
 
