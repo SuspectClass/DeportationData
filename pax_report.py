@@ -1373,8 +1373,6 @@ print('Willow Run value matches in local sources:', int(q3_source_assessment['wi
 #
 # #### Selection and interpretation rules
 #
-# Detailed source-search notes are in `WILLOW_RUN_INVESTIGATION.md`.
-#
 # A future removals or flight source would need a verified departure-airport field or code, a departure date, a person identifier or passenger count, and duplicate and missing-identifier rules.
 
 # %%
@@ -2165,7 +2163,7 @@ GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODU
 #
 # **Does no observed North Lake arrival mean a person never went there?** No. Follow-up varies by admission date. Open or right-censored records, incomplete follow-up, and closed records without a later recorded North Lake stint are reported separately. The 30-day calculation uses entries eligible for at least 30 days of observable follow-up and preserves duration-quality exclusions. First filter `in_main_period` to true when reproducing the entry-cohort results, then apply the relevant follow-up and validity flags. The latest observed event date does not establish that every apparently open stay has ended or that later events could not occur.
 #
-# **Why can't the available sources establish a Willow Run deportation count?** The source assessment found no suitable removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. Detroit departure labels are not specific enough to identify Willow Run, and Oakland County International Airport is PTK, a different airport. Detainer records are requests and recorded dispositions, not a removal-event census. The result is a documented source gap, not a measured zero. Review `willow_run_source_assessment` and `WILLOW_RUN_INVESTIGATION.md`.
+# **Why can't the available sources establish a Willow Run deportation count?** The source assessment found no suitable removals or flight dataset and no local value matching Willow Run, `YIP`, `KYIP`, or port code `3882`. Detroit departure labels are not specific enough to identify Willow Run, and Oakland County International Airport is PTK, a different airport. Detainer records are requests and recorded dispositions, not a removal-event census. The result is a documented source gap, not a measured zero. Review `willow_run_source_assessment`.
 #
 # **Why are population, population-days, people, and capacity different?** Question 5 compares recorded daily population measures for selected county-jail facilities and North Lake. Monthly averages and peaks summarize those daily measurements; population-days sum repeated daily measurements. Neither is a count of distinct people or a verified contractual capacity. The local utilization source does not define `daily_pop` and `midnight_pop` beyond their field names. Missing facility-days remain missing in the source-based tables and are not evidence of zero population. The reported North Lake figure of 1,800 has no established source, date, or definition here, so it is not used as a capacity limit. These co-occurring population measures do not establish a counterfactual North Lake population without county jails.
 #

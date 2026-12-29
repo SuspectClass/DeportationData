@@ -1764,7 +1764,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # * **Separate cross-check.** The passenger comparison with BTS T-100 data was done afterward and was not used to decide which rows belong in the extract.
 # * **Provenance.** Each run is treated as a dated snapshot, since the dashboard can be revised after the fact; earlier snapshots are not overwritten.
 #
-# **What this means for use.** The extract depends on a person or agent correctly reading an interactive dashboard, so transcription errors and stale filters are the main risks. The checks above catch internal inconsistencies, not misreadings that are consistent, and no second independent collection exists. The extract has no tail numbers, flight numbers or times because the dashboard view did not expose them.
+# **What this means for use.** The extract depends on a person or agent correctly reading an interactive dashboard, so transcription errors and stale filters are the main risks. The checks above catch internal inconsistencies, not misreadings that are consistent, and no second independent collection exists. The extract has no tail numbers, flight numbers or times because the dashboard view did not expose them. A scrape is also only as complete as what the site displayed.
 #
 # ### Counting rules
 #
@@ -1812,8 +1812,6 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # * **Source coverage differs.** Free adsb.lol-derived data and OpenSky each missed some flight-day aircraft the other had (for example, an Eastern 737 on August 1 is in OpenSky and ADS-B Exchange but not in adsb.lol), and no source has ground-level coverage at Alexandria, Louisiana.
 # * **Timing against detention records.** On four days the Michigan book-out and next-facility book-in times were compared with aircraft takeoff times. One day (March 1) fits a single aircraft; on three days the detention times and the aircraft do not agree. The time zone and lag conventions of the detention timestamps are not established.
 #
-# Questions for Human Rights First: what a “flight” is in the dashboard (one leg or a chain); the date and time zone convention; whether airport counts include arrivals and removal-related legs, and what the 165 counts; which tail numbers and contractors are classified as ICE and how non-ICE or empty legs by the same carriers are treated; how flights were counted after the November 2026 blocking; and whether a per-flight dataset, data dictionary and citation wording exist.
-#
 # ### Source inventory and best use
 #
 # | Source | What it can establish | Main limitation | Priority |
@@ -1829,13 +1827,6 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # | Habeas Flight Watch dashboard (30-day airport view) | Per-visit arrival and departure times to the minute, tail number, airports before and after; aircraft type, operator and call sign on a few rows | Transcribed from the page; no bulk download or API verified; 30 days is the widest window verified; drawn from ADS-B Exchange, FAA registrations and public observations, so not independent of those; a stay is an aircraft stop, not evidence of passengers | Primary visit record for the weeks it covers |
 # | FAA aircraft registry (MASTER and ACFTREF files) | Registered owner, model, seats, year built, by N-number or ICAO hex | Current snapshot; registrant is often a lessor or trustee, not the operator; says nothing about where an aircraft flew | Aircraft identity context |
 # | Local observer logs, photos, video and vehicle counts | Whether people boarded or exited at YIP; buses and vans; aircraft identity; visible loading | Incomplete observation; no authoritative passenger identity or count | Essential validation and context; the October to December log is used for visits before November 22 |
-#
-# ### Known gaps and next steps
-#
-# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes, and ask the questions listed above. The notes record how the extract is classified and checked, but not the scraper's individual steps (pages visited, selections, parsing). A scrape is also only as complete as what the site displayed; the raw rows would replace it.
-# 2. Download the BTS T-100 Segment records for YIP for 2025–2026 and keep the raw carrier-reported rows, replacing the route-page arithmetic with a reproducible extract and extending the passenger analysis to the latest month.
-# 3. Match each Flight Monitor row to ADS-B history by date, time, call sign and tail number, keeping a match-confidence field and retaining unmatched flights.
-# 4. Add observer-confirmation fields: people seen boarding, people seen exiting, vehicle count and type, photo or video reference, and uncertainty.
 #
 # ### Sources for the flight extract
 #
@@ -1891,8 +1882,8 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 #
 # **Sources.** The visit table covers October 1 to December 20, 2026 and combines four sources.
 #
-# * **Habeas Flight Watch.** The public dashboard's 30-day airport view for Willow Run (`KYIP`), transcribed from the page on December 22, 2026 (24 stays, no further pages; five detail cards). Each row has the arrival and departure times to the minute in UTC, the airports before and after, and the displayed ground time. Aircraft type, operator and call signs come from the detail cards, so they are filled in on only five rows. The dashboard says it draws on public records including ADS-B Exchange, FAA registrations and observations from public areas, so it is not independent of ADS-B data. We did not find a public API or bulk download, and the site offers only 48-hour, 7-day and 30-day windows. The site's `robots.txt` asks crawlers not to index it, so we did not request other ranges. The retrieval notes flag that the first stay's departure was later than the page's stated retrieval time, to be treated as reported; the record URLs in the file were generated from the page's link pattern and not individually checked, and we do not use them.
-# * **The CSC ICE Watch observer log.** The log kept by [CSC ICE Watch](https://www.shutthecamps.org/), the Coalition to Shut the Camps volunteers who watch Willow Run (53 entries, October 1 to December 20): date, tail number, arrival and departure time, and the airports before and after, with the volunteers' names and notes removed. Times are as written and mix 12-hour and 24-hour formats. It is the visit source for October 1 to November 21. Cite it as the CSC ICE Watch observer log, Coalition to Shut the Camps, https://www.shutthecamps.org/.
+# * **Habeas Flight Watch.** The public dashboard's 30-day airport view for Willow Run (`KYIP`), transcribed from the page on December 22, 2026 (24 stays, no further pages; five detail cards). Each row has the arrival and departure times to the minute in UTC, the airports before and after, and the displayed ground time. Aircraft type, operator and call signs come from the detail cards, so they are filled in on only five rows. The dashboard says it draws on public records including ADS-B Exchange, FAA registrations and observations from public areas, so it is not independent of ADS-B data. We did not find a public API or bulk download, and the site offers only 48-hour, 7-day and 30-day windows. The site's `robots.txt` asks crawlers not to index it, so we did not request other ranges. The first stay's departure was later than the page's stated retrieval time and is treated as reported; the record URLs in the file were generated from the page's link pattern and not individually checked, and we do not use them.
+# * **The CSC ICE Watch observer log.** The log kept by [CSC ICE Watch](https://www.shutthecamps.org/), the Coalition to Shut the Camps volunteers who watch Willow Run (53 entries, October 1 to December 20): date, tail number, arrival and departure time, and the airports before and after, with the volunteers' names and notes removed. Times are as written and mix 12-hour and 24-hour formats. It is the visit source for October 1 to November 21.
 # * **ADS-B (adsb.lol Parquet mirror).** Used as a check, not a source of visits: whether each logged tail was on the ground at the field that day (within 0.04 degrees of the field and at or below 100 feet) and how close its first and last ground rows were to the recorded times. The ground rows used (`kyip_adsb_ground_rows.csv`, with a notice file beside it) are an extract of the flight tracks that Root Geospatial publishes on [Source Cooperative](https://source.coop/root-geospatial/flight-tracks) from the [adsb.lol](https://www.adsb.lol/docs/open-data/historical) historical data. Contains information from adsb.lol and from the AeroWhere flight tracks of Root Geospatial, which are made available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/); the extract is made available under the same license. Days can be added with `scripts/adsb_ground_extract.py` (see the script's header); only the days a file lacks are fetched.
 # * **FAA aircraft registry.** The December 2026 snapshot (`MASTER.txt` and `ACFTREF.txt`), matched on N-number; 22 of 23 tails matched, and the other is a typo. It gives registered owner, model and seats.
 #
@@ -1921,7 +1912,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # %% [markdown] tags=["data-guide:flight-chains", "report_internal"]
 # ## Flight chains and takeoff times (method, Question 3.1)
 #
-# **Source.** [Habeas Flight Watch](https://habeasflightwatch.org/), manual data dump, December 22, 2026, provided to us as `kyip.csv` and stored as `data/yip/KYIP-habeas-flight-chains-2026-12-22.csv` (copied to `source_inputs/`). We do not know how the project assembled it or what it was meant to cover; that is a question for Habeas (Appendix B).
+# **Source.** [Habeas Flight Watch](https://habeasflightwatch.org/), manual data dump, December 22, 2026, provided to us as `kyip.csv` and stored as `data/yip/KYIP-habeas-flight-chains-2026-12-22.csv` (copied to `source_inputs/`). We do not know how the project assembled it or what it was meant to cover.
 #
 # **Format.** One row per chain of flights ({n_chains} chains, {n_legs} legs, takeoffs from {chain_first:%B %-d, %Y} to {chain_last:%B %-d, %Y}). Each row starts with a call sign, a tail number and the starting airport, then repeats five columns for each leg: takeoff time, flight time, destination (ICAO code), landing time and time on the ground. Dates have no year in the leg columns, so the notebook takes the year from the row's year column and rolls a leg into the next year if its time is earlier than the one before. The first row's call sign cell reads `DATE`, which looks like a header slip, and {n_unknown_tail} chains have an unknown tail number. We use the file as given.
 #
@@ -1974,7 +1965,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # 2. **Day-level checks (these hold up).**
 #    * *Destination against next city.* On the 88 days with 10 or more transfers where the extract lists only Alexandria or Harlingen, the main destination state (Texas versus Louisiana or Mississippi) agrees with the listed next city on 99 percent of days, but a shuffled baseline gives 79 percent (99th percentile 85), so the headline number is mostly the base rate. The informative part: all 10 Texas-majority days list Harlingen, and none of the 77 Alexandria days is Texas-majority. Four days list another next city (Indianapolis on 2026-03-18 and 06-17, State College on 04-08, Richmond on 07-30) while every transfer went to Louisiana or Mississippi, which may be an unlisted flight or a connection.
 #    * *Capacity.* On the 60 batch days with exactly one candidate aircraft, no batch exceeded the aircraft's seats (CRJ-200 and similar, 55 seats: median 30 transfers, maximum 41; 737, 149 seats: median 50, maximum 75). This is a necessary condition only.
-#    * *Batch days without a listed flight.* 2026-01-09 (11 transfers), 07-16 (25) and 07-19 (24). Only cargo and charter airliners (USA Jet MD-88s and a 727, a Kalitta 737) appear at KYIP in the adsb.lol data. Possible explanations: a flight missing from the extract, a flight the tracking data missed, or another airport or road transport. Not resolved; OpenSky would help (fetch these days first).
+#    * *Batch days without a listed flight.* 2026-01-09 (11 transfers), 07-16 (25) and 07-19 (24). Only cargo and charter airliners (USA Jet MD-88s and a 727, a Kalitta 737) appear at KYIP in the adsb.lol data. Possible explanations: a flight missing from the extract, a flight the tracking data missed, or another airport or road transport. Not resolved.
 # 3. **Book-out to takeoff lag, first look (circular).** Using an aircraft list I chose from outside knowledge of the contractors, on the 60 single-candidate batch days the median lag from book-out to takeoff was 3.8 hours, with 77 percent of days between 3 and 5 hours against 43 percent for shuffled pairings (the shuffle pairs each day's book-out with another day's takeoff). Spread within destination facility was as tight as 0.3 to 0.5 hours. Because the list was hand-built and the window chosen after seeing the days, **this is exploratory and should not be cited as a finding.**
 # 4. **Hold-out test (fails).** The rule was fixed before looking at test days: fit the lag per destination facility (pooled median if fewer than 5 days) on batch days before 2026-05-01 with exactly one candidate (38 days); a test day passes if exactly one candidate took off within 1 hour of book-out plus that lag. Test days: batch days from 2026-05-01 (42) and days with 8 to 19 transfers (6). With the hand-built list, 18 of 42 batch days passed, and the shuffled baseline passed about as often (42 percent in both), so the rule carried no information beyond chance. On 20 of the 42 days no listed aircraft was found at KYIP at all, because the fleet changed (owner names, tail numbers, and the CRJ re-registration; other airliners were present on those days).
 # 5. **Owner-free versions (also fail).** Learning the operators from training days (at least 5 days in window and at least 60 percent of days present) found only two (Eastern Air Express, UMB Bank trustee), present on 3 of the 48 test days. Relaxing the thresholds after seeing the training table (not a clean test) gave exactly one match on 27 percent of days; among the 16 days where an operator aircraft was present, 81 percent matched against 62 percent in a shuffle. Learning individual tail numbers found none on 47 of 48 test days.
@@ -1988,12 +1979,7 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # 3. **The timestamps are not calibrated.** We do not know what book-out and book-in times mean operationally or the time zone convention of book-in times, and we have no ground-truth flight times to calibrate against.
 # 4. **No ground truth.** The only known-answer checks were the extract itself (a curated list with an undocumented date convention) and OpenSky's estimates. Early results used both as answer keys, which overstated the matches.
 #
-# ### Method lessons for the next attempt
-#
-# * Fix the rule on training days, then test on days it has not seen, with a shuffled baseline and control days with no listed flight.
-# * Do not select aircraft by outside knowledge of the operators; learn them from the data or take them from an independent record (see Appendix B).
-# * Report each result with its chance baseline next to it.
-# * The scratch scripts used for these attempts (candidate matcher, lag extraction and similar) are not kept in this repository: they were untested, tied to local folders, and none produced a finding. The hold-out test was run inline; it is fully described above.
+# The scratch scripts used for these attempts (candidate matcher, lag extraction and similar) are not kept in this repository: they were untested, tied to local folders, and none produced a finding. The hold-out test was run inline; it is fully described above.
 #
 # ### Update: further records for October to December
 #
@@ -2006,8 +1992,10 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # * **Flight chains (December 22 data dump).** The Habeas flight-chain file lists the takeoff of each departure it captured. On the group days with exactly one departure, takeoff followed book-out by a median of about 3.7 hours, and the middle half of lags spanned only about 0.7 hours, against about 2.6 hours when book-out times were paired with takeoffs from random other days (Section 3.1). This settles the question the hold-out test could not: the lag is real, and the earlier failures came from identifying the aircraft, not from the detention timestamps. The book-out to book-in conflict (experiment 6) is unchanged.
 # * **What it does not change.** The records cover October to December and the detention records January to August, so the book-out to takeoff lag still cannot be tested on the same days, and the book-out to book-in conflict (experiment 6) is unresolved.
 
-# %% [markdown] tags=["data-guide:appendix-next", "report_internal"]
-# ## Appendix B: What to try next
+# %% [markdown] tags=["report_internal"]
+# ## Internal: notes for the authors (not exported)
+#
+# ### What to try next
 #
 # Ordered by how much each is expected to help. Items 2 to 4 need little or no new data.
 #
@@ -2023,6 +2011,27 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 # 10. **Cross-check against other flight-count trackers** (for example Witness at the Border's monthly ICE Air statistics) as an independent check on the extract's monthly counts.
 #
 # **Open questions to carry forward:** why the three large batch days without a listed flight happened; whether the four days listing a next city other than Alexandria or Harlingen had a second flight; what book-out and book-in times mean; and whether the takeoff proxy is valid.
+#
+# ### Known gaps in the flight extract and next steps
+#
+# 1. Obtain or request the raw Human Rights First rows, including flight number or call sign, aircraft registration, exact airports, timestamps, operator and classification notes, and ask the questions listed above. The notes record how the extract is classified and checked, but not the scraper's individual steps (pages visited, selections, parsing). A scrape is also only as complete as what the site displayed; the raw rows would replace it.
+# 2. Download the BTS T-100 Segment records for YIP for 2025–2026 and keep the raw carrier-reported rows, replacing the route-page arithmetic with a reproducible extract and extending the passenger analysis to the latest month.
+# 3. Match each Flight Monitor row to ADS-B history by date, time, call sign and tail number, keeping a match-confidence field and retaining unmatched flights.
+# 4. Add observer-confirmation fields: people seen boarding, people seen exiting, vehicle count and type, photo or video reference, and uncertainty.
+#
+# ### Questions for Human Rights First about the Flight Monitor
+#
+# What a “flight” is in the dashboard (one leg or a chain); the date and time zone convention; whether airport counts include arrivals and removal-related legs, and what the 165 counts; which tail numbers and contractors are classified as ICE and how non-ICE or empty legs by the same carriers are treated; how flights were counted after the November 2026 blocking; and whether a per-flight dataset, data dictionary and citation wording exist.
+#
+# ### Method lessons for the next attempt
+#
+# * Fix the rule on training days, then test on days it has not seen, with a shuffled baseline and control days with no listed flight.
+# * Do not select aircraft by outside knowledge of the operators; learn them from the data or take them from an independent record (see What to try next).
+# * Report each result with its chance baseline next to it.
+#
+# ### Citing the observer log
+#
+# Cite it as the CSC ICE Watch observer log, Coalition to Shut the Camps, https://www.shutthecamps.org/.
 
 # %%
 # Render after all calculations; the exporter writes the companion guide from these sections.
