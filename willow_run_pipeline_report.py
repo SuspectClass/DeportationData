@@ -1503,7 +1503,7 @@ markdown(render_markdown_template("wr-airport", dict(CUR, **TAKE, **ARC, **S8), 
 # ## What this does and does not show
 #
 # - **Dates, not passengers.** The match is by day. It shows that large transfers out of Michigan coincide with listed flights; it does not identify who was on which plane. Several flights can leave on one day, and a transfer date is the facility book-out, not the takeoff.
-# - **Segments, not people.** The flight extract counts outbound segments in chains the Human Rights First Monitor classified as domestic transfers. Federal passenger statistics (BTS T-100, from a preliminary check of route pages) report at least 5,902 outbound passenger segments on four routes from January to July 2026. That is more than the transfers counted here, which fits flights that also pick up people outside Michigan; it is not a count of unique people.
+# - **Segments, not people.** The flight extract counts outbound segments in chains the Human Rights First Monitor classified as domestic transfers. A segment is one flight leg, not a count of people.
 # - **Undercounting.** Transfers require a linked person identifier and a recorded next facility within 12 hours. People without identifiers, or whose next book-in is recorded later, are missed.
 #
 
@@ -1769,10 +1769,9 @@ INPUT_SOURCES = inputs.sources_markdown()  # where each input this report read c
 #
 # * A **segment** is one outbound leg from Willow Run inside a flight chain that the ICE Flight Monitor classified as a domestic transfer flight. Segments are not counts of people, and they do not by themselves prove that detainees were aboard the leg leaving YIP.
 # * Bureau of Transportation Statistics (BTS) T-100 data report zero passengers on both YIP → Milwaukee segments in the twelve months through July 2026, and zero on the April 2026 YIP → Denver segment. These appear to be ferry or repositioning legs even though the broader chain was classified as an ICE transfer flight.
-# * The report's passenger figure comes from BTS T-100 route pages ([AEX–YIP](https://eflight.com/routes/AEX-YIP) and [YIP–HRL](https://eflight.com/routes/YIP-HRL)) and is preliminary. Four routes (to Alexandria, Harlingen, Indianapolis and State College) account for **at least 5,902 outbound passenger segments** from YIP in January–July 2026. This is not 5,902 unique people and not a detainee count: T-100's passenger field includes everyone aboard who is not flight or cabin crew (so it can include escorts or other non-crew personnel), and repeated transfers can count the same person more than once.
 # * The extract counts only legs that continue on from YIP, so its totals can differ from the ICE Flight Monitor's published Willow Run counts.
 # * This analysis counts a **flight day** as any date with at least one outbound segment.
-# * Three measures stay separate in every output: flight chains involving YIP, outbound segments from YIP, and passenger segments reported from YIP. None is automatically a count of unique detainees.
+# * Two measures stay separate in every output: flight chains involving YIP and outbound segments from YIP. Neither is a count of unique detainees.
 #
 # ### How Human Rights First identifies and counts flights
 #
