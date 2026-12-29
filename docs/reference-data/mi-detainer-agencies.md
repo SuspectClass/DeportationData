@@ -50,3 +50,4 @@ A person or an AI agent may review. Record which.
 | Date | Reviewer | Scope | Result |
 | :--- | :--- | :--- | :--- |
 | 2026-12-29 | AI agent (Claude) | All 161 codes: type, county and grouping, from names and cities; web searches for the doubtful ones | Counties and grouping look right. Some agency types to be corrected |
+| 2026-12-29 | AI agent (Claude) | Those agency types | Corrected: Detroit Detention Center, two holdrooms, Chippewa Regional, North Lake |

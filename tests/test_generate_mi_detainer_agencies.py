@@ -10,6 +10,7 @@ from deportation.generate_mi_detainer_agencies import (
     ("EXAMPLE POLICE DEPT", "EXPDMI", AgencyType.MUNICIPAL_POLICE),
     ("EXAMPLE CORR. FACILITY", "MIEXCF", AgencyType.STATE_CORRECTIONS),
     ("US MARSHAL - EXAMPLE", "USMEXMI", AgencyType.FEDERAL_OR_CONTRACT),
+    ("EXAMPLE HOLDROOM", "EXHOLD", AgencyType.FEDERAL_OR_CONTRACT),
 ])
 def test_agency_type_from_name(name, code, expected):
     assert agency_type(name, code) == expected

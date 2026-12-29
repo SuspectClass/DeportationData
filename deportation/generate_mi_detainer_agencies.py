@@ -48,6 +48,7 @@ FEDERAL_NAME = re.compile("|".join([
                                     # https://en.wikipedia.org/wiki/Global_Refuge
     r"BCS ",                        # taken to be Bethany Christian Services, a contractor (not confirmed)
     r"SAMARITAN", r"CASA DEL SOL",  # contractors' programs, not jails
+    r"HOLDROOM",                    # taken to be ICE's own hold rooms, not police lockups (not confirmed)
 ]))
 # ICE's facility codes for Federal Bureau of Prisons sites begin with this.
 BUREAU_OF_PRISONS_CODE_PREFIX = "BOP"
@@ -64,7 +65,6 @@ STATE_POLICE_NAME = re.compile(r"MICH ST POL")
 
 MUNICIPAL_POLICE_NAME = re.compile("|".join([
     r"POLICE", r"\bPD\b", r"POL DEPT",
-    r"HOLDROOM",           # assumes a holdroom is a police lockup
     r"TRENTON CITY JAIL",  # a city's jail, run by its police, not a county's
 ]))
 
