@@ -281,7 +281,6 @@ restricted execution environments may need permission to create that socket.
     ├── macomb_county_report.ipynb   # Local generated notebook (ignored)
     ├── michigan_ice_detainer_responses_report.py  # Tracked Michigan ICE detainer responses report source
     ├── ice_detainer_responses_oakland_vs_washtenaw_report.py  # Tracked Oakland vs. Washtenaw ICE detainer responses report source
-    ├── washtenaw_oakland_pictograms.py  # Optional alternative pictograms (reads that report's data sheets)
     ├── deportation/                  # Reusable library package
     │   ├── __init__.py               # Top-level exports
     │   ├── config.py                 # Paths, codebook mappings, constants
