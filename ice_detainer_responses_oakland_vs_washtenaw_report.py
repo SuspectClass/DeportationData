@@ -70,7 +70,7 @@ from deportation.read_inputs import ReadInputs
 from deportation.table_metadata import Column, Table
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER
+from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OAKLAND_COUNTS_DIFFER_FAQ, OUTCOMES_FAQ, CRIMINALITY_FAQ
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
 from deportation.analysis import fmt_table
@@ -564,9 +564,13 @@ figman.render(fig, "washtenaw_oakland_counterfactual_cumulative",
 #
 # **How is a request assigned to a county?** By the facility code on the request, using a file this project maintains that names the agency, agency type and county for each code.
 #
-# **What do the recorded outcomes mean?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes `Detainer Lift Reason` as the “reason detainer lifted.” The field records ICE's disposition; DDP cautions that it does not by itself establish local agency policy or action. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say `Booked into Detention` indicates ICE took custody of the person, and `Detainer Declined by LEA` indicates the local agency did not comply with the detainer. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record. This report groups the reasons as follows:
+# {OUTCOMES_FAQ}
 #
 # {outcome_bullets}
+#
+# {BOOKED_IS_NOT_DEPORTED_FAQ}
+#
+# {OAKLAND_COUNTS_DIFFER_FAQ}
 #
 # **How are requests and people counted?** Acceptance rates count requests, so a person with several requests is counted several times. Detention rates count each identified person once per county, from their first request. {n_no_id:,} requests have no person identifier and cannot be linked to detention records.
 #
@@ -574,12 +578,13 @@ figman.render(fig, "washtenaw_oakland_counterfactual_cumulative",
 #
 # **Does the comparison show what would happen if Oakland changed its practice?** No. It applies Washtenaw's detention rate to Oakland's requests as an accounting exercise. It does not control for differences between the counties other than, in one sensitivity check, recorded criminality, and Washtenaw's rate rests on a small number of people.
 #
-# **What does the criminality classification show?** Criminality is the classification ICE recorded when it prepared the request, not an independent finding of this report.
+# {CRIMINALITY_FAQ}
 
 # %%
 markdown(render_markdown_template("comparison-faq", dict(
     START_DATE=START_DATE, END_DATE=END_DATE, horizon=DETENTION_HORIZON_DAYS,
     n_no_id=int(requests["unique_identifier"].isna().sum()), outcome_bullets=lift_reason_bullets(requests),
+    BOOKED_IS_NOT_DEPORTED_FAQ=BOOKED_IS_NOT_DEPORTED_FAQ, OAKLAND_COUNTS_DIFFER_FAQ=OAKLAND_COUNTS_DIFFER_FAQ, OUTCOMES_FAQ=OUTCOMES_FAQ, CRIMINALITY_FAQ=CRIMINALITY_FAQ,
 ), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "comparison-faq")
 
 # %% [markdown] tags=["data-guide:supporting-data", "report_internal"]

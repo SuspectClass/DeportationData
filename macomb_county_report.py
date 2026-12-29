@@ -80,7 +80,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER  # noqa: F401 (the intro template uses the sentence)
+from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ  # noqa: F401 (the report templates use these)
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.analysis import (
@@ -1575,6 +1575,10 @@ print(_example_tsv.splitlines()[0])
 #
 # Candidate arrest-detainer overlaps use recorded person identifiers and dates; they show association and timing, not that a detainer caused an arrest or that a county action enabled it.
 #
+# {NO_DECLINES_FAQ}
+#
+# {BOOKED_IS_NOT_DEPORTED_FAQ}
+#
 # **How are requests, people, and duplicates counted?** There are **{q1_requests_missing_person_id:,} retained requests without a person identifier** in the reporting period. Request totals count retained request records; person totals count distinct recorded person identifiers, and one person may have multiple requests or appear in multiple months. Source rows flagged as duplicates are excluded; a disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
 #
 # **What does the criminality classification show?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes the three recorded source categories:
@@ -1650,6 +1654,14 @@ expected_report_keys = [f'question_{number}' for number in range(1, 7)]
 missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
 if missing_report_keys:
     raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
+# Only worth asking when the data records no declines at all.
+NO_DECLINES_FAQ = "" if q2_declined_count else (
+    "**Does having no recorded declines mean the jail honors every request?** No. "
+    f"ICE records {q2_booked_count:,} of {q1_requests:,} requests as booked into detention. "
+    "The others have a blank or other reason, which does not show whether the jail honored them. "
+    "The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, "
+    "the detainer was not honored, or ICE has not yet updated the record."
+)
 report_faq = render_markdown_template('macomb-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_data_table_lines = [
     '## Data tables',
