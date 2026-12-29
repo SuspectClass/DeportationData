@@ -82,7 +82,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER  # noqa: F401 (the intro template uses the sentence)
+from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OAKLAND_COUNTS_DIFFER_FAQ  # noqa: F401 (the report templates use these)
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.report_figures import create_journey_sankey
@@ -2101,6 +2101,12 @@ for _name, _frame in table_frames.items():
 # **Does no recorded North Lake arrival mean a person never went there?** No. Follow-up varies, and missing or incomplete records limit what can be concluded. The latest observed event is {q4_followup_end_text}; it does not establish complete follow-up for everyone.
 #
 # **Are population measures counts of people or capacity?** No. Daily populations and repeated daily measurements differ from distinct people and verified capacity. Missing observations do not establish zero population. The comparison does not establish a causal effect on North Lake occupancy.
+#
+# **What are detention stays, stints, and linked paths?** A stay is a continuous detention episode that can contain multiple facility stints. The [DDP codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays) describes the arrest-to-stay linkage. The facility-path analyses retain the selected stay's recorded stints, including earlier or later context outside the admission window. Source linkage can be absent or ambiguous, booking can precede arrest, and event order or duration can be uncertain. These are recorded administrative sequences, not complete transport logs or proof that a detainer or local agency caused detention, transfer, release, or departure.
+#
+# {BOOKED_IS_NOT_DEPORTED_FAQ}
+#
+# {OAKLAND_COUNTS_DIFFER_FAQ}
 #
 # **Where are the detailed definitions and calculation rules?** See the companion **Pax Data and Methods Guide**, organized under the same five numbered questions as this report.
 

@@ -69,7 +69,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER
+from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OUTCOMES_FAQ, CRIMINALITY_FAQ
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
 from deportation.table_metadata import Column, Table
@@ -505,9 +505,11 @@ markdown(render_markdown_template("refusals-question-6-summary", dict(
 #
 # **Which requests are counted?** Detainer requests to Michigan facilities that ICE prepared from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, without the records the source marks as duplicates. The {n_requests:,} requests compared went to local agencies. Another {n_excluded:,} went to federal facilities, state prisons and other places that are not compared.
 #
-# **What do the recorded outcomes mean?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes `Detainer Lift Reason` as the “reason detainer lifted.” The field records ICE's disposition; DDP cautions that it does not by itself establish local agency policy or action. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say `Booked into Detention` indicates ICE took custody of the person, and `Detainer Declined by LEA` indicates the local agency did not comply with the detainer. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record. This report groups the reasons as follows:
+# {OUTCOMES_FAQ}
 #
 # {outcome_bullets}
+#
+# {BOOKED_IS_NOT_DEPORTED_FAQ}
 #
 # **How are requests and people counted?** Each request counts once, so a person with several requests is counted several times. {n_no_id:,} of the compared requests have no person identifier and cannot be linked to later records.
 #
@@ -517,13 +519,13 @@ markdown(render_markdown_template("refusals-question-6-summary", dict(
 #
 # **How should the agency comparison be read?** Many agencies have very few requests, so their rates can change a lot with one request. The significance test compares each agency with {REFERENCE_LABEL} and is not corrected for testing many agencies, so some differences may be due to chance. Requests with no recorded outcome count in the total, which lowers the share declined.
 #
-# **What does the criminality classification show?** Criminality is the classification ICE recorded when it prepared the request, not an independent finding of this report.
+# {CRIMINALITY_FAQ}
 
 # %%
 markdown(render_markdown_template("refusals-faq", dict(
     START_DATE=START_DATE, END_DATE=END_DATE, n_requests=len(requests), n_excluded=len(all_requests) - len(requests),
     n_no_id=int(requests["unique_identifier"].isna().sum()), outcome_bullets=lift_reason_bullets(requests),
-    max_h=max_h, ICE_DATA_END=ICE_DATA_END, REFERENCE_LABEL=REFERENCE_LABEL,
+    max_h=max_h, ICE_DATA_END=ICE_DATA_END, REFERENCE_LABEL=REFERENCE_LABEL, BOOKED_IS_NOT_DEPORTED_FAQ=BOOKED_IS_NOT_DEPORTED_FAQ, OUTCOMES_FAQ=OUTCOMES_FAQ, CRIMINALITY_FAQ=CRIMINALITY_FAQ,
 ), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH), "refusals-faq")
 
 # %% [markdown] tags=["data-guide:supporting-data", "report_internal"]

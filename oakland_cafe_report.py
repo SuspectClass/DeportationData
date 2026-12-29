@@ -81,7 +81,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER  # noqa: F401 (the intro template uses the sentence)
+from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OAKLAND_COUNTS_DIFFER_FAQ  # noqa: F401 (the report templates use these)
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.report_figures import create_journey_sankey
@@ -1689,6 +1689,21 @@ faq_other_reason_bullets = '\n'.join(
 # **Do the county totals identify exact arrest locations?** No. County assignment is based on recorded city names. Cities can span county boundaries, so county totals may overlap. The county cohort differs from records explicitly naming {JAIL_NAME}.
 #
 # **Do these findings establish what the county caused?** No. These are ICE-recorded classifications and administrative sequences, not independent findings about local policy, legal validity, or causation. Other or missing detainer outcomes should not all be interpreted as honored or refused.
+#
+# **What do detainer dispositions establish?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes the recorded reason a detainer was lifted. The field records ICE's disposition; it does not by itself establish local agency policy or every action taken by a jail.
+#
+# - **`Booked into Detention`** — {q2_booked_request_count:,} requests. The [DDP release notes](https://deportationdata.org/news/2026-09-08-detainers-release.html) say this indicates ICE took custody of the person subject to the detainer.
+# - **`Detainer Declined by LEA`** — {q2_declined_requests:,} requests. The release notes say this indicates the local agency did not comply with the detainer.
+# - **`Missing / Unspecified`** — {faq_missing_count:,} requests have a blank reason. The [DDP FAQ](https://deportationdata.org/docs/ice.html) notes that a blank may mean the person remains in criminal custody, the detainer was not honored, or ICE has not yet updated the record.
+# - **`Other`** — {faq_other_count:,} requests with these exact source labels:
+# {faq_other_reason_bullets}
+#  - These source labels are retained separately in the data sheets. The presentation group does not mean all of these requests were honored or refused.
+#
+# **How are requests, people, and duplicates counted?** The reporting window contains {q1_requests:,} retained requests identifying {q1_people:,} distinct people, including {q1_requests_missing_person_id:,} requests without a person identifier. Request totals count retained records; person totals count distinct nonblank `unique_identifier` values. One person may have multiple requests or appear in multiple months or dispositions, so monthly or category-level person counts should not be added to obtain a period total. The source duplicate flag excludes {q1_duplicates:,} rows. A disposition literally labeled `Duplicate` is an ICE-recorded outcome and is separate from the source duplicate flag.
+#
+# {BOOKED_IS_NOT_DEPORTED_FAQ}
+#
+# {OAKLAND_COUNTS_DIFFER_FAQ}
 #
 # **Where are the detailed definitions and calculation rules?** See the companion **{DATA_GUIDE_TITLE}**, organized under the same questions as this report.
 
