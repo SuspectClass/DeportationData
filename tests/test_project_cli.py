@@ -3,14 +3,11 @@
 Notebook execution is faked by the `project` fixture of `test_project_snapshot` (no real data, no network).
 """
 import json
-import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
 from deportation import compare, reproduce, runner, snapshot_adapter
-from deportation.config import Report
 from deportation.project_cli import ADAPTER_MODULES, COMMANDS, main, project_adapter
 from deportation.project_snapshot import ProjectSnapshotAdapter
 from deportation.snapshot_adapter import SnapshotAdapter
@@ -143,7 +140,7 @@ def test_reproduce_reruns_with_the_recorded_settings_and_compares(repo, capsys, 
     output = capsys.readouterr().out
     assert "Rerunning with the run's settings: {" in output and "'VALUE': 41" in output
     assert "identical" in output.rstrip().splitlines()[-1]
-    assert len(list((root / "exports/reproduced").iterdir())) == 1  # the rerun went beside the report's own exports
+    assert "Removed the rerun" in output  # a temporary folder, deleted after an identical result
     state["count"] = 2  # the code no longer gives the published answer
     assert main(["reproduce", "--project-root", str(root), "run", str(published)]) == 1
     assert "different" in capsys.readouterr().out
@@ -218,263 +215,12 @@ def test_a_folder_is_a_rehearsal_and_help_is_not_blocked(located):
 
 
 # `build-and-publish` checks first, then cleans, runs and pushes.
-@pytest.fixture
-def builder(located, monkeypatch):
-    root, _ = located
-    calls: list[list[str]] = []
-    for name in ("clean-exports", "execute", "publications"):
-        monkeypatch.setitem(COMMANDS, name, lambda argv, name=name: calls.append([name, *argv]) or 0)
-    fake = [Report(id=i, source="x", slug="X", title="t", input_root="..", required_templates=[], output_root="../exports")
-            for i in ("analysis-macomb", "analysis-cafe", "analysis-1")]
-    monkeypatch.setattr("deportation.project_cli.load_reports", lambda root, config="": fake)
-    monkeypatch.setattr("deportation.project_cli.git_state", lambda root: {"clean": True, "changed_files": []})
-    monkeypatch.setattr("deportation.project_cli.google_ready", lambda: True)
-    return root, calls
 
 
-def build(root, *args):
-    return main(["build-and-publish", "--project-root", str(root), *args])
-
-
-def test_build_and_publish_builds_the_locations_report_then_pushes_to_it(builder):
-    root, calls = builder
-    assert build(root, "--to", "oakland-test") == 0
-    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications", "publications"]
-    assert all("analysis-cafe" in call for call in calls)  # the report came from the location
-    assert calls[1][calls[1].index("--output-root"):] == ["--output-root", "../exports"]
-    assert calls[2][-3:] == ["push", "--to", "oakland-test"]
-    assert calls[3][-3:] == ["verify", "--at", "oakland-test"]  # then the location is checked against what was published
-
-
-def test_skip_build_only_pushes_and_dry_run_runs_nothing(builder, capsys):
-    root, calls = builder
-    assert build(root, "--to", "macomb-release", "--skip-build") == 0
-    assert [call[0] for call in calls] == ["publications", "publications"] and calls[0][-1] == "macomb-release"
-    calls.clear()
-    assert build(root, "--to", "macomb-release", "--dry-run") == 0
-    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 4
-
-
-def test_a_failing_step_stops_the_rest_and_says_which(builder, monkeypatch, capsys):
-    root, calls = builder
-    monkeypatch.setitem(COMMANDS, "execute", lambda argv: 3)
-    assert build(root, "--to", "macomb-test") == 3
-    assert "stopped at execute" in capsys.readouterr().err
-    assert [call[0] for call in calls] == ["clean-exports"]
-
-
-def test_a_location_that_differs_from_what_was_just_published_is_reported(builder, monkeypatch, capsys):
-    root, calls = builder
-    monkeypatch.setitem(COMMANDS, "publications", lambda argv: calls.append(["publications", *argv]) or (1 if "verify" in argv else 0))
-    assert build(root, "--to", "macomb-test") == 1
-    error = capsys.readouterr().err
-    assert "stopped at publications verify" in error and "differ from what was just published" in error
-    assert "stopped at publications push" not in error
-
-
-@pytest.mark.parametrize("args, change, text", [
-    (["--to", "pax-test"], None, "does not say which report"),                     # nothing deleted
-    (["--report", "analysis-1"], None, "no location declares the report 'analysis-1'"),
-    (["--to", "macomb-test", "--report", "analysis-cafe"], None, "holds the report 'analysis-macomb'"),
-    (["--to", "../rehearsal"], None, "build-and-publish needs a configured location"),
-    (["--report", "nonesuch", "--to", "../rehearsal"], None, "unknown report"),
-    (["--to", "macomb-test"], ("google_ready", False), "poetry install --with storage"),
-    (["--to", "macomb-test"], ("git_state", {"clean": False, "changed_files": ["README.md"]}),
-     "tree is not clean, so the run could not be published: README.md"),
-])
-def test_problems_are_found_before_anything_is_deleted(builder, monkeypatch, capsys, args, change, text):
-    root, calls = builder
-    if change:
-        name, value = change
-        monkeypatch.setattr(f"deportation.project_cli.{name}", (lambda: value) if name == "google_ready" else (lambda root: value))
-    assert build(root, *args) == 2
-    assert text in capsys.readouterr().err
-    assert calls == []
-
-
-# `reproduce-published` pulls a publication and reruns it from this checkout, which it never moves.
-@pytest.fixture
-def reproducer(located, monkeypatch):
-    root, _ = located
-    calls: list[list[str]] = []
-    state = {"code": 0, "commit": "abc1234", "published": "abc1234"}
-
-    def publications(argv):
-        calls.append(["publications", *argv])
-        if "pull" in argv:
-            destination = Path(argv[argv.index("--to") + 1])
-            destination.mkdir(parents=True, exist_ok=True)
-            (destination / "manifest.json").write_text(json.dumps({"git": {"commit": state["published"]}}))
-        return 0
-
-    def reproduce(argv):
-        calls.append(["reproduce", *argv])
-        (root / "exports" / "reproduced" / "rerun").mkdir(parents=True, exist_ok=True)
-        return state["code"]
-
-    def temporary(prefix):
-        (root / "pulled-tmp").mkdir()
-        return str(root / "pulled-tmp")
-
-    monkeypatch.setitem(COMMANDS, "publications", publications)
-    monkeypatch.setitem(COMMANDS, "reproduce", reproduce)
-    monkeypatch.setattr("deportation.project_cli.tempfile.mkdtemp", temporary)
-    monkeypatch.setattr("deportation.project_cli.git_state", lambda root: {"commit": state["commit"], "clean": True, "changed_files": []})
-    return root, calls, state
-
-
-def reproduce_published(root, *args):
-    return main(["reproduce-published", "--project-root", str(root), *args])
-
-
-def test_an_identical_rerun_leaves_nothing_behind(reproducer):
-    root, calls, _ = reproducer
-    assert reproduce_published(root, "--from", "oakland-test") == 0
-    assert [call[0] for call in calls] == ["publications", "reproduce"]
-    assert "analysis-cafe" in calls[0] and calls[1][1:3] == ["run", str(root / "pulled-tmp")]  # the report came from the location
-    assert not (root / "pulled-tmp").exists() and not (root / "exports" / "reproduced" / "rerun").exists()
-
-
-def test_keep_keeps_the_pulled_copy_and_the_rerun_and_dir_alone_does_not(reproducer):
-    root, calls, _ = reproducer
-    assert reproduce_published(root, "--from", "oakland-test", "--keep") == 0
-    assert (root / "pulled-tmp").exists() and (root / "exports" / "reproduced" / "rerun").exists()
-    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine"), "--keep") == 0
-    assert (root / "mine" / "manifest.json").exists()
-    shutil.rmtree(root / "mine")
-    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine")) == 0
-    assert not (root / "mine").exists()  # named, but not kept without --keep
-
-
-def test_a_folder_that_is_not_empty_is_refused_before_anything_is_pulled(reproducer, capsys):
-    root, calls, _ = reproducer
-    (root / "taken").mkdir()
-    (root / "taken" / "x").write_text("x")
-    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "taken")) == 2
-    assert "is not empty" in capsys.readouterr().err and calls == []
-
-
-def test_a_publication_from_another_commit_is_rerun_anyway_with_a_note_and_the_checkout_is_not_moved(reproducer, capsys):
-    root, calls, state = reproducer
-    state["published"] = "def5678"
-    assert reproduce_published(root, "--from", "oakland-test") == 0
-    err = capsys.readouterr().err
-    assert "made at commit def5678" in err and "git switch --detach def5678" in err and "was not moved" in err
-    assert calls[-1][0] == "reproduce" and calls[-1][-1] == "--force"
-    assert not (root / "pulled-tmp").exists()  # identical result: cleaned up as usual
-
-
-def test_a_checkout_at_the_same_commit_is_rerun_without_force(reproducer, capsys):
-    root, calls, _ = reproducer
-    assert reproduce_published(root, "--from", "oakland-test") == 0
-    assert "--force" not in calls[-1] and "made at commit" not in capsys.readouterr().err
-
-
-def test_a_rerun_that_differs_is_kept_and_its_code_returned(reproducer, capsys):
-    root, calls, state = reproducer
-    state["code"] = 1
-    assert reproduce_published(root, "--from", "oakland-test") == 1
-    assert (root / "pulled-tmp").exists() and (root / "exports" / "reproduced" / "rerun").exists()
-    assert "differs" in capsys.readouterr().err
-
-
-def test_a_location_with_no_report_is_refused_before_anything_is_pulled(reproducer, capsys):
-    root, calls, _ = reproducer
-    assert reproduce_published(root, "--from", "pax-test") == 2
-    assert "does not say which report" in capsys.readouterr().err and calls == []
-
-
-def test_check_reproduce_runs_after_the_push_and_says_the_push_stands_if_it_fails(builder, monkeypatch, capsys):
-    root, calls = builder
-    monkeypatch.setitem(COMMANDS, "reproduce-published", lambda argv: calls.append(["reproduce-published", *argv]) or 0)
-    assert build(root, "--to", "oakland-test", "--check-reproduce", "--keep") == 0
-    assert [call[0] for call in calls] == ["clean-exports", "execute", "publications", "publications", "reproduce-published"]
-    assert calls[4][-3:] == ["--from", "oakland-test", "--keep"]  # after the push and the check of the location
-    calls.clear()
-    assert build(root, "--to", "oakland-test", "--check-reproduce", "--dry-run") == 0
-    assert calls == [] and capsys.readouterr().out.count("would run: poe") == 5
-    monkeypatch.setitem(COMMANDS, "reproduce-published", lambda argv: 1)
-    assert build(root, "--to", "oakland-test", "--check-reproduce") == 1
-    assert "already on the location" in capsys.readouterr().err
-
-
-@pytest.fixture
-def with_data(reproducer, monkeypatch):
-    """A publication that says where its input data is: the data pull and the rerun on it are faked."""
-    root, calls, state = reproducer
-    publications = COMMANDS["publications"]
-
-    def pointing(argv):
-        code = publications(argv)
-        if "pull" in argv:
-            (Path(argv[argv.index("--to") + 1]) / "publication.json").write_text(json.dumps({"data": {"url": "gdrive:abc", "record_id": "r"}}))
-        return code
-
-    def data(argv):
-        calls.append(["data", *argv])
-        Path(argv[argv.index("--to") + 1]).mkdir(parents=True)
-        return state.get("data_code", 0)
-
-    seen = {}
-
-    def rerun(pulled, *, project_root, force, adapter, run):
-        seen.update(pulled=pulled, force=force, input=adapter.input_directory(adapter.reports[0]), run=run)
-        (root / "exports" / "reproduced" / "rerun").mkdir(parents=True, exist_ok=True)
-        return state["code"]
-
-    class StubAdapter:
-        reports = ["the report"]
-
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def configure_input_dir(self, path):
-            self.path = path
-
-        def input_directory(self, report):
-            return self.path
-
-    monkeypatch.setitem(COMMANDS, "publications", pointing)
-    monkeypatch.setitem(COMMANDS, "data", data)
-    monkeypatch.setattr("deportation.project_cli.ProjectSnapshotAdapter", StubAdapter)  # what `project_adapter` swaps in
-    monkeypatch.setattr("deportation.project_cli.compare.sealed_manifest", lambda folder: {"report_config": "config/reports.toml", "report_id": "analysis-fake"})
-    monkeypatch.setattr("deportation.project_cli.reproduce.reproduce", rerun)
-    return root, calls, state, seen
-
-
-def test_a_publication_that_says_where_its_data_is_is_rerun_on_that_data_and_all_is_cleaned_up(with_data):
-    root, calls, _, seen = with_data
-    assert reproduce_published(root, "--from", "oakland-test") == 0
-    pull = next(call for call in calls if call[0] == "data")
-    assert pull[pull.index("--from") + 1] == "gdrive:abc" and pull[pull.index("--for-publication") + 1] == str(root / "pulled-tmp")
-    data_dir = root / "pulled-tmp-data"
-    assert pull[pull.index("--to") + 1] == str(data_dir) and seen["input"] == data_dir
-    assert not (root / "pulled-tmp").exists() and not data_dir.exists()
-
-
-def test_the_pulled_data_is_kept_with_the_pulled_copy_when_asked_or_when_the_rerun_differs(with_data, capsys):
-    root, _, state, _ = with_data
-    assert reproduce_published(root, "--from", "oakland-test", "--keep") == 0
-    assert (root / "pulled-tmp-data").is_dir() and "the pulled data" in capsys.readouterr().out
-
-
-def test_a_data_pull_that_fails_stops_the_rerun_and_keeps_what_was_pulled(with_data, capsys):
-    root, calls, state, seen = with_data
-    state["data_code"] = 1
-    assert reproduce_published(root, "--from", "oakland-test") == 1
-    assert seen == {} and (root / "pulled-tmp").exists()
-
-
-def test_a_publication_with_no_data_pointer_says_so_and_reads_this_checkouts_data(reproducer, capsys):
-    root, calls, _ = reproducer
-    assert reproduce_published(root, "--from", "oakland-test") == 0
-    assert "does not say where its input data is published" in capsys.readouterr().err
-    assert [call[0] for call in calls] == ["publications", "reproduce"]
-
-
-def test_a_tmpdir_that_cannot_be_used_stops_the_command_before_anything_is_pulled(reproducer, monkeypatch, capsys):
-    root, calls, _ = reproducer
-    monkeypatch.setenv("TMPDIR", str(root / "unmounted"))
-    assert reproduce_published(root, "--from", "oakland-test") == 2
-    assert "cannot be used" in capsys.readouterr().err and calls == []
-    assert reproduce_published(root, "--from", "oakland-test", "--dir", str(root / "mine")) == 0  # --dir needs no temporary folder
+@pytest.mark.parametrize("command", ["build-and-publish", "reproduce-published"])
+def test_the_publish_commands_get_their_name_and_the_project_adapter(command, monkeypatch):
+    """The template's `publish_cli.main` picks the command from the first argument."""
+    seen = []
+    monkeypatch.setitem(COMMANDS, command, lambda argv: seen.append((argv, runner.SnapshotAdapter)) or 0)
+    assert main([command, "--to", "somewhere"]) == 0
+    assert seen == [([command, "--to", "somewhere"], ProjectSnapshotAdapter)]

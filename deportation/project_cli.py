@@ -23,33 +23,24 @@ have several locations (test, release, ...). A command that names a location (`-
 needed and the location is the one that declares it. A folder given as `--to ../somewhere` is a rehearsal and is
 not checked.
 
-    python -m deportation.project_cli build-and-publish --to oakland-test [--report analysis-cafe] [--skip-build] [--dry-run] [--check-reproduce]
+    python -m deportation.project_cli build-and-publish --to oakland-test | --all
     python -m deportation.project_cli reproduce-published --from oakland-test [--dir DIR] [--keep]
 
-`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`, and
-with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from this
-checkout and compares; it never moves the checkout (a publication made at another commit is rerun anyway, with a note that names the commit).
+`build-and-publish` and `reproduce-published` are the template's `publish_cli`, run with the same adapter.
 """
 from __future__ import annotations
 
-import argparse
 import contextlib
-import importlib.util
-import json
-import os
-import shutil
 import sys
-import tempfile
 import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from . import cli, compare, reproduce, runner, snapshot_adapter
+from . import cli, compare, publish_cli, reproduce, runner, snapshot_adapter
 from .config import load_reports
-from .git_provenance import git_state
 from .project_snapshot import ProjectSnapshotAdapter
 from .storage import cli as publications_cli
-from .storage import data_cli, gdrive_google, locations
+from .storage import data_cli, locations
 
 # Every module that builds a `SnapshotAdapter` by name: the three copied commands, and `snapshot_adapter` itself
 # (`storage/data_cli.py` imports the name from there inside its `main`).
@@ -142,188 +133,15 @@ def locate(argv: list[str]) -> tuple[list[str], str | None]:
                   f"report = \"{report}\" to config/reports.local.toml.")
 
 
-def google_ready() -> bool:
-    """Whether the Google packages are installed and a sign-in has been saved (nothing is sent to Google)."""
-    return importlib.util.find_spec("googleapiclient") is not None and gdrive_google.TOKEN_FILE.is_file()
-
-
-def build_and_publish(argv: list[str]) -> int:
-    """Rebuild one report as a sealed run and publish it to its location, checking first what could fail afterwards."""
-    parser = argparse.ArgumentParser(
-        prog="build-and-publish",
-        description="Delete a report's exports folder, run the report as a sealed run into it, then publish it to a "
-                    "location. Checks the location, the Git tree and the Google sign-in first.")
-    parser.add_argument("--to", help="The location to publish to (it says which report to build), or a folder to rehearse into")
-    parser.add_argument("--report", help="Report id; needed only with a folder, or with no --to when one location declares it")
-    parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
-    parser.add_argument("--check-reproduce", action="store_true",
-                        help="After the push, pull the publication back, rerun the report and compare (reproduce-published)")
-    parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
-    parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy and the rerun")
-    parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
-    parser.add_argument("--project-root", help="Project root (default: the current directory)")
-    parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
-    args = parser.parse_args(argv)
-    shared = [*(["--project-root", args.project_root] if args.project_root else []),
-              *(["--config", args.config] if args.config else [])]
-    root = Path(args.project_root or Path.cwd()).resolve()
-
-    def refuse(message: str) -> int:
-        print(f"error: {message}", file=sys.stderr)
-        return 2
-
-    reports = {report.id: report for report in load_reports(root, args.config or "config/reports.toml")}
-    push, problem = locate([*shared, *(["--report", args.report] if args.report else []), "push",
-                            *(["--to", args.to] if args.to else [])])
-    if problem:
-        return refuse(problem.replace("push needs", "build-and-publish needs"))
-    report = option_value(push, "--report") or ""
-    if report not in reports:
-        return refuse(f"unknown report {report!r} (known: {', '.join(reports)})")
-    where = option_value(push, "--to") or ""
-    url = declared_locations(push).get(where, {}).get("url", "")
-    if str(url).startswith("gdrive:") and not google_ready():
-        return refuse("Google Drive needs the optional packages and a saved sign-in: `poetry install --with storage`, "
-                      "then `poe gdrive-login --write`.")
-    if not args.skip_build and (state := git_state(root))["clean"] is not True:
-        return refuse("the Git tree is not clean, so the run could not be published: "
-                      + (", ".join(state["changed_files"][:6]) or state.get("note") or "unknown"))
-    if args.dir and Path(args.dir).exists() and (not Path(args.dir).is_dir() or any(Path(args.dir).iterdir())):
-        return refuse(f"{args.dir} exists and is not empty; choose a new folder")
-    build = [] if args.skip_build else [
-        ["clean-exports", *shared, "--report", report],
-        ["execute", *shared, "--report", report, "--output-root", reports[report].output_root]]
-    steps = [*build, ["publications", *shared, "--report", report, "push", "--to", where],
-             ["publications", *shared, "--report", report, "verify", "--at", where]]  # a file changed after the push shows now
-    if args.check_reproduce:
-        steps.append(["reproduce-published", *shared, "--report", report, "--from", where,
-                      *(["--dir", args.dir] if args.dir else []), *(["--keep"] if args.keep else [])])
-    for step in steps:
-        print(("would run: " if args.dry_run else "running: ") + "poe " + " ".join(step))
-        if not args.dry_run and (code := main(step)) != 0:
-            at = step[0] if step[0] != "publications" else "publications " + next(word for word in step if word in ("push", "verify"))
-            hint = {"reproduce-published": " (the publication is already on the location; `poe publications rollback` can restore the earlier one)",
-                    "publications verify": " (the files on the location differ from what was just published; the output above says which)"}
-            print(f"error: build-and-publish stopped at {at}" + hint.get(at, ""), file=sys.stderr)
-            return code
-    return 0
-
-
-def reproduce_published(argv: list[str]) -> int:
-    """Pull a publication back and rerun its report from this checkout, and compare.
-
-    The pulled copy goes in a new folder made with `tempfile.mkdtemp`, or in exactly `--dir`. If the publication says where its input data is published, that
-    data is pulled too, into a new folder beside the pulled copy, and the rerun reads it instead of this checkout's data folder; so an identical result shows that the
-    publication stands on its own. A publication that does not say reads this checkout's data folder, with a note.
-
-    Best from the commit that made the publication; from another it still runs (with a note saying what to do to rerun
-    the exact code) and shows whether this code reproduces it. The checkout is never moved. Nothing is deleted if
-    the rerun differs or anything fails, so it can be looked at; with an identical result the pulled copy and the
-    rerun are deleted unless `--keep` was given.
-    """
-    parser = argparse.ArgumentParser(
-        prog="reproduce-published",
-        description="Pull a publication, rerun its report from this checkout and compare. This checkout is never moved; "
-                    "from a commit other than the one that made the publication it still runs, with a note saying so.")
-    parser.add_argument("--from", dest="source", required=True, help="The location to pull from (it says which report), or a folder")
-    parser.add_argument("--report", help="Report id; needed only with a folder")
-    parser.add_argument("--dir", help="Pull into this new or empty folder (the data goes beside it as <folder>-data), not a temporary one; deleted unless --keep")
-    parser.add_argument("--keep", action="store_true", help="Keep the pulled copy and the rerun, and print where they are")
-    parser.add_argument("--project-root", help="Project root (default: the current directory)")
-    parser.add_argument("--config", help="Report config, relative to the project root (default: config/reports.toml)")
-    args = parser.parse_args(argv)
-    shared = [*(["--project-root", args.project_root] if args.project_root else []),
-              *(["--config", args.config] if args.config else [])]
-    root = Path(args.project_root or Path.cwd()).resolve()
-    pull, problem = locate([*shared, *(["--report", args.report] if args.report else []), "pull", "--from", args.source])
-    if problem:
-        print(f"error: {problem}", file=sys.stderr)
-        return 2
-    report = option_value(pull, "--report") or ""
-    if args.dir and Path(args.dir).exists() and (not Path(args.dir).is_dir() or any(Path(args.dir).iterdir())):
-        print(f"error: {args.dir} exists and is not empty; choose a new folder", file=sys.stderr)
-        return 2
-    wanted = os.environ.get("TMPDIR")
-    if not args.dir and wanted and Path(tempfile.gettempdir()).resolve() != Path(wanted).resolve():
-        print(f"error: TMPDIR={wanted} cannot be used (is it mounted and writable?); fix it or give --dir", file=sys.stderr)
-        return 2
-    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-")).resolve()
-    reruns = root / "exports" / "reproduced"
-    before = set(reruns.iterdir()) if reruns.is_dir() else set()
-    keep = args.keep
-    data_dir = pulled.with_name(pulled.name + "-data")  # used only if the publication says where its data is
-    if data_dir.exists():
-        print(f"error: {data_dir} exists; choose another folder or remove it", file=sys.stderr)
-        return 2
-
-    def finish(code: int) -> int:
-        made = (set(reruns.iterdir()) if reruns.is_dir() else set()) - before
-        data = [data_dir] if data_dir.exists() else []
-        if code == 0 and not keep:
-            for folder in [pulled, *data, *made]:
-                shutil.rmtree(folder, ignore_errors=True)
-            return 0
-        print(f"Kept: the pulled copy {pulled}" + "".join(f"; the pulled data {folder}" for folder in data)
-              + "".join(f"; the rerun {folder}" for folder in sorted(made)), file=sys.stderr if code else sys.stdout)
-        return code
-
-    code = main(["publications", *shared, "--report", report, "pull", "--from", args.source, "--to", str(pulled)])
-    if code != 0:
-        return finish(code)
-    published = json.loads((pulled / "manifest.json").read_text()).get("git", {}).get("commit")
-    here = git_state(root)
-    force: list[str] = []
-    if here["commit"] != published or here["clean"] is not True:
-        force = ["--force"]  # the rerun is still worth running: it shows whether this code still reproduces the publication
-        changed = ", ".join(here["changed_files"][:6])
-        print(f"note: the publication was made at commit {str(published)[:8]}; this checkout is at "
-              f"{str(here['commit'])[:8]}" + ("" if here["clean"] else f" and has uncommitted changes ({changed or 'unknown'})")
-              + ". The rerun uses this checkout's code, so a difference may come from changes since. To rerun the exact code "
-              f"instead: `git switch --detach {str(published)[:8]}` (your branch is untouched; `git switch -` returns) and run "
-              "this again. This checkout was not moved.", file=sys.stderr)
-    pointer = (json.loads((pulled / "publication.json").read_text()) if (pulled / "publication.json").is_file() else {}).get("data")
-    if pointer:
-        code = main(["data", *shared, "--report", report, "pull", "--from", pointer["url"], "--for-publication", str(pulled),
-                     "--to", str(data_dir)])
-        if code != 0:
-            return finish(code)
-        code = rerun_on_pulled_data(pulled, data_dir, root, force=bool(force))
-    else:
-        print("note: this publication does not say where its input data is published, so the rerun reads this checkout's "
-              "data folder; that shows the code reproduces it, not that the publication stands on its own.", file=sys.stderr)
-        code = main(["reproduce", "run", str(pulled), *force])
-    if code != 0:
-        print("error: the rerun differs from the publication, or failed; see above", file=sys.stderr)
-    return finish(code)
-
-
-def rerun_on_pulled_data(pulled: Path, data_dir: Path, root: Path, *, force: bool) -> int:
-    """`reproduce run`, reading the inputs from `data_dir` (the data the publication points to) and not from the checkout."""
-    try:
-        manifest = compare.sealed_manifest(pulled.resolve())
-        adapter = reproduce.SnapshotAdapter(root, manifest["report_config"], manifest["report_id"], read_defaults=False)
-        adapter.configure_input_dir(data_dir)
-        return reproduce.reproduce(pulled, project_root=root, force=force, adapter=adapter,
-                                   run=lambda directory, **options: runner.execute(directory, input_root=data_dir, **options))
-    except compare.CompareError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 2
-
-
 def run_template_cli(argv: list[str]) -> int:
-    """The template's `cli.main`, which reads `sys.argv`."""
+    """The template's `cli.main`, with `--project-root` accepted after the subcommand like the other commands."""
     command, rest = argv[0], argv[1:]
     given = [index for index, argument in enumerate(rest) if argument == "--project-root" or argument.startswith("--project-root=")]
     if given:  # the template's command takes it before the subcommand; accept it after, like the others
         index = given[0]
         width = 1 if "=" in rest[index] or index + 1 >= len(rest) else 2
         argv = [*rest[index:index + width], command, *rest[:index], *rest[index + width:]]
-    saved = sys.argv
-    sys.argv = ["deportation", *argv]
-    try:
-        return cli.main()
-    finally:
-        sys.argv = saved
+    return cli.main(argv)
 
 
 COMMANDS: dict[str, Callable[[list[str]], int]] = {
@@ -333,9 +151,10 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "reproduce": reproduce.main,
     "publications": publications_cli.main,
     "data": data_cli.main,
-    "build-and-publish": build_and_publish,
-    "reproduce-published": reproduce_published,
+    "build-and-publish": publish_cli.main,
+    "reproduce-published": publish_cli.main,
 }
+SUBCOMMANDS = {"build-and-publish", "reproduce-published"}  # their module takes the command name first
 NEEDS_REPORT = {"execute", "clean-exports"}
 
 
@@ -355,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     with project_adapter():
         # `execute` and `clean-exports` are subcommands of the template's one command
-        return COMMANDS[command]([command, *rest] if command in NEEDS_REPORT else rest)
+        return COMMANDS[command]([command, *rest] if command in NEEDS_REPORT | SUBCOMMANDS else rest)
 
 
 if __name__ == "__main__":
