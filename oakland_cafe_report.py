@@ -81,6 +81,7 @@ from deportation.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
+from deportation.detainer_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER  # noqa: F401 (the intro template uses the sentence)
 from deportation.report_display import emit, markdown
 from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.report_figures import create_journey_sankey
@@ -419,6 +420,8 @@ session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 #
 # This report examines ICE detainer requests sent to {JAIL_NAME}, arrests recorded in {COUNTY_NAME}, and subsequent detention paths and outcomes. Detainer requests and arrests cover the period from {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, the latest complete month in the available detainer source.
 #
+# {DETAINER_SENTENCE}
+#
 # This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). For details on how we identified locations in {COUNTY_NAME}, along with caveats and limitations, see the frequently asked questions at the end of this document. Supporting data references, detailed methods, field definitions, and derivations are in the companion **{DATA_GUIDE_TITLE}**.
 #
 
@@ -426,6 +429,9 @@ session = ProjectInteractiveReport(REPORT_TEMPLATE_NOTEBOOK_PATH)
 report_intro = render_markdown_template('cafe-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 # The template cell ends in blank lines; the report has always dropped them.
 markdown(report_intro.rstrip(), 'cafe-intro')
+
+# %%
+markdown(WHAT_IS_A_DETAINER, "what-is-a-detainer")
 
 # %% [markdown] tags=["markdown-template:cafe-question-1-heading"]
 # ## 1. How many {JAIL_NAME} detainer requests are recorded?
