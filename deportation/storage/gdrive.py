@@ -1,5 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: a file is locked against edits (a Drive content restriction) when it is written, unlocked for an update or a delete, a location may turn that off with `lock = false`, and `is_locked` and `set_locked` serve the lock commands (docs/VENDORED_FEATURES.md).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/gdrive.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/gdrive.py
 """Google Drive as a storage host: a folder of files with Drive's revision history.
 
 `GDriveStorage` talks to Drive only through a `GDriveClient` (`gdrive_google.py`), so it is tested
@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .base import Entry, LocationError, NotFound, Storage, StorageError, Version, normalize_path
+from .base import Entry, NothingPublished, NotFound, Storage, StorageError, Version, normalize_path
 
 if TYPE_CHECKING:
     from .gdrive_google import GDriveClient
@@ -324,7 +324,7 @@ def open_for_pull(folder_id: str, mode: str, project_root: Path, report_id: str,
             storage = root.child(name)
             if storage.stat("publication.json") is not None:
                 return storage, f"{label}/{name}"
-        raise LocationError(f"No publications of {report_id} in {label}")
+        raise NothingPublished(f"No publications of {report_id} in {label}")
     if root.stat(record) is None:
-        raise LocationError(f"Nothing has been published at {label}")
+        raise NothingPublished(f"Nothing has been published at {label}")
     return root, label

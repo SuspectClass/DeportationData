@@ -1,4 +1,4 @@
-"""The `Link:` line a command prints for the folder it published to (storage/links.py, written for this project)."""
+"""The `Link:` line a command prints for the folder it published to (storage/links.py)."""
 from deportation.storage.base import Storage
 from deportation.storage.gdrive import GDriveStorage
 from deportation.storage.links import folder_link

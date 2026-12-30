@@ -1,5 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header.
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/storage/base.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/base.py
 """Storage-host interface: named locations that hold files, with version history.
 
 A backend (local directory, Google Drive, S3, ...) implements `Storage`. Callers
@@ -41,6 +41,10 @@ class StorageAuthError(StorageError):
 
 class LocationError(StorageError):
     """The location is unknown, misconfigured, or has nothing published."""
+
+
+class NothingPublished(LocationError):
+    """The location is readable but holds no publication yet."""
 
 
 class VersioningUnsupported(StorageError):

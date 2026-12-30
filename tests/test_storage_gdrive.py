@@ -1,5 +1,3 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header, the package name in imports and the tests (and the fake's lock support) at the end for locking published files (notebook_project -> deportation).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/tests/test_storage_gdrive.py
 """A Drive folder as storage (read and write), against an in-memory stand-in for the Drive API."""
 
 import hashlib
@@ -617,7 +615,7 @@ def test_a_location_with_lock_false_writes_files_that_stay_unlocked(drive, root,
     top = drive.folder("", "official")
     config = tmp_path / "reports.toml"
     config.write_text(f'[locations.open]\nurl = "gdrive:{top}"\nlock = false\n[locations.shut]\nurl = "gdrive:{top}"\n')
-    locations, _ = load_locations(config)
+    locations = load_locations(config)
     assert locations["open"].lock is False and locations["shut"].lock is True
     monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
     storage, _ = open_for_push(locations["open"], tmp_path, "demo")
