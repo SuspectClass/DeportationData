@@ -139,7 +139,8 @@ plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.
 plt.rcParams['figure.figsize'] = (11, 5)
 plt.rcParams['font.size'] = 11
 
-from deportation.report_figures import FigureManager, create_journey_sankey
+from deportation.novi_compat import FigureManager
+from deportation.report_figures import create_journey_sankey
 
 
 # Reproducible tab-separated exports for spreadsheet review. The export cell
@@ -1735,11 +1736,11 @@ for _table_name, _table_spec in handoff_table_specs.items():
 from deportation.data_methods_export import write_data_and_methods_guide
 from deportation.report_templates import render_tagged_markdown_cells
 
-report_guide = '\n\n'.join(render_tagged_markdown_cells(
+report_guide = '\n\n'.join(text for _, text in sorted(render_tagged_markdown_cells(
     'novi-data-guide',
     globals(),
     notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
-))
+)))
 GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
     report_guide, ANALYSIS_DIR,
     title=f'{CITY_NAME} Data and Methods Guide',

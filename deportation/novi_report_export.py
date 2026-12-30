@@ -11,8 +11,7 @@ from pathlib import Path
 import nbformat
 
 from .data_methods_export import finish_docx
-# TODO: `write_report` no longer exists; port the Novi reports to the runner contract (see the branch's issue).
-from .report_export import write_report  # type: ignore[attr-defined]
+from .novi_compat import write_report
 
 NOVI_PD_FIGURE_ALT = {
     "novi_pd_detainer_requests_by_month.png": "Monthly Novi Police Department detainer requests",
