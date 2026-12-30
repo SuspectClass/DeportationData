@@ -30,7 +30,7 @@ def clean_environment(monkeypatch):
 
 def test_the_registry_lists_the_reports_whose_notebooks_are_tracked():
     reports = load_reports(ROOT)
-    assert [report.id for report in reports] == ["analysis-1", "analysis-cafe", "analysis-macomb", "analysis-willow-run", "analysis-michigan-responses", "analysis-oakland-vs-washtenaw-responses"]
+    assert [report.id for report in reports] == ["analysis-1", "analysis-cafe", "analysis-macomb", "analysis-novi", "analysis-willow-run", "analysis-michigan-responses", "analysis-oakland-vs-washtenaw-responses"]
     for report in reports:
         assert (ROOT / report.source).is_file()
 
