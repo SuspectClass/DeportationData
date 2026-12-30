@@ -292,8 +292,8 @@ restricted execution environments may need permission to create that socket.
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
     │   ├── pax.py                    # Pax Questions facility cohorts and paths
-    │   ├── baseline_runner.py        # Template notebook capture and comparison workflow
-    │   └── project_snapshot.py       # The `snapshot` command with this project's adapter
+    │   ├── commands.py               # The `snapshot` command, from CivicNotebookTools
+    │   └── project_snapshot.py       # This project's snapshot adapter
     └── tests/
         └── test_deportation.py       # Pytest unit test suite
 ```

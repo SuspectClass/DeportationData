@@ -10,7 +10,8 @@ from civic_notebook_tools.provenance import input_sources
 from deportation import project_snapshot
 from civic_notebook_tools.provenance.input_files import InputFiles
 from civic_notebook_tools.provenance.run_manifest import file_digest
-from deportation.project_snapshot import ProjectSnapshotAdapter, main
+from deportation.commands import snapshot
+from deportation.project_snapshot import ProjectSnapshotAdapter
 from deportation.snapshot_adapter import SnapshotAdapter
 
 CONFIG = '''[reports.analysis-fake]
@@ -64,7 +65,7 @@ def project(tmp_path, monkeypatch):
                 cell.execution_count = 1
         nbformat.write(notebook, destination)
 
-    monkeypatch.setattr("deportation.baseline_runner.pm.execute_notebook", execute)
+    monkeypatch.setattr("civic_notebook_tools.snapshot.runner.pm.execute_notebook", execute)
     return tmp_path, state
 
 
@@ -131,12 +132,10 @@ def test_the_kernel_can_be_chosen_with_the_old_environment_variable(project, mon
     assert SnapshotAdapter(root).kernel_env_var == "SNAPSHOT_KERNEL"
 
 
-def test_main_runs_the_command_with_the_project_adapter_and_puts_the_template_one_back(project):
+def test_the_snapshot_command_uses_the_project_adapter(project):
     root, _ = project
-    assert main(["--project-root", str(root), "capture", ".snapshots/via-main"]) == 0
-    assert (root / ".snapshots/via-main/analysis-fake/default/exports/manifest.json").is_file()
-    from deportation import snapshot_cli
-    assert snapshot_cli.SnapshotAdapter is SnapshotAdapter
+    assert snapshot(["--project-root", str(root), "capture", ".snapshots/via-command"]) == 0
+    assert (root / ".snapshots/via-command/analysis-fake/default/exports/manifest.json").is_file()
 
 
 def test_a_run_records_where_its_inputs_came_from_in_its_manifest_and_refuses_an_unknown_input(project):

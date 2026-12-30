@@ -1,18 +1,14 @@
-"""This project's snapshot adapter: the template's `SnapshotAdapter` plus what only this project knows.
-
-The copied `snapshot_adapter.py` stays as the template has it. Differences from it live here:
+"""This project's snapshot adapter: the project's `SnapshotAdapter` plus what only its runs need.
 
 * Each report names its Data and Methods Guide with the `guide_stem` its notebook passes to
   `session.write` (`Pax_Data_and_Methods_Guide`), not the registry's `<slug>-data-and-methods`.
   `GUIDE_STEMS` is that one list; a run is checked for, and a snapshot verified against, those names.
 * The kernel can still be chosen with `$DEPORTATION_PAPERMILL_KERNEL` (the old command's name).
 
-`main` is the `snapshot` command with this adapter in place of the template's.
+`commands.py` makes the `snapshot` command with this adapter.
 """
 from __future__ import annotations
 
-from . import snapshot_cli
-from .config import relative_path
 from .snapshot_adapter import SnapshotAdapter
 
 # report id -> the guide's file name, without extension (the `guide_stem` of the notebook's `session.write`)
@@ -36,37 +32,11 @@ def report_files(report) -> list[str]:
 
 
 class ProjectSnapshotAdapter(SnapshotAdapter):
+    unwritten_report_hint = "End the notebook with session.write(report, OUTPUT_ROOT, guide_stem=...)."
+
     @property
     def kernel_env_var(self):
         return "DEPORTATION_PAPERMILL_KERNEL"
 
-    @property
-    def required_exports(self):
-        return tuple(dict.fromkeys(name for report in self.reports for name in report_files(report)))
-
-    def required_exports_for_run(self, label):
-        return tuple(report_files(self.members[label][0]))
-
-    def export_report(self, executed, mirror):
-        """As the template's, but the files asked for carry the project's guide names."""
-        report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
-        exports = self.exports_directory(mirror)
-        absent = [name for name in report_files(report)
-                  if not (exports / relative_path(name)).is_file() or not (exports / relative_path(name)).stat().st_size]
-        if absent:
-            raise RuntimeError(f"{report.id}: the notebook did not write the report ({', '.join(absent)} missing or empty). "
-                               "End the notebook with session.write(report, OUTPUT_ROOT, guide_stem=...).")
-
-
-def main(argv=None):
-    """The `snapshot` command, run with `ProjectSnapshotAdapter`."""
-    original = snapshot_cli.SnapshotAdapter
-    snapshot_cli.SnapshotAdapter = ProjectSnapshotAdapter
-    try:
-        return snapshot_cli.main(argv)
-    finally:
-        snapshot_cli.SnapshotAdapter = original
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    def report_files_for(self, report):
+        return report_files(report)

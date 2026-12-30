@@ -2,8 +2,8 @@
 
 The copied modules build the template's `SnapshotAdapter` by name. This project's reports name their guide
 files differently (`project_snapshot.ProjectSnapshotAdapter`), so for the duration of a command the name is
-replaced, in each module that builds one, and put back afterwards (as `project_snapshot.main` does for
-`snapshot`). The copied files are not edited for this.
+replaced, in each module that builds one, and put back afterwards. The copied files are not edited for this.
+(`snapshot` needs none of this: `commands.py` gives it the project adapter.)
 
     python -m deportation.project_cli execute --report analysis-macomb --output-root ../exports
     python -m deportation.project_cli clean-exports --report analysis-macomb
