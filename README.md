@@ -548,7 +548,7 @@ push that wrote nothing all passed):
 
    Each report's guide ends with a "Reproducibility check": the one-line command that reproduces the published run from
    nothing. It names the publication of the location that the report's `guide_location` gives in `config/reports.toml`
-   (`macomb`, `pax` or `oakland`, the production locations). To try a run against a test location on your computer,
+   (the report's production location). To try a run against a test location on your computer,
    repeat the report's table in `config/reports.local.toml`; that file may change nothing else of a report:
 
    ```toml
@@ -557,8 +557,8 @@ push that wrote nothing all passed):
    ```
 
    `config/reports.toml` also names the production locations and the location that holds each one's input data
-   (`macomb` with `macomb-data`, `pax` with `pax-data`, `oakland` with `oakland-data`); `config/reports.local.toml`
-   must give each of the six its `url = "gdrive:<folder id>"`. A run without them defined (a fresh clone) stops with a
+   (each report's location, such as `macomb`, with its data location, `macomb-data`); `config/reports.local.toml`
+   must give each of them its `url = "gdrive:<folder id>"`. A run without them defined (a fresh clone) stops with a
    message naming the missing one. Publishing a run to a location
    other than the one its guide names prints a note, so a test run cannot quietly carry a production link.
 
