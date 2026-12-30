@@ -548,7 +548,7 @@ push that wrote nothing all passed):
 
    Each report's guide ends with a "Reproducibility check": the one-line command that reproduces the published run from
    nothing. It names the publication of the location that the report's `guide_location` gives in `config/reports.toml`
-   (`macomb`, `pax` or `oakland`, the production locations). To try a run against a test location on your computer,
+   (the report's production location). To try a run against a test location on your computer,
    repeat the report's table in `config/reports.local.toml`; that file may change nothing else of a report:
 
    ```toml
@@ -557,8 +557,8 @@ push that wrote nothing all passed):
    ```
 
    `config/reports.toml` also names the production locations and the location that holds each one's input data
-   (`macomb` with `macomb-data`, `pax` with `pax-data`, `oakland` with `oakland-data`); `config/reports.local.toml`
-   must give each of the six its `url = "gdrive:<folder id>"`. A run without them defined (a fresh clone) stops with a
+   (each report's location, such as `macomb`, with its data location, `macomb-data`); `config/reports.local.toml`
+   must give each of them its `url = "gdrive:<folder id>"`. A run without them defined (a fresh clone) stops with a
    message naming the missing one. Publishing a run to a location
    other than the one its guide names prints a note, so a test run cannot quietly carry a production link.
 
@@ -568,12 +568,21 @@ To rebuild a report and publish it in one step, name the location:
 poetry run poe build-and-publish --to oakland-test
 ```
 
-It first checks that the location exists and names a known report, that the Git tree is clean and that the Google
-packages and sign-in are there, so a mistake costs nothing. Then it deletes `exports/<report id>`, runs the report
-as a sealed run into it, pushes it to the location and checks the location against what was just published
-(`verify`), stopping at the first step that fails. `--dry-run` runs the
-checks and prints the steps; `--skip-build` publishes what is already in `exports/<report id>`; `--check-reproduce`
-then pulls the publication back and reruns the report to compare (below).
+It first checks what it can (the location, the Git tree, the Google packages and sign-in), so a mistake costs
+nothing. Then it deletes `exports/<report id>` and runs the report as a sealed run into it. Every later check is on
+unless you turn it off, and the first failure stops the rest:
+
+| Step | What it does | Turn off with |
+| --- | --- | --- |
+| Compare | Shows how the run differs from what is published (a review is saved in `exports/reviews/`) and asks before publishing different files, or identical files made from something else. Nothing changed: nothing is pushed. | `--no-compare-published` |
+| Data | Publishes the input data to the location's `data` location, asking first. | `--no-push-data` (checks that the published data holds the run's inputs) |
+| Push and verify | Publishes, refusing files in the exports folder that the run did not record, then checks the location. | `--allow-extra-files` |
+| Reproduce | Runs `reproduce-published` (below). | `--no-check-reproduce` |
+
+`--yes` asks nothing and publishes even if nothing changed. `--dry-run` only checks and lists the steps;
+`--skip-build` publishes what is already in `exports/<report id>`. To publish several reports, use `--all` (every
+report with a `guide_location`, less any named with `--skip-report`) or repeat `--report`; each goes to its
+`guide_location`, one at a time, and a failure prints the command that finishes the job.
 
 The individual commands, after a sealed run (above):
 
@@ -617,7 +626,6 @@ To check that a published run can be regenerated from this checkout:
 poetry run poe reproduce-published --from oakland-test                    # pull to a temporary folder, rerun, compare
 poetry run poe reproduce-published --from oakland-test --dir ../pulled/analysis-cafe --keep   # pull there, and keep it
 poetry run poe reproduce-published --from oakland-test --keep             # keep the pulled copy and the rerun
-poetry run poe build-and-publish --to oakland-test --check-reproduce      # publish, then do the above
 ```
 
 The pulled copy is checked against its published hashes, then the report is run again and its files compared with
@@ -625,7 +633,7 @@ the published ones (Office files that differ only in embedded timestamps count a
 checkout. Best run from the commit that made the publication, with a clean tree; from another it still runs, with a
 note naming the commit and the `git switch --detach <commit>` that would rerun the exact code, and shows whether
 this code still reproduces the publication. If the rerun differs or anything fails, nothing is deleted. Otherwise the pulled copy and
-the rerun (in `exports/reproduced/`, Git-ignored) are deleted unless `--keep` is given. The rerun doubles
+the rerun (in a temporary folder) are deleted unless `--keep` is given. The rerun doubles
 the time of the report. Tried by hand on all three reports (Pax, Oakland, Macomb): identical, apart from timestamps inside
 Office files.
 

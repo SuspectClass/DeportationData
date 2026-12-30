@@ -79,7 +79,7 @@ def _smoke(root: Path, run: Path) -> Path:
     return run
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Explicit project root; defaults to invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -108,7 +108,7 @@ def main() -> int:
             sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
             sub.add_argument("--destination", type=Path, help="Default: beside the report's source, as .ipynb")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     root = args.project_root.resolve()
     try:
         if args.command == "hygiene":

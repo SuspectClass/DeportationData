@@ -1,5 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, with one local change: files matching `ignore_patterns.IGNORE_PATTERNS` are left out of what lists a run's files. It also takes the template's `only`/`--report` patch for comparing one report (commit 8e82072).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/deportation/snapshot_base.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/snapshot_base.py
 """Project-independent snapshot behavior on top of the copied BaselineRunner.
 
 A project subclasses SnapshotBase in its own snapshot_adapter.py, reads its own
@@ -17,7 +17,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .baseline_runner import BaselineRunner, _normalized_member, matches_ignore_patterns  # not imported from ignore_patterns: this module imports only the runner and git_provenance (tests/test_snapshot_base.py)
+from .baseline_runner import BaselineRunner, _normalized_member, exports_to_check, matches_ignore_patterns  # not imported from ignore_patterns: this module imports only the runner and git_provenance (tests/test_snapshot_base.py)
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 
 
@@ -389,7 +389,7 @@ class SnapshotBase(BaselineRunner):
             return capture / LEGACY_PRESERVED_DIR / "source"
         return capture / (LEGACY_SAVED_DIR if fmt == FORMAT_SAVED_DIR else PROJECT_DIR)
 
-    def verify(self, destination):
+    def verify(self, destination, *, complete=False):
         destination = destination.expanduser().resolve()
         data = json.loads((destination / MANIFEST_FILE).read_text())
         if data.get("snapshot_format") not in KNOWN_FORMATS:
@@ -423,13 +423,15 @@ class SnapshotBase(BaselineRunner):
             run = destination / label
             actual = {p.relative_to(run).as_posix(): self.sha256(p) for p in run.rglob("*")
                       if p.is_file() and not matches_ignore_patterns(p)}
-            if actual != record["artifact_sha256"]:
+            recorded = {name: digest for name, digest in record["artifact_sha256"].items()
+                        if not matches_ignore_patterns(name)}  # an earlier capture may have counted one
+            if actual != recorded:
                 raise ValueError(f"Snapshot artifacts/notebooks changed: {label}")
         if data["snapshot_format"] == FORMAT_PRESERVED and data["inputs"] != data["preserved"]["inputs"]:
             raise ValueError("Recorded inputs differ from preserved input inventory")
         if data["software"]["poetry_lock_sha256"] != lock_hash:
             raise ValueError("Lockfile metadata differs from recorded source")
-        result = BaselineRunner.verify(saved, destination)
+        result = BaselineRunner.verify(saved, destination, complete=complete)
         # Inputs are not stored in the capture; report whether the files it was run on
         # are still the same. Informational: changed inputs do not invalidate the
         # evidence (and must not block cleanup of old captures).
@@ -440,7 +442,7 @@ class SnapshotBase(BaselineRunner):
                                     "changed": sorted(n for n, v in current.items() if v == "changed"),
                                     "missing": sorted(n for n, v in current.items() if v == "missing")}
         for label, record in data["runs"].items():
-            for name in saved.required_exports_for_run(label):
+            for name in exports_to_check(record, saved.required_exports_for_run(label), complete):
                 artifact = destination / label / EXPORTS_DIR / name
                 if not artifact.is_file() or not artifact.stat().st_size:
                     raise ValueError(f"Required artifact is missing or empty: {name}")

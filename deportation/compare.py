@@ -1,5 +1,5 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-21, unchanged apart from this header and the template's fix for a run made without Git (template commit 1bae677).
-# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/compare.py
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/compare.py
 """Compare a published run's exports with a rerun's, with the snapshot tool's comparison engine.
 
     poe compare-exports ../pulled/synthetic-voting                       # against the report's own exports
@@ -33,6 +33,7 @@ from .baseline_runner import BaselineRunner
 from .config import load_report, output_directory
 from .run_manifest import MANIFEST_FILE, read_manifest
 from .snapshot_adapter import SnapshotAdapter
+from .temporary import unusable_tmpdir
 
 NOT_COMPARED = {"publication.json"}  # what `poe publications pull` adds: it describes a publication, not the run
 
@@ -183,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Sealed exports folder to check (default: the report's exports, <output_root>/<report id>)")
     parser.add_argument("--review", type=Path, help="Write an HTML review of the differences here")
     args = parser.parse_args(argv)
+    if problem := unusable_tmpdir():
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     try:
         root = args.project_root.resolve()
         candidate = args.candidate or report_exports(root, args.baseline.expanduser().resolve())

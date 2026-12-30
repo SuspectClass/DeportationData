@@ -53,6 +53,16 @@ mode = "update"
 report = "analysis-cafe"
 data = "oakland-data"
 
+[locations.michigan-responses]
+mode = "update"
+report = "analysis-michigan-responses"
+data = "michigan-responses-data"
+
+[locations.oakland-vs-washtenaw-responses]
+mode = "update"
+report = "analysis-oakland-vs-washtenaw-responses"
+data = "oakland-vs-washtenaw-responses-data"
+
 [locations.willow-run]
 mode = "update"
 report = "analysis-willow-run"
@@ -76,6 +86,7 @@ guide_sections = ["introduction", "supporting-data", "methods", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+guide_location = "michigan-responses"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
 [reports.analysis-oakland-vs-washtenaw-responses]
 source = "ice_detainer_responses_oakland_vs_washtenaw_report.py"
@@ -85,6 +96,7 @@ guide_sections = ["introduction", "supporting-data", "methods", "data-tables"]
 input_root = ".."
 output_root = "../exports"
 required_templates = []
+guide_location = "oakland-vs-washtenaw-responses"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
 # Settings of the snapshot tool (template feature `baselines`).
 # timeout is seconds per notebook cell; directory is where captures go, in the checkout.
