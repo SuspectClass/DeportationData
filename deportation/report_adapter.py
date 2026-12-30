@@ -34,7 +34,7 @@ import nbformat
 
 from . import interactive_report
 from .config import Report
-from .report_display import MIME
+from civic_notebook_tools.authoring.report_display import MIME
 from .report_export import export_notebook
 
 _MEDIA_LINK = re.compile(r"\]\(media/([^)/]+)\)")

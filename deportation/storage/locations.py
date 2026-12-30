@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import shared_root
-from ..run_manifest import MANIFEST_FILE as MANIFEST
+from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE as MANIFEST
 from . import gdrive, local
 from .base import LocationError, Storage
 

@@ -14,7 +14,11 @@ dependencies = [
     "scipy>=1.15.0,<1.18.0; python_version < '3.12'",
     "scipy>=1.18.0,<2.0.0; python_version >= '3.12'",
     "tqdm>=4.67.0,<5.0.0",
+    "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@e20d7d644a293a8a15a57e16ee2cca3acd4ed3df",
 ]
+
+[project.scripts]
+snapshot = "deportation.commands:snapshot"
 
 [tool.poetry]
 packages = [{ include = "deportation" }]
@@ -71,7 +75,7 @@ cmd = "pytest"
 help = "Run the unit test suite."
 
 [tool.poe.tasks.snapshot]
-cmd = "python -m deportation.project_snapshot"
+cmd = "snapshot"
 help = "Snapshot tool: capture, repeat, compare, verify, cleanup, accept (see `snapshot help`)."
 
 [tool.poe.tasks.generate-mi-detainer-agencies]

@@ -3,7 +3,7 @@
 import nbformat
 import pytest
 from deportation.report_export import export_notebook
-from deportation.report_display import MIME
+from civic_notebook_tools.authoring.report_display import MIME
 from tests.conftest import FIGURES, TABLES
 
 

@@ -65,14 +65,14 @@ from deportation.config import (
     output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.figures import FigureManager
+from civic_notebook_tools.authoring.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OUTCOMES_FAQ, CRIMINALITY_FAQ
-from deportation.report_display import emit, markdown
-from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
-from deportation.table_metadata import Column, Table
+from civic_notebook_tools.authoring.report_display import emit, markdown
+from civic_notebook_tools.authoring.report_templates import render_markdown_template, render_tagged_markdown_cells
+from civic_notebook_tools.authoring.table_metadata import Column, Table
 from deportation.analysis import fmt_table
 from deportation.refusals import (
     NO_OUTCOME, OUTCOME_GROUP_ORDER,

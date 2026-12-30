@@ -46,8 +46,8 @@ from . import cli, compare, reproduce
 from .compare import CompareError, compare_exports, sealed_manifest
 from .compare import report as comparison_text
 from .config import load_reports, output_directory
-from .git_provenance import git_state
-from .lockcheck import require_locked_environment
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import NothingPublished, StorageError
@@ -56,7 +56,7 @@ from .storage.guide import guide_location
 from .storage.locations import Location, data_location, held_report, load_locations, open_for_pull, resolve
 from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from .storage.pull import pull
-from .temporary import unusable_tmpdir
+from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 
 def google_ready() -> bool:

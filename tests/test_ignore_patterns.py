@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from deportation.ignore_patterns import IGNORE_PATTERNS, ignored_files, matches_ignore_patterns
-from deportation.run_manifest import publish_files, unlisted_files
-from deportation.seal import produced_files
+from civic_notebook_tools.project.ignore_patterns import IGNORE_PATTERNS, ignored_files, matches_ignore_patterns
+from civic_notebook_tools.provenance.run_manifest import publish_files, unlisted_files
+from civic_notebook_tools.provenance.seal import produced_files
 
 
 @pytest.mark.parametrize("name", [".DS_Store", "._mi_place_aliases.csv", "sub/._report.md", "deep/er/.DS_Store", Path("._x")])

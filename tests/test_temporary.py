@@ -3,7 +3,7 @@ import tempfile
 import pytest
 
 from deportation import publish_cli, reproduce
-from deportation.temporary import unusable_tmpdir
+from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 
 @pytest.fixture

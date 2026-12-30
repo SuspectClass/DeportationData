@@ -7,11 +7,11 @@ from IPython.core.interactiveshell import InteractiveShell
 
 from deportation.config import Report
 from deportation.interactive_report import InteractiveReport
-from deportation.run_manifest import INTERACTIVE, SCHEMA_VERSION
+from civic_notebook_tools.provenance.run_manifest import INTERACTIVE, SCHEMA_VERSION
 
 REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
                 required_templates=["intro"])
-SETUP = "from deportation.report_display import markdown"
+SETUP = "from civic_notebook_tools.authoring.report_display import markdown"
 INTRO = 'markdown("Hello **world**", "intro")'
 
 

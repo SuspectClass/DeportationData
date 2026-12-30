@@ -3,8 +3,8 @@
 import nbformat
 import pytest
 
-from deportation import deferred_markdown
-from deportation.report_display import MIME, deferred_markdown as publish
+from civic_notebook_tools.authoring import deferred_markdown
+from civic_notebook_tools.authoring.report_display import MIME, deferred_markdown as publish
 from deportation.report_export import export_notebook
 
 
@@ -53,7 +53,7 @@ def test_every_slot_needs_exactly_one_value_and_every_value_a_slot():
 
 def test_deferred_markdown_publishes_a_deferred_payload_with_a_preview(monkeypatch):
     seen = []
-    monkeypatch.setattr("deportation.report_display.emit", lambda payload, **kwargs: seen.append((payload, kwargs)))
+    monkeypatch.setattr("civic_notebook_tools.authoring.report_display.emit", lambda payload, **kwargs: seen.append((payload, kwargs)))
     publish("Final", "summary")
     publish("", "off")
     assert seen == [({"kind": "deferred", "name": "summary", "text": "Final"}, {"text/markdown": "Final"}),
