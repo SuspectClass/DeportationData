@@ -119,11 +119,11 @@ cmd = "python -m deportation.project_cli compare-exports"
 help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]."
 
 [tool.poe.tasks.gdrive-login]
-cmd = "python -m deportation.storage.gdrive_google"
+cmd = "python -m deportation.commands gdrive-login"
 help = "Sign in to Google Drive (once; --write to publish; needs the optional Google packages)."
 
 [tool.poe.tasks.gdrive-token]
-cmd = "python -m deportation.storage.gdrive_google --print-token"
+cmd = "python -m deportation.commands gdrive-login --print-token"
 help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)."
 
 [tool.poe.tasks.sync]
