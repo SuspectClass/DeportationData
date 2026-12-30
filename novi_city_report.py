@@ -59,11 +59,11 @@ from IPython.display import Markdown, display
 # Locate the code directory even when Jupyter was launched from its parent.
 NOTEBOOK_DIR = os.getcwd()
 if not os.path.isdir(os.path.join(NOTEBOOK_DIR, "deportation")):
-    candidates = [
+    city_candidates = [
         os.path.join(NOTEBOOK_DIR, "code"),
         os.path.dirname(NOTEBOOK_DIR),
     ]
-    NOTEBOOK_DIR = next((p for p in candidates if os.path.isdir(os.path.join(p, "deportation"))), NOTEBOOK_DIR)
+    NOTEBOOK_DIR = next((p for p in city_candidates if os.path.isdir(os.path.join(p, "deportation"))), NOTEBOOK_DIR)
 if NOTEBOOK_DIR not in sys.path:
     sys.path.insert(0, NOTEBOOK_DIR)
 
@@ -111,20 +111,20 @@ start_date = None
 end_date = None
 
 # Output locations are grouped here so they are easy to find and adjust.
-TABLE_PREFIX = 'novi_city'
-ARRESTS_TABLE = f"{TABLE_PREFIX}_arrests"
-DETENTION_STINTS_TABLE = f"{TABLE_PREFIX}_detention_stints"
-ARREST_DETAINER_MATCHES_TABLE = f"{TABLE_PREFIX}_arrest_detainer_matches"
+CITY_TABLE_PREFIX = 'novi_city'
+CITY_ARRESTS_TABLE = f"{CITY_TABLE_PREFIX}_arrests"
+CITY_DETENTION_STINTS_TABLE = f"{CITY_TABLE_PREFIX}_detention_stints"
+CITY_ARREST_DETAINER_MATCHES_TABLE = f"{CITY_TABLE_PREFIX}_arrest_detainer_matches"
 
 ANALYSIS_DIR = OUTPUT_BASE_DIR / 'analysis-novi-city'
 TABLE_DOCS_DIR = ANALYSIS_DIR
-REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-NOVI-CITY.md'
-Q4_FIGURE_PATH = ANALYSIS_DIR / 'novi_city_arrests_by_month.png'
-Q5_FIGURE_PATH = ANALYSIS_DIR / 'novi_city_arrests_by_landmark_type.png'
-Q6_JOURNEY_FIGURE_PATH = ANALYSIS_DIR / 'novi_city_arrest_detention_journeys_sankey.png'
-ARRESTS_PATH = ANALYSIS_DIR / f"{ARRESTS_TABLE}.tsv"
-DETENTION_STINTS_PATH = ANALYSIS_DIR / f"{DETENTION_STINTS_TABLE}.tsv"
-ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / f"{ARREST_DETAINER_MATCHES_TABLE}.tsv"
+CITY_REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-NOVI-CITY.md'
+CITY_Q4_FIGURE_PATH = ANALYSIS_DIR / 'novi_city_arrests_by_month.png'
+CITY_Q5_FIGURE_PATH = ANALYSIS_DIR / 'novi_city_arrests_by_landmark_type.png'
+CITY_Q6_JOURNEY_FIGURE_PATH = ANALYSIS_DIR / 'novi_city_arrest_detention_journeys_sankey.png'
+CITY_ARRESTS_PATH = ANALYSIS_DIR / f"{CITY_ARRESTS_TABLE}.tsv"
+CITY_DETENTION_STINTS_PATH = ANALYSIS_DIR / f"{CITY_DETENTION_STINTS_TABLE}.tsv"
+CITY_ARREST_DETAINER_MATCHES_PATH = ANALYSIS_DIR / f"{CITY_ARREST_DETAINER_MATCHES_TABLE}.tsv"
 
 # Plotting & Display Configuration
 warnings.filterwarnings('ignore')
@@ -141,13 +141,13 @@ from deportation.report_figures import create_journey_sankey
 # Reproducible tab-separated exports for spreadsheet review. The export cell
 # creates this directory when it runs; no files are written during setup.
 EXPORT_DIR = str(OUTPUT_BASE_DIR)
-EXPORT_FILES = {
+CITY_EXPORT_FILES = {
     "novi_arrest_journeys": "novi_arrest_journeys.tsv",
     "four_county_jail_admissions": "four_county_jail_admissions.tsv",
     "facility_daily_population": "facility_daily_population.tsv",
     "novi_detainers": "novi_detainers.tsv",
 }
-SANKEY_PNG_PATH = os.path.join(EXPORT_DIR, "novi_arrest_journeys_sankey.png")
+CITY_SANKEY_PNG_PATH = os.path.join(EXPORT_DIR, "novi_arrest_journeys_sankey.png")
 
 
 # %%
@@ -269,7 +269,7 @@ from deportation.novi_cohorts import cohort_overlap, get_novi_city_arrests, get_
 #     Custodial Arrest with the NOVI, MI landmark), labeled by whether the person
 #     has a Novi PD detainer on any date.
 # NOVI-TODO: confirm both definitions (see plans/NOVI-TODO.md).
-county_locality = Locality(
+city_county_locality = Locality(
     county_fips="26125",  # Oakland County; only used for the shared Locality type
     state_abbreviation="MI",
     state_name="MICHIGAN",
@@ -277,22 +277,22 @@ county_locality = Locality(
 )
 novi_city_cohort = get_novi_city_arrests(con)
 novi_pd_cohort = get_novi_pd_arrests(con)
-cohort_counts = cohort_overlap(novi_city_cohort, novi_pd_cohort)
-overlap_both_people = cohort_counts["both_people"]
-overlap_city_people = cohort_counts["city_people"]
-overlap_pd_people = cohort_counts["pd_people"]
+city_cohort_counts = cohort_overlap(novi_city_cohort, novi_pd_cohort)
+overlap_both_people = city_cohort_counts["both_people"]
+overlap_city_people = city_cohort_counts["city_people"]
+overlap_pd_people = city_cohort_counts["pd_people"]
 
-county_candidates = novi_city_cohort
-county_arrests = county_candidates  # helpers already exclude source-flagged duplicates
-county_duplicate_arrests = county_arrests.iloc[0:0]
-county_ambiguous_arrests = county_arrests.iloc[0:0]
+city_county_candidates = novi_city_cohort
+city_county_arrests = city_county_candidates  # helpers already exclude source-flagged duplicates
+city_county_duplicate_arrests = city_county_arrests.iloc[0:0]
+city_county_ambiguous_arrests = city_county_arrests.iloc[0:0]
 
-print(f"Accepted {LOCALITY_NAME} {'PD' if False else 'city'} arrest records: {len(county_arrests):,}")
-print(cohort_counts)
-display(county_arrests.novi_match_basis.value_counts().to_frame('records'))
+print(f"Accepted {LOCALITY_NAME} {'PD' if False else 'city'} arrest records: {len(city_county_arrests):,}")
+print(city_cohort_counts)
+display(city_county_arrests.novi_match_basis.value_counts().to_frame('records'))
 # Review table: rows where the recorded city and landmark disagree.
-display(county_arrests.loc[
-    county_arrests.novi_match_basis.ne("city and landmark"),
+display(city_county_arrests.loc[
+    city_county_arrests.novi_match_basis.ne("city and landmark"),
     ["apprehension_date", "apprehension_city_original", "event_landmark", "apprehension_method", "novi_match_basis"],
 ].sort_values("apprehension_date"))
 
@@ -308,25 +308,25 @@ from deportation import summarize_journey_flows
 from deportation.journeys import JourneyFacilityKey
 from deportation.locality_reports import get_locality_arrest_journeys
 
-county_journeys, invalid_source_rows = get_locality_arrest_journeys(
-    county_arrests, county_locality, con=con,
+city_county_journeys, city_invalid_source_rows = get_locality_arrest_journeys(
+    city_county_arrests, city_county_locality, con=con,
 )
-print(f"Accepted source arrests excluded from journeys for missing person/source identifiers: {invalid_source_rows:,}")
+print(f"Accepted source arrests excluded from journeys for missing person/source identifiers: {city_invalid_source_rows:,}")
 
-arrest_stops = county_journeys.loc[county_journeys.stop_order.eq(0)]
-journey_quality = pd.Series({
-    "Arrest-linked journeys": len(arrest_stops),
-    "Distinct people": arrest_stops.person_id.nunique(),
-    "Recorded detention stints": county_journeys.event_type.eq("detention").sum(),
-    "Arrests without a linked detention stay": arrest_stops.has_detention_stay.eq(False).sum(),
-    "Linked stays without matched stints": (arrest_stops.has_detention_stay & arrest_stops.recorded_stints.eq(0)).sum(),
-    "Journeys with missing/tied stint entry times": arrest_stops.order_uncertain.sum(),
-    "Journeys with booking before apprehension": arrest_stops.booking_before_apprehension.sum(),
-    "Journeys with a stint count mismatch": arrest_stops.stint_count_mismatch.sum(),
+city_arrest_stops = city_county_journeys.loc[city_county_journeys.stop_order.eq(0)]
+city_journey_quality = pd.Series({
+    "Arrest-linked journeys": len(city_arrest_stops),
+    "Distinct people": city_arrest_stops.person_id.nunique(),
+    "Recorded detention stints": city_county_journeys.event_type.eq("detention").sum(),
+    "Arrests without a linked detention stay": city_arrest_stops.has_detention_stay.eq(False).sum(),
+    "Linked stays without matched stints": (city_arrest_stops.has_detention_stay & city_arrest_stops.recorded_stints.eq(0)).sum(),
+    "Journeys with missing/tied stint entry times": city_arrest_stops.order_uncertain.sum(),
+    "Journeys with booking before apprehension": city_arrest_stops.booking_before_apprehension.sum(),
+    "Journeys with a stint count mismatch": city_arrest_stops.stint_count_mismatch.sum(),
 }, name="Count")
-display(journey_quality.to_frame())
-preview_ids = arrest_stops.journey_id.head(3)
-display(county_journeys.loc[county_journeys.journey_id.isin(preview_ids), [
+display(city_journey_quality.to_frame())
+city_preview_ids = city_arrest_stops.journey_id.head(3)
+display(city_county_journeys.loc[city_county_journeys.journey_id.isin(city_preview_ids), [
     "person_id", "journey_id", "stay_id", "stop_order", "event_type", "location",
     "facility_code", "entered_at", "left_at",
 ]])
@@ -358,7 +358,7 @@ REPORTING_PERIOD = f"{START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}"
 ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 figman = FigureManager(ANALYSIS_DIR, number_figures=False)
 TABLE_DOCS_DIR.mkdir(parents=True, exist_ok=True)
-report_sections = OrderedDict()
+city_report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
 print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
@@ -372,14 +372,14 @@ print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 # Custodial Arrest methods, which suggests local custody but does not prove it.
 Q5_NOVI_LANDMARK = "NOVI, MI"
 Q5_STREET_LANDMARK = "ERO STREET ARREST"
-Q5_GROUP_NOVI = "Landmark names Novi"
-Q5_GROUP_STREET = "ERO street arrest"
+CITY_Q5_GROUP_NOVI = "Landmark names Novi"
+CITY_Q5_GROUP_STREET = "ERO street arrest"
 Q5_GROUP_OTHER = "Other or missing landmark"
 
-HANDOFF_PATHS = OrderedDict([
-    (ARRESTS_TABLE, ARRESTS_PATH),
-    (DETENTION_STINTS_TABLE, DETENTION_STINTS_PATH),
-    (ARREST_DETAINER_MATCHES_TABLE, ARREST_DETAINER_MATCHES_PATH),
+CITY_HANDOFF_PATHS = OrderedDict([
+    (CITY_ARRESTS_TABLE, CITY_ARRESTS_PATH),
+    (CITY_DETENTION_STINTS_TABLE, CITY_DETENTION_STINTS_PATH),
+    (CITY_ARREST_DETAINER_MATCHES_TABLE, CITY_ARREST_DETAINER_MATCHES_PATH),
 ])
 
 # %% [markdown] tags=["markdown-template:novi-intro"]
@@ -390,17 +390,17 @@ HANDOFF_PATHS = OrderedDict([
 # This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook).  A companion report covers people held by the {JAIL_NAME}; {overlap_both_people:,} of the {overlap_city_people:,} people in this report also appear in that one. For how we identified arrests in {CITY_NAME}, along with caveats and limitations, see the frequently asked questions at the end of this document.
 
 # %%
-report_intro = render_markdown_template(
+city_report_intro = render_markdown_template(
     'novi-intro', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
 )
-display(Markdown(report_intro))
+display(Markdown(city_report_intro))
 
 
 # %% [markdown]
 # ## 1. How many ICE arrests are recorded in Novi?
 
 # %% [markdown] tags=["markdown-template:novi-question-1-summary"]
-# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data contains **{q4_records:,} arrest records assigned to {CITY_NAME} using the recorded apprehension city or landmark**. Question 2 shows the recorded landmarks for these arrests. **{q4_booked_match:,} records have at least one matched {JAIL_NAME} detainer whose recorded lift reason is `Booked into Detention`**; the Deportation Data Project describes that disposition as indicating ICE took custody of the person subject to the detainer.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data contains **{city_q4_records:,} arrest records assigned to {CITY_NAME} using the recorded apprehension city or landmark**. Question 2 shows the recorded landmarks for these arrests. **{city_q4_booked_match:,} records have at least one matched {JAIL_NAME} detainer whose recorded lift reason is `Booked into Detention`**; the Deportation Data Project describes that disposition as indicating ICE took custody of the person subject to the detainer.
 #
 # {overlap_both_people:,} of the {overlap_city_people:,} people were also identified as held by the {JAIL_NAME} in the companion report.
 
@@ -409,42 +409,42 @@ display(Markdown(report_intro))
 # Question 4: build the Novi arrest cohort and its Novi PD custody-evidence fields.
 # The city-based cohort is the established Novi methodology. Local-jail evidence
 # uses the separately recorded landmark and apprehension-method fields.
-q4_arrests = county_arrests.loc[
-    pd.to_datetime(county_arrests["apprehension_date"], errors="coerce").between(
+city_q4_arrests = city_county_arrests.loc[
+    pd.to_datetime(city_county_arrests["apprehension_date"], errors="coerce").between(
         START_DATE, END_DATE, inclusive="both"
     )
 ].copy()
-if q4_arrests.empty:
+if city_q4_arrests.empty:
     raise RuntimeError(f"No accepted {CITY_NAME} arrest records are available in the {REPORT_NAME} reporting window.")
 
-q4_arrests["arrest_date"] = pd.to_datetime(q4_arrests["apprehension_date"], errors="coerce")
-q4_arrests["month"] = q4_arrests["arrest_date"].dt.to_period("M").dt.to_timestamp()
-q4_arrests["arrest_landmark"] = q4_arrests["event_landmark"].fillna("").astype(str).str.strip()
-q4_arrests["arrest_city"] = q4_arrests["apprehension_city_common_case"].fillna(
-    q4_arrests["apprehension_city_original"]
+city_q4_arrests["arrest_date"] = pd.to_datetime(city_q4_arrests["apprehension_date"], errors="coerce")
+city_q4_arrests["month"] = city_q4_arrests["arrest_date"].dt.to_period("M").dt.to_timestamp()
+city_q4_arrests["arrest_landmark"] = city_q4_arrests["event_landmark"].fillna("").astype(str).str.strip()
+city_q4_arrests["arrest_city"] = city_q4_arrests["apprehension_city_common_case"].fillna(
+    city_q4_arrests["apprehension_city_original"]
 ).fillna("").astype(str).str.strip()
-q4_arrests["arrest_method"] = q4_arrests["apprehension_method_simple"].fillna(
-    q4_arrests["apprehension_method"]
+city_q4_arrests["arrest_method"] = city_q4_arrests["apprehension_method_simple"].fillna(
+    city_q4_arrests["apprehension_method"]
 ).fillna("Missing / Unspecified").astype(str).str.strip()
 # Custody evidence uses the same rule as the Novi PD cohort (deportation/novi_cohorts.py):
 # a local-custody signature in Novi. An earlier copy of Macomb's landmark/method regex
 # here disagreed with that rule, so the cohort itself is the single source of truth.
 _pd_keys = set(zip(novi_pd_cohort.file_original, novi_pd_cohort.sheet_original, novi_pd_cohort.row_original))
-q4_arrests["pd_custody_record"] = [
+city_q4_arrests["pd_custody_record"] = [
     key in _pd_keys
-    for key in zip(q4_arrests.file_original, q4_arrests.sheet_original, q4_arrests.row_original)
+    for key in zip(city_q4_arrests.file_original, city_q4_arrests.sheet_original, city_q4_arrests.row_original)
 ]
-q4_arrests["pd_custody_evidence"] = np.where(
-    q4_arrests["pd_custody_record"], "local_custody_signature", "no_local_custody_signature")
+city_q4_arrests["pd_custody_evidence"] = np.where(
+    city_q4_arrests["pd_custody_record"], "local_custody_signature", "no_local_custody_signature")
 
-print(f"{REPORT_NAME} Q4 accepted {CITY_NAME} arrest records: {len(q4_arrests):,}")
-print(f"{REPORT_NAME} Q4 identified people: {q4_arrests.unique_identifier.nunique():,}")
-print(f"Records with a Novi PD local-custody signature: {int(q4_arrests.pd_custody_record.sum()):,}")
+print(f"{REPORT_NAME} Q4 accepted {CITY_NAME} arrest records: {len(city_q4_arrests):,}")
+print(f"{REPORT_NAME} Q4 identified people: {city_q4_arrests.unique_identifier.nunique():,}")
+print(f"Records with a Novi PD local-custody signature: {int(city_q4_arrests.pd_custody_record.sum()):,}")
 
 # %%
 # Link Novi Police Department detainer requests by person identifier and classify
 # the recorded preparation date relative to each arrest date.
-q4_detainers = query(f"""
+city_q4_detainers = query(f"""
     SELECT unique_identifier, detainer_prepare_date, detainer_type,
            detainer_lift_reason, detention_facility, detention_facility_code,
            file_original AS detainer_file_original,
@@ -455,18 +455,18 @@ q4_detainers = query(f"""
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
       AND unique_identifier IS NOT NULL
 """, con=con)
-q4_detainers["detainer_date"] = pd.to_datetime(q4_detainers["detainer_prepare_date"], errors="coerce")
-q4_detainers = q4_detainers.loc[q4_detainers["detainer_date"].notna()].copy()
+city_q4_detainers["detainer_date"] = pd.to_datetime(city_q4_detainers["detainer_prepare_date"], errors="coerce")
+city_q4_detainers = city_q4_detainers.loc[city_q4_detainers["detainer_date"].notna()].copy()
 
 # Build one compact arrest-level row. Multiple detainers for one person are
 # retained as candidate counts and summarized; they are not silently exploded.
 _detainers_by_person = {pid: group.sort_values(["detainer_date", "detainer_row_original"], na_position="last")
-                        for pid, group in q4_detainers.groupby("unique_identifier", dropna=True)}
+                        for pid, group in city_q4_detainers.groupby("unique_identifier", dropna=True)}
 
 def _q4_detainer_link(row):
     pid = row.get("unique_identifier")
-    candidates = _detainers_by_person.get(pid, pd.DataFrame()) if pd.notna(pid) and str(pid).strip() else pd.DataFrame()
-    if candidates.empty:
+    city_candidates = _detainers_by_person.get(pid, pd.DataFrame()) if pd.notna(pid) and str(pid).strip() else pd.DataFrame()
+    if city_candidates.empty:
         return pd.Series({
             "detainer_match_status": "no matching detainer",
             "detainer_date_relationship": "no matching detainer",
@@ -479,18 +479,18 @@ def _q4_detainer_link(row):
             "detainer_last_date": pd.NaT,
         })
     arrest_date = row["arrest_date"]
-    dates = candidates["detainer_date"]
+    dates = city_candidates["detainer_date"]
     relations = np.select([dates.lt(arrest_date), dates.eq(arrest_date), dates.gt(arrest_date)],
                            ["detainer before arrest", "detainer same date as arrest", "detainer after arrest"],
                            default="detainer date unavailable")
-    relation = relations[0] if len(candidates) == 1 else "ambiguous"
-    reasons = sorted({str(v).strip() for v in candidates["detainer_lift_reason"].dropna() if str(v).strip()})
+    relation = relations[0] if len(city_candidates) == 1 else "ambiguous"
+    reasons = sorted({str(v).strip() for v in city_candidates["detainer_lift_reason"].dropna() if str(v).strip()})
     booked = any(v == "Booked into Detention" for v in reasons)
-    first = candidates.iloc[0]
+    first = city_candidates.iloc[0]
     return pd.Series({
-        "detainer_match_status": "matched one detainer" if len(candidates) == 1 else "ambiguous multiple detainers",
+        "detainer_match_status": "matched one detainer" if len(city_candidates) == 1 else "ambiguous multiple detainers",
         "detainer_date_relationship": relation,
-        "detainer_candidate_count": int(len(candidates)),
+        "detainer_candidate_count": int(len(city_candidates)),
         "detainer_prepare_date": first["detainer_date"],
         "detainer_lift_reason": str(first.get("detainer_lift_reason") or ""),
         "detainer_booked_into_detention": bool(booked),
@@ -499,15 +499,15 @@ def _q4_detainer_link(row):
         "detainer_last_date": dates.max(),
     })
 
-q4_arrests = pd.concat([q4_arrests, q4_arrests.apply(_q4_detainer_link, axis=1)], axis=1)
-q4_arrests["detainer_booked_outcome"] = np.where(
-    q4_arrests["detainer_booked_into_detention"], "Booked into Detention", "Not recorded as booked"
+city_q4_arrests = pd.concat([city_q4_arrests, city_q4_arrests.apply(_q4_detainer_link, axis=1)], axis=1)
+city_q4_arrests["detainer_booked_outcome"] = np.where(
+    city_q4_arrests["detainer_booked_into_detention"], "Booked into Detention", "Not recorded as booked"
 )
-print(q4_arrests["detainer_date_relationship"].value_counts(dropna=False).to_string())
+print(city_q4_arrests["detainer_date_relationship"].value_counts(dropna=False).to_string())
 
 # %%
 # Question 4 monthly and breakdown data sheets.
-q4_monthly = (q4_arrests.groupby("month", as_index=False)
+city_q4_monthly = (city_q4_arrests.groupby("month", as_index=False)
     .agg(
         arrest_records=("unique_identifier", "size"),
         identified_people=("unique_identifier", "nunique"),
@@ -515,18 +515,18 @@ q4_monthly = (q4_arrests.groupby("month", as_index=False)
     ))
 # Distinct-person counts must be computed with the same row-level filter, not
 # by summing monthly distinct values.
-q4_monthly["pd_custody_evidence_people"] = [
-    q4_arrests.loc[q4_arrests["month"].eq(month) & q4_arrests["pd_custody_record"], "unique_identifier"].nunique()
-    for month in q4_monthly["month"]
+city_q4_monthly["pd_custody_evidence_people"] = [
+    city_q4_arrests.loc[city_q4_arrests["month"].eq(month) & city_q4_arrests["pd_custody_record"], "unique_identifier"].nunique()
+    for month in city_q4_monthly["month"]
 ]
 for status, column in [
     ("matched one detainer", "detainer_matched_records"),
     ("ambiguous multiple detainers", "detainer_ambiguous_records"),
     ("no matching detainer", "detainer_no_match_records"),
 ]:
-    q4_monthly[column] = [
-        int((q4_arrests.loc[q4_arrests["month"].eq(month), "detainer_match_status"] == status).sum())
-        for month in q4_monthly["month"]
+    city_q4_monthly[column] = [
+        int((city_q4_arrests.loc[city_q4_arrests["month"].eq(month), "detainer_match_status"] == status).sum())
+        for month in city_q4_monthly["month"]
     ]
 for relation, column in [
     ("detainer before arrest", "detainer_before_arrest_records"),
@@ -535,22 +535,22 @@ for relation, column in [
     ("ambiguous", "detainer_ambiguous_date_records"),
     ("no matching detainer", "detainer_no_match_date_records"),
 ]:
-    q4_monthly[column] = [
-        int((q4_arrests.loc[q4_arrests["month"].eq(month), "detainer_date_relationship"] == relation).sum())
-        for month in q4_monthly["month"]
+    city_q4_monthly[column] = [
+        int((city_q4_arrests.loc[city_q4_arrests["month"].eq(month), "detainer_date_relationship"] == relation).sum())
+        for month in city_q4_monthly["month"]
     ]
-q4_monthly["month"] = q4_monthly["month"].dt.strftime("%Y-%m-%d")
+city_q4_monthly["month"] = city_q4_monthly["month"].dt.strftime("%Y-%m-%d")
 
-q4_locations = (q4_arrests.assign(location=q4_arrests["arrest_landmark"].replace("", "Missing / Unspecified"))
+city_q4_locations = (city_q4_arrests.assign(location=city_q4_arrests["arrest_landmark"].replace("", "Missing / Unspecified"))
     .groupby(["location", "pd_custody_evidence"], as_index=False)
     .agg(arrest_records=("unique_identifier", "size"), identified_people=("unique_identifier", "nunique"))
     .sort_values("arrest_records", ascending=False))
-q4_methods = (q4_arrests.assign(method=q4_arrests["arrest_method"].replace("", "Missing / Unspecified"))
+city_q4_methods = (city_q4_arrests.assign(method=city_q4_arrests["arrest_method"].replace("", "Missing / Unspecified"))
     .groupby(["method", "pd_custody_record"], as_index=False)
     .agg(arrest_records=("unique_identifier", "size"), identified_people=("unique_identifier", "nunique"))
     .sort_values("arrest_records", ascending=False))
 
-q4_detail_columns = [
+city_q4_detail_columns = [
     "unique_identifier", "arrest_date", "month", "arrest_city", "apprehension_state_filled_in",
     "arrest_landmark", "arrest_method", "apprehension_criminality", "pd_custody_evidence", "pd_custody_record",
     "detainer_match_status", "detainer_date_relationship", "detainer_candidate_count",
@@ -558,32 +558,32 @@ q4_detail_columns = [
     "detainer_lift_reasons", "detainer_booked_into_detention", "detainer_booked_outcome",
     "file_original", "sheet_original", "row_original", "duplicate_drop_row",
 ]
-q4_detail = q4_arrests[[c for c in q4_detail_columns if c in q4_arrests.columns]].copy()
+city_q4_detail = city_q4_arrests[[c for c in city_q4_detail_columns if c in city_q4_arrests.columns]].copy()
 
 # %%
 # Record the completed Question 4 narrative.
-q4_records = len(q4_arrests)
-q4_people = q4_arrests["unique_identifier"].nunique()
-q4_local_records = int(q4_arrests["pd_custody_record"].sum())
-q4_local_people = q4_arrests.loc[q4_arrests["pd_custody_record"], "unique_identifier"].nunique()
-q4_no_match = int(q4_arrests["detainer_match_status"].eq("no matching detainer").sum())
-q4_booked_match = int(q4_arrests["detainer_booked_into_detention"].sum())
-q4_2026 = q4_arrests.loc[q4_arrests["arrest_date"].dt.year.eq(2026)].copy()
-q4_2026_records = len(q4_2026)
-q4_2026_people = q4_2026["unique_identifier"].nunique()
-q4_relation_table = (q4_arrests["detainer_date_relationship"].value_counts()
+city_q4_records = len(city_q4_arrests)
+city_q4_people = city_q4_arrests["unique_identifier"].nunique()
+city_q4_local_records = int(city_q4_arrests["pd_custody_record"].sum())
+city_q4_local_people = city_q4_arrests.loc[city_q4_arrests["pd_custody_record"], "unique_identifier"].nunique()
+city_q4_no_match = int(city_q4_arrests["detainer_match_status"].eq("no matching detainer").sum())
+city_q4_booked_match = int(city_q4_arrests["detainer_booked_into_detention"].sum())
+city_q4_2026 = city_q4_arrests.loc[city_q4_arrests["arrest_date"].dt.year.eq(2026)].copy()
+city_q4_2026_records = len(city_q4_2026)
+city_q4_2026_people = city_q4_2026["unique_identifier"].nunique()
+city_q4_relation_table = (city_q4_arrests["detainer_date_relationship"].value_counts()
                           .rename_axis("Date relationship").rename("Arrest records").to_frame())
-q4_location_preview = q4_locations.head(10).to_string(index=False)
-q4_method_preview = q4_methods.to_string(index=False)
+city_q4_location_preview = city_q4_locations.head(10).to_string(index=False)
+city_q4_method_preview = city_q4_methods.to_string(index=False)
 # %%
-q4_summary = render_markdown_template('novi-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-report_sections["question_1"] = q4_summary
-display(Markdown(q4_summary))
+city_q4_summary = render_markdown_template('novi-question-1-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_report_sections["question_1"] = city_q4_summary
+display(Markdown(city_q4_summary))
 
 # %%
 # Question 4 visualization: monthly Novi arrest-record count.
 # The named-facility breakdown is summarized separately in Question 5.
-_q4_plot = q4_monthly.copy()
+_q4_plot = city_q4_monthly.copy()
 _q4_plot["month"] = pd.to_datetime(_q4_plot["month"])
 fig, ax = plt.subplots(figsize=(12, 5.5))
 x = np.arange(len(_q4_plot))
@@ -596,7 +596,7 @@ ax.set_xticklabels([month.strftime("%b\n%Y") for month in _q4_plot["month"]][::3
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
 ax.grid(True, axis="y", alpha=0.3)
 fig.tight_layout()
-figman.render(fig, Q4_FIGURE_PATH.stem)
+figman.render(fig, CITY_Q4_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:novi-question-1-data-sheet-note", "novi-data-guide:04-arrests", "report_internal"]
 # ### Question 4 Arrests
@@ -604,7 +604,7 @@ figman.render(fig, Q4_FIGURE_PATH.stem)
 # The `novi_city_arrests` data sheet preserves the arrest date, normalized city, original landmark, method, person identifier, source coordinates, duplicate flag, detainer candidate count, detainer dates, and recorded lift reasons.
 
 # %%
-q4_data_sheet_note = render_markdown_template('novi-question-1-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_q4_data_sheet_note = render_markdown_template('novi-question-1-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 # Included in the companion guide below.
 
 
@@ -614,7 +614,7 @@ q4_data_sheet_note = render_markdown_template('novi-question-1-data-sheet-note',
 # ## 2. Where in Novi is ICE arresting people?
 
 # %% [markdown] tags=["markdown-template:novi-question-2-summary"]
-# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE reported **{q5_records:,} arrest records identifying {q5_people:,} distinct people**; {q5_missing_person_ids:,} lack{q5_missing_s} a person identifier.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE reported **{city_q5_records:,} arrest records identifying {city_q5_people:,} distinct people**; {city_q5_missing_person_ids:,} lack{city_q5_missing_s} a person identifier.
 #
 # **{q5_street_records:,} records ({q5_street_share:.1f}%) are labeled `ERO STREET ARREST`**, and **{q5_novi_records:,} ({q5_novi_share:.1f}%) have the city-level landmark `NOVI, MI`**. The remaining {q5_other_records:,} have another landmark or none. No landmark names {JAIL_NAME}, so this report cannot say how many arrests happened at its lockup.
 #
@@ -623,63 +623,63 @@ q4_data_sheet_note = render_markdown_template('novi-question-1-data-sheet-note',
 
 # %%
 # Question 5: classify the Novi arrest cohort by recorded landmark type.
-q5_source = q4_arrests.copy()
-_landmark = q5_source["arrest_landmark"].fillna("").astype(str).str.upper()
-_method = q5_source["arrest_method"].fillna("").astype(str).str.upper()
-q5_source["q5_jail_group"] = np.select(
+city_q5_source = city_q4_arrests.copy()
+_landmark = city_q5_source["arrest_landmark"].fillna("").astype(str).str.upper()
+_method = city_q5_source["arrest_method"].fillna("").astype(str).str.upper()
+city_q5_source["q5_jail_group"] = np.select(
     [_landmark.eq(Q5_NOVI_LANDMARK), _landmark.eq(Q5_STREET_LANDMARK)],
-    [Q5_GROUP_NOVI, Q5_GROUP_STREET],
+    [CITY_Q5_GROUP_NOVI, CITY_Q5_GROUP_STREET],
     default=Q5_GROUP_OTHER,
 )
-q5_group_order = [Q5_GROUP_NOVI, Q5_GROUP_STREET, Q5_GROUP_OTHER]
+city_q5_group_order = [CITY_Q5_GROUP_NOVI, CITY_Q5_GROUP_STREET, Q5_GROUP_OTHER]
 
 # %%
-q5_rows = []
+city_q5_rows = []
 for month in months:
-    month_rows = q5_source.loc[q5_source["month"].eq(month)]
-    for group in q5_group_order:
-        group_rows = month_rows.loc[month_rows["q5_jail_group"].eq(group)]
-        q5_rows.append({
+    city_month_rows = city_q5_source.loc[city_q5_source["month"].eq(month)]
+    for group in city_q5_group_order:
+        city_group_rows = city_month_rows.loc[city_month_rows["q5_jail_group"].eq(group)]
+        city_q5_rows.append({
             "month": month,
             "q5_jail_group": group,
-            "arrest_records": int(len(group_rows)),
-            "identified_people": int(group_rows["unique_identifier"].nunique()),
+            "arrest_records": int(len(city_group_rows)),
+            "identified_people": int(city_group_rows["unique_identifier"].nunique()),
         })
-q5_long = pd.DataFrame(q5_rows)
-q5_monthly = q5_long.pivot(index="month", columns="q5_jail_group", values="arrest_records").reindex(columns=q5_group_order).fillna(0).astype(int)
-q5_monthly["total_arrest_records"] = q5_monthly.sum(axis=1)
-q5_monthly = q5_monthly.reset_index()
-if int(q5_monthly["total_arrest_records"].sum()) != len(q5_source):
+city_q5_long = pd.DataFrame(city_q5_rows)
+city_q5_monthly = city_q5_long.pivot(index="month", columns="q5_jail_group", values="arrest_records").reindex(columns=city_q5_group_order).fillna(0).astype(int)
+city_q5_monthly["total_arrest_records"] = city_q5_monthly.sum(axis=1)
+city_q5_monthly = city_q5_monthly.reset_index()
+if int(city_q5_monthly["total_arrest_records"].sum()) != len(city_q5_source):
     raise RuntimeError("Question 5 landmark groups do not reconcile to the arrest cohort.")
 # %%
 # Record the completed Question 5 narrative.
-q5_records = int(q5_monthly["total_arrest_records"].sum())
-q5_people = q5_source["unique_identifier"].nunique()
-q5_missing_person_ids = int(q5_source["unique_identifier"].isna().sum())
-q5_missing_s = "s" if q5_missing_person_ids == 1 else ""
-q5_street_records = int(q5_source["q5_jail_group"].eq(Q5_GROUP_STREET).sum())
-q5_novi_records = int(q5_source["q5_jail_group"].eq(Q5_GROUP_NOVI).sum())
-q5_other_records = int(q5_source["q5_jail_group"].eq(Q5_GROUP_OTHER).sum())
-q5_street_share = 100 * q5_street_records / q5_records
-q5_novi_share = 100 * q5_novi_records / q5_records
+city_q5_records = int(city_q5_monthly["total_arrest_records"].sum())
+city_q5_people = city_q5_source["unique_identifier"].nunique()
+city_q5_missing_person_ids = int(city_q5_source["unique_identifier"].isna().sum())
+city_q5_missing_s = "s" if city_q5_missing_person_ids == 1 else ""
+q5_street_records = int(city_q5_source["q5_jail_group"].eq(CITY_Q5_GROUP_STREET).sum())
+q5_novi_records = int(city_q5_source["q5_jail_group"].eq(CITY_Q5_GROUP_NOVI).sum())
+q5_other_records = int(city_q5_source["q5_jail_group"].eq(Q5_GROUP_OTHER).sum())
+q5_street_share = 100 * q5_street_records / city_q5_records
+q5_novi_share = 100 * q5_novi_records / city_q5_records
 # %%
-q5_summary = render_markdown_template('novi-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-report_sections["question_2"] = q5_summary
-display(Markdown(q5_summary))
+city_q5_summary = render_markdown_template('novi-question-2-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_report_sections["question_2"] = city_q5_summary
+display(Markdown(city_q5_summary))
 
 # %%
 # Question 5 visualization: monthly arrest records stacked by landmark type.
-q5_colors = {Q5_GROUP_NOVI: "#D89B4A", Q5_GROUP_STREET: "#315A7D", Q5_GROUP_OTHER: "#B8C4CE"}
-q5_plot = q5_monthly.set_index("month")[q5_group_order]
+city_q5_colors = {CITY_Q5_GROUP_NOVI: "#D89B4A", CITY_Q5_GROUP_STREET: "#315A7D", Q5_GROUP_OTHER: "#B8C4CE"}
+city_q5_plot = city_q5_monthly.set_index("month")[city_q5_group_order]
 fig, ax = plt.subplots(figsize=(12, 5.5))
-q5_x = np.arange(len(q5_plot))
-q5_bottom = np.zeros(len(q5_plot))
-for group in q5_group_order:
-    ax.bar(q5_x, q5_plot[group].to_numpy(), bottom=q5_bottom, label=group, color=q5_colors[group], width=0.8)
-    q5_bottom += q5_plot[group].to_numpy()
-_ticks = q5_x[::3]
+city_q5_x = np.arange(len(city_q5_plot))
+city_q5_bottom = np.zeros(len(city_q5_plot))
+for group in city_q5_group_order:
+    ax.bar(city_q5_x, city_q5_plot[group].to_numpy(), bottom=city_q5_bottom, label=group, color=city_q5_colors[group], width=0.8)
+    city_q5_bottom += city_q5_plot[group].to_numpy()
+_ticks = city_q5_x[::3]
 ax.set_xticks(_ticks)
-ax.set_xticklabels([q5_plot.index[i].strftime("%b\n%Y") for i in _ticks], fontsize=8)
+ax.set_xticklabels([city_q5_plot.index[i].strftime("%b\n%Y") for i in _ticks], fontsize=8)
 ax.set_title(f"ICE arrest records in {CITY_NAME} by recorded landmark type")
 ax.set_xlabel("Arrest month")
 ax.set_ylabel("Arrest records")
@@ -688,7 +688,7 @@ ax.legend(title="Recorded landmark", loc="upper left")
 ax.grid(True, axis="y", alpha=0.3)
 ax.set_axisbelow(True)
 fig.tight_layout()
-figman.render(fig, Q5_FIGURE_PATH.stem)
+figman.render(fig, CITY_Q5_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:novi-question-2-data-sheet-note", "novi-data-guide:05-locations", "report_internal"]
 # ### Question 5 Arrest locations
@@ -696,20 +696,20 @@ figman.render(fig, Q5_FIGURE_PATH.stem)
 # The data sheet `novi_city_arrests` contains the arrest date, city, underlying landmark, method, person identifier, and source fields.
 
 # %%
-q5_data_sheet_note = render_markdown_template('novi-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_q5_data_sheet_note = render_markdown_template('novi-question-2-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 # Included in the companion guide below.
 
 # %%
 # Review each recorded landmark and its landmark-type group in the Section 5 chart.
-q5_landmark_review = q5_source.assign(
-    arrest_landmark=(q5_source["arrest_landmark"].fillna("").astype(str).str.strip().replace("", "Missing/Unspecified/Other")),
-    arrest_method_review=(q5_source["arrest_method"].fillna("").astype(str).str.strip().replace("", "Missing/Unspecified/Other")),
+city_q5_landmark_review = city_q5_source.assign(
+    arrest_landmark=(city_q5_source["arrest_landmark"].fillna("").astype(str).str.strip().replace("", "Missing/Unspecified/Other")),
+    arrest_method_review=(city_q5_source["arrest_method"].fillna("").astype(str).str.strip().replace("", "Missing/Unspecified/Other")),
 ).groupby("arrest_landmark", as_index=False).agg(
     arrest_records=("arrest_landmark", "size"),
     facility_classification=("q5_jail_group", "first"),
     apprehension_methods=("arrest_method_review", lambda values: "; ".join(f"{method}: {count:,}" for method, count in values.value_counts().items())),
 ).sort_values(["arrest_records", "arrest_landmark"], ascending=[False, True]).reset_index(drop=True)
-display(q5_landmark_review)
+display(city_q5_landmark_review)
 
 
 
@@ -717,80 +717,80 @@ display(q5_landmark_review)
 # ## 3. What happens to people detained by ICE in Novi?
 
 # %% [markdown] tags=["markdown-template:novi-question-3-summary"]
-# **{q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_street_starts:,} of their journeys beginning as a recorded ERO street arrest, and {q6_journeys_with_first_detention_stint:,} resulting in ICE detention.
+# **{city_q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_street_starts:,} of their journeys beginning as a recorded ERO street arrest, and {city_q6_journeys_with_first_detention_stint:,} resulting in ICE detention.
 #
-# For most people in this group, the detention journey ended in removal: **ICE recorded removals in {q6_removed:,} of the {q6_journey_records:,} journeys ({q6_removed_pct:.1f}%)**. Another {q6_bonded:,} ended with release on bond. Other endings included voluntary departure, court orders, and transfers to another agency. For {q6_exit_unknown:,} journeys, the available records do not show how detention ended.
+# For most people in this group, the detention journey ended in removal: **ICE recorded removals in {city_q6_removed:,} of the {city_q6_journey_records:,} journeys ({city_q6_removed_pct:.1f}%)**. Another {city_q6_bonded:,} ended with release on bond. Other endings included voluntary departure, court orders, and transfers to another agency. For {city_q6_exit_unknown:,} journeys, the available records do not show how detention ended.
 #
-# {q6_outcome_table_markdown}
+# {city_q6_outcome_table_markdown}
 #
-# The analysis period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records.
+# The analysis period ends on {END_DATE:%B %-d, %Y}. The linked detention records contain events through **{city_q6_latest_detention_event:%B %-d, %Y}**, the latest event date observed in these records.
 #
-# The diagram shows the facilities people passed through. **{q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** It displays up to three detention stints; {q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their paths are truncated in the diagram, but their final recorded outcomes are included in the totals above.
+# The diagram shows the facilities people passed through. **{city_q6_north_lake_first:,} journeys have North Lake Correctional Facility as their first linked detention stint.** It displays up to three detention stints; {city_q6_truncated_paths:,} journeys continue into “Later stints (not shown).” Their paths are truncated in the diagram, but their final recorded outcomes are included in the totals above.
 #
 #
 
 # %%
 # Question 6: build one journey per accepted Novi arrest.
 # Multiple arrests for the same person remain multiple journeys.
-q6_arrests = q4_arrests.copy().reset_index(drop=True)
+city_q6_arrests = city_q4_arrests.copy().reset_index(drop=True)
 # Reuse the exact stable journey IDs created by get_arrest_journeys.
 _q6_journey_id_by_source = (
-    county_journeys[["journey_id", "person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"]]
+    city_county_journeys[["journey_id", "person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"]]
     .drop_duplicates()
     .set_index(["person_id", "file_original_arrest", "sheet_original_arrest", "row_original_arrest"])["journey_id"]
     .to_dict()
 )
-q6_arrests["journey_id"] = [
+city_q6_arrests["journey_id"] = [
     _q6_journey_id_by_source.get((r.unique_identifier, r.file_original, r.sheet_original, r.row_original))
-    for r in q6_arrests.itertuples(index=False)
+    for r in city_q6_arrests.itertuples(index=False)
 ]
-q6_arrests = q6_arrests.loc[q6_arrests["journey_id"].notna()].copy()
-if q6_arrests.empty:
+city_q6_arrests = city_q6_arrests.loc[city_q6_arrests["journey_id"].notna()].copy()
+if city_q6_arrests.empty:
     raise RuntimeError(f"No {REPORT_NAME} Question 6 arrests matched the established {LOCALITY_NAME} journey IDs.")
 # All Novi arrests share one city, so journeys start from the recorded landmark type
 # (the same grouping as Question 5) instead of the Macomb city-based entry labels.
-_landmark = q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
-q6_arrests["start_location"] = np.select(
+_landmark = city_q6_arrests["arrest_landmark"].fillna("").astype(str).str.upper()
+city_q6_arrests["start_location"] = np.select(
     [_landmark.eq(Q5_NOVI_LANDMARK), _landmark.eq(Q5_STREET_LANDMARK)],
-    [Q5_GROUP_NOVI, Q5_GROUP_STREET],
+    [CITY_Q5_GROUP_NOVI, CITY_Q5_GROUP_STREET],
     default=Q5_GROUP_OTHER,
 )
-q6_arrests["start_location_display"] = q6_arrests["start_location"]
+city_q6_arrests["start_location_display"] = city_q6_arrests["start_location"]
 
 # The canonical linked-stint table is the only journey source for both the
 # data sheets and the figure. Preserve ungrouped facility identities here.
-_q6_ids = set(q6_arrests['journey_id'])
-q6_canonical_journeys = county_journeys.loc[
-    county_journeys['journey_id'].isin(_q6_ids)
+_q6_ids = set(city_q6_arrests['journey_id'])
+city_q6_canonical_journeys = city_county_journeys.loc[
+    city_county_journeys['journey_id'].isin(_q6_ids)
 ].copy()
-if q6_canonical_journeys.loc[q6_canonical_journeys.stop_order.eq(0), 'journey_id'].nunique() != len(q6_arrests):
+if city_q6_canonical_journeys.loc[city_q6_canonical_journeys.stop_order.eq(0), 'journey_id'].nunique() != len(city_q6_arrests):
     raise RuntimeError('Canonical journey cohort does not reconcile to the accepted journey arrests.')
-q6_journeys = q6_arrests.copy()
-print(f'Question 6 canonical arrest journeys: {len(q6_journeys):,}')
+city_q6_journeys = city_q6_arrests.copy()
+print(f'Question 6 canonical arrest journeys: {len(city_q6_journeys):,}')
 
 # %%
 # Question 6 Sankey: use the canonical linked-stint journey structure.
 
 # Restrict the established long-form journey table to the Novi arrest cohort.
 # This retains every linked detention stint and the shared endpoint logic.
-_q6_ids = set(q6_arrests["journey_id"].dropna())
-q6_chart_journeys = q6_canonical_journeys.copy()
-if q6_chart_journeys.empty:
+_q6_ids = set(city_q6_arrests["journey_id"].dropna())
+city_q6_chart_journeys = city_q6_canonical_journeys.copy()
+if city_q6_chart_journeys.empty:
     raise RuntimeError(f"No established {LOCALITY_NAME} journeys matched the {REPORT_NAME} Question 6 arrest cohort.")
 
 # Replace the apprehension labels and explicitly group the long tail before
 # summarizing. Keep Novi Police Department visible independently of the city cutoff.
-_q6_start_by_journey = q6_arrests.set_index("journey_id")["start_location_display"].to_dict()
-_q6_apprehensions = q6_chart_journeys["event_type"].eq("apprehension")
-q6_chart_journeys.loc[_q6_apprehensions, "location"] = q6_chart_journeys.loc[_q6_apprehensions, "journey_id"].map(_q6_start_by_journey)
-q6_chart_journeys.loc[_q6_apprehensions, "facility_code"] = None
+_q6_start_by_journey = city_q6_arrests.set_index("journey_id")["start_location_display"].to_dict()
+_q6_apprehensions = city_q6_chart_journeys["event_type"].eq("apprehension")
+city_q6_chart_journeys.loc[_q6_apprehensions, "location"] = city_q6_chart_journeys.loc[_q6_apprehensions, "journey_id"].map(_q6_start_by_journey)
+city_q6_chart_journeys.loc[_q6_apprehensions, "facility_code"] = None
 
 # Entry labels are the three landmark-type groups; no city grouping is needed.
-for idx in q6_chart_journeys.index[_q6_apprehensions]:
-    q6_chart_journeys.at[idx, "location"] = f"{q6_chart_journeys.at[idx, 'location']} ({CITY_NAME})"
+for idx in city_q6_chart_journeys.index[_q6_apprehensions]:
+    city_q6_chart_journeys.at[idx, "location"] = f"{city_q6_chart_journeys.at[idx, 'location']} ({CITY_NAME})"
 
-_q6_detentions = q6_chart_journeys["event_type"].eq("detention")
-_q6_detention_rows = q6_chart_journeys.loc[_q6_detentions].copy()
+_q6_detentions = city_q6_chart_journeys["event_type"].eq("detention")
+_q6_detention_rows = city_q6_chart_journeys.loc[_q6_detentions].copy()
 def _q6_state_label(value):
     value = str(value).strip().upper() if pd.notna(value) else ""
     return "MI" if value in {"MI", "MICHIGAN"} else "Out-of-State" if value else "Unknown"
@@ -809,77 +809,77 @@ for idx, row in _q6_detention_rows.iterrows():
     )
     state_label = row["_state_label"]
     if key in _q6_top_facilities:
-        q6_chart_journeys.at[idx, "location"] = f"{row.location} ({state_label})"
+        city_q6_chart_journeys.at[idx, "location"] = f"{row.location} ({state_label})"
     else:
-        q6_chart_journeys.at[idx, "location"] = f"Other ({state_label})"
-        q6_chart_journeys.at[idx, "facility_code"] = None
+        city_q6_chart_journeys.at[idx, "location"] = f"Other ({state_label})"
+        city_q6_chart_journeys.at[idx, "facility_code"] = None
 
 # The labels above already perform the desired grouping; a high helper cutoff
 # prevents it from replacing those explicit Other (MI)/(Out-of-State) labels.
-q6_flows = summarize_journey_flows(q6_chart_journeys, max_stops=3, top_n=100)
+city_q6_flows = summarize_journey_flows(city_q6_chart_journeys, max_stops=3, top_n=100)
 
 from deportation.cafe_tables import canonical_journey_labels
-q6_stage_labels = canonical_journey_labels(q6_chart_journeys, q6_flows)
+city_q6_stage_labels = canonical_journey_labels(city_q6_chart_journeys, city_q6_flows)
 
 
 # %%
 # Add the completed Question 6 journey narrative.
-q6_people = q6_journeys["unique_identifier"].dropna().nunique()
-q6_journeys_with_first_detention_stint = q6_chart_journeys.loc[
-    q6_chart_journeys["event_type"].eq("detention") & q6_chart_journeys["stop_order"].eq(1), "journey_id"
+city_q6_people = city_q6_journeys["unique_identifier"].dropna().nunique()
+city_q6_journeys_with_first_detention_stint = city_q6_chart_journeys.loc[
+    city_q6_chart_journeys["event_type"].eq("detention") & city_q6_chart_journeys["stop_order"].eq(1), "journey_id"
 ].nunique()
-q6_street_starts = int(q6_journeys["start_location"].eq(Q5_GROUP_STREET).sum())
-q6_journey_records = len(q6_journeys)
-q6_excluded_arrests = len(q4_arrests) - q6_journey_records
-if q6_excluded_arrests != int(q4_arrests["unique_identifier"].isna().sum()):
+q6_street_starts = int(city_q6_journeys["start_location"].eq(CITY_Q5_GROUP_STREET).sum())
+city_q6_journey_records = len(city_q6_journeys)
+city_q6_excluded_arrests = len(city_q4_arrests) - city_q6_journey_records
+if city_q6_excluded_arrests != int(city_q4_arrests["unique_identifier"].isna().sum()):
     raise RuntimeError("Excluded journey arrests are not explained by missing person identifiers.")
 # Summarize complete journeys, including outcomes beyond the displayed stints.
-q6_outcome_counts = q6_stage_labels['journey_outcome'].value_counts()
-if int(q6_outcome_counts.sum()) != q6_journey_records:
+city_q6_outcome_counts = city_q6_stage_labels['journey_outcome'].value_counts()
+if int(city_q6_outcome_counts.sum()) != city_q6_journey_records:
     raise RuntimeError('Journey outcomes do not reconcile to the journey cohort.')
-q6_removed = int(q6_outcome_counts.get('Recorded exit: Removed', 0))
-q6_removed_pct = 100 * q6_removed / q6_journey_records
-q6_bonded = int(q6_outcome_counts.get('Recorded exit: Bonded Out - IJ', 0))
-q6_exit_unknown = int(q6_outcome_counts.get('End of available records (exit unknown)', 0))
-q6_outcome_table_lines = ['| Recorded outcome | Journeys |', '| --- | ---: |']
-for outcome, count in q6_outcome_counts.items():
-    outcome_label = str(outcome).removeprefix('Recorded exit: ')
-    outcome_label = {
+city_q6_removed = int(city_q6_outcome_counts.get('Recorded exit: Removed', 0))
+city_q6_removed_pct = 100 * city_q6_removed / city_q6_journey_records
+city_q6_bonded = int(city_q6_outcome_counts.get('Recorded exit: Bonded Out - IJ', 0))
+city_q6_exit_unknown = int(city_q6_outcome_counts.get('End of available records (exit unknown)', 0))
+city_q6_outcome_table_lines = ['| Recorded outcome | Journeys |', '| --- | ---: |']
+for outcome, count in city_q6_outcome_counts.items():
+    city_outcome_label = str(outcome).removeprefix('Recorded exit: ')
+    city_outcome_label = {
         'Bonded Out - IJ': 'Released on bond — immigration judge',
         'Relief Granted by IJ': 'Relief granted by immigration judge',
         'U.S. Marshals or other agency (explain in Detention Comments)': 'U.S. Marshals or other agency',
-    }.get(outcome_label, outcome_label)
-    q6_outcome_table_lines.append(f'| {outcome_label} | {count:,} |')
-q6_outcome_table_lines.append(f'| **Total** | **{q6_journey_records:,}** |')
-q6_outcome_table_markdown = '\n'.join(q6_outcome_table_lines)
-q6_truncated_paths = int(q6_stage_labels['remaining_location'].eq('Later stints (not shown)').sum())
-q6_north_lake_first = q6_canonical_journeys.loc[
-    q6_canonical_journeys['event_type'].eq('detention')
-    & q6_canonical_journeys['stop_order'].eq(1)
-    & q6_canonical_journeys['location'].eq('NORTH LAKE CORRECTIONAL FACILITY'),
+    }.get(city_outcome_label, city_outcome_label)
+    city_q6_outcome_table_lines.append(f'| {city_outcome_label} | {count:,} |')
+city_q6_outcome_table_lines.append(f'| **Total** | **{city_q6_journey_records:,}** |')
+city_q6_outcome_table_markdown = '\n'.join(city_q6_outcome_table_lines)
+city_q6_truncated_paths = int(city_q6_stage_labels['remaining_location'].eq('Later stints (not shown)').sum())
+city_q6_north_lake_first = city_q6_canonical_journeys.loc[
+    city_q6_canonical_journeys['event_type'].eq('detention')
+    & city_q6_canonical_journeys['stop_order'].eq(1)
+    & city_q6_canonical_journeys['location'].eq('NORTH LAKE CORRECTIONAL FACILITY'),
     'journey_id',
 ].nunique()
-q6_event_dates = pd.concat([
-    pd.to_datetime(q6_canonical_journeys.loc[q6_canonical_journeys['event_type'].eq('detention'), column], utc=True)
+city_q6_event_dates = pd.concat([
+    pd.to_datetime(city_q6_canonical_journeys.loc[city_q6_canonical_journeys['event_type'].eq('detention'), column], utc=True)
     for column in ['entered_at', 'left_at', 'stay_book_out_date_time']
 ])
-q6_latest_detention_event = q6_event_dates.max().tz_convert('America/Detroit')
+city_q6_latest_detention_event = city_q6_event_dates.max().tz_convert('America/Detroit')
 # %%
-q6_summary = render_markdown_template('novi-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-report_sections["question_3"] = q6_summary
-display(Markdown(q6_summary))
+city_q6_summary = render_markdown_template('novi-question-3-summary', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_report_sections["question_3"] = city_q6_summary
+display(Markdown(city_q6_summary))
 
 # %%
-total = q6_chart_journeys.loc[q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
-q6_fig = create_journey_sankey(
-    q6_flows, total,
+total = city_q6_chart_journeys.loc[city_q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
+city_q6_fig = create_journey_sankey(
+    city_q6_flows, total,
     title=f"{CITY_NAME} arrest-to-ICE-detention journeys",
     footnote="Width = arrest journeys. Starts use the recorded arrest landmark type. Gray nodes are recorded outcomes.",
     first_stage_label="Entry location",
 )
-if q6_fig is None:
+if city_q6_fig is None:
     raise RuntimeError(f"No flows were available to draw the {LOCALITY_NAME} journey Sankey.")
-figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
+figman.render(city_q6_fig, CITY_Q6_JOURNEY_FIGURE_PATH.stem)
 
 # %% [markdown] tags=["markdown-template:novi-question-3-data-sheet-note", "novi-data-guide:06-journeys", "report_internal"]
 # ### Question 6 Detention journeys and outcomes
@@ -887,7 +887,7 @@ figman.render(q6_fig, Q6_JOURNEY_FIGURE_PATH.stem)
 # The arrest data sheet `novi_city_arrests` contains one row per arrest record and includes journey information where a journey could be constructed: the starting location, detainer relationship, intermediate locations, and final outcome. The data sheet `novi_city_detention_stints` contains the linked facility stints and transfers.
 
 # %%
-q6_data_sheet_note = render_markdown_template('novi-question-3-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_q6_data_sheet_note = render_markdown_template('novi-question-3-data-sheet-note', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
 # Included in the companion guide below.
 
 # %%
@@ -897,7 +897,7 @@ from deportation.cafe_tables import (
 )
 # Keep all available dates for candidate matching; restrict requests only when
 # building the reporting-window request sheet. Missing person IDs remain there.
-handoff_detainers = query(f"""
+city_handoff_detainers = query(f"""
     SELECT * FROM detainers
     WHERE detention_facility_code = '{DETAINER_FACILITY_CODE}'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
@@ -905,40 +905,40 @@ handoff_detainers = query(f"""
 # Shared field contracts document the common source data and export structure.
 from deportation.locality_tables import build_locality_table_specs
 
-handoff_tables = {}
-handoff_table_specs = build_locality_table_specs(
-    table_prefix=TABLE_PREFIX,
+city_handoff_tables = {}
+city_handoff_table_specs = build_locality_table_specs(
+    table_prefix=CITY_TABLE_PREFIX,
     locality_name=LOCALITY_NAME,
     county_name=CITY_NAME,
     jail_name=JAIL_NAME,
 )
 
 # This report has no detainer-request sheet or section; the detainer requests are in the Novi PD report.
-handoff_table_specs.pop("novi_city_detainer_requests")
-(handoff_tables[ARRESTS_TABLE], handoff_table_specs[ARRESTS_TABLE]) = build_arrests(
-    q5_source, q6_arrests, q6_stage_labels, q6_canonical_journeys, table=handoff_table_specs[ARRESTS_TABLE], return_table=True,
+city_handoff_table_specs.pop("novi_city_detainer_requests")
+(city_handoff_tables[CITY_ARRESTS_TABLE], city_handoff_table_specs[CITY_ARRESTS_TABLE]) = build_arrests(
+    city_q5_source, city_q6_arrests, city_q6_stage_labels, city_q6_canonical_journeys, table=city_handoff_table_specs[CITY_ARRESTS_TABLE], return_table=True,
 )
-(handoff_tables[DETENTION_STINTS_TABLE], handoff_table_specs[DETENTION_STINTS_TABLE]) = build_stints(
-    q6_canonical_journeys, handoff_tables[ARRESTS_TABLE], table=handoff_table_specs[DETENTION_STINTS_TABLE], return_table=True,
+(city_handoff_tables[CITY_DETENTION_STINTS_TABLE], city_handoff_table_specs[CITY_DETENTION_STINTS_TABLE]) = build_stints(
+    city_q6_canonical_journeys, city_handoff_tables[CITY_ARRESTS_TABLE], table=city_handoff_table_specs[CITY_DETENTION_STINTS_TABLE], return_table=True,
 )
-(handoff_tables[ARREST_DETAINER_MATCHES_TABLE], handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE]) = build_matches(
-    handoff_tables[ARRESTS_TABLE], handoff_detainers,
+(city_handoff_tables[CITY_ARREST_DETAINER_MATCHES_TABLE], city_handoff_table_specs[CITY_ARREST_DETAINER_MATCHES_TABLE]) = build_matches(
+    city_handoff_tables[CITY_ARRESTS_TABLE], city_handoff_detainers,
     facility_label=JAIL_NAME,
-    table=handoff_table_specs[ARREST_DETAINER_MATCHES_TABLE], return_table=True,
+    table=city_handoff_table_specs[CITY_ARREST_DETAINER_MATCHES_TABLE], return_table=True,
 )
 
 # Reconcile the exported event rows to every primary report aggregation.
-_handoff_arrests = handoff_tables[ARRESTS_TABLE]
-assert len(_handoff_arrests) == len(q4_arrests)
-assert _handoff_arrests.journey_status.eq('Included').sum() == len(q6_journeys)
+_handoff_arrests = city_handoff_tables[CITY_ARRESTS_TABLE]
+assert len(_handoff_arrests) == len(city_q4_arrests)
+assert _handoff_arrests.journey_status.eq('Included').sum() == len(city_q6_journeys)
 _handoff_arrest_monthly = _handoff_arrests.groupby('apprehension_month').size()
-assert _handoff_arrest_monthly.reindex(pd.to_datetime(q4_monthly.month).dt.strftime('%Y-%m'), fill_value=0).tolist() == q4_monthly.arrest_records.tolist()
+assert _handoff_arrest_monthly.reindex(pd.to_datetime(city_q4_monthly.month).dt.strftime('%Y-%m'), fill_value=0).tolist() == city_q4_monthly.arrest_records.tolist()
 _handoff_settings = _handoff_arrests.groupby(['apprehension_month', 'arrest_setting']).size()
-_q5_index = pd.MultiIndex.from_arrays([q5_long.month.dt.strftime('%Y-%m'), q5_long.q5_jail_group])
-assert _handoff_settings.reindex(_q5_index, fill_value=0).tolist() == q5_long.arrest_records.tolist()
+_q5_index = pd.MultiIndex.from_arrays([city_q5_long.month.dt.strftime('%Y-%m'), city_q5_long.q5_jail_group])
+assert _handoff_settings.reindex(_q5_index, fill_value=0).tolist() == city_q5_long.arrest_records.tolist()
 
 # Preview each data sheet before exporting. The full event rows are retained.
-for _sheet_name, _sheet in handoff_tables.items():
+for _sheet_name, _sheet in city_handoff_tables.items():
     print(f'{_sheet_name}: {len(_sheet):,} rows; {len(_sheet.columns)} columns')
     display(_sheet.head(10))
 
@@ -954,7 +954,7 @@ for _sheet_name, _sheet in handoff_tables.items():
 # %% [markdown] tags=["markdown-template:novi-faq", "report_internal"]
 # # Frequently asked questions
 #
-# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_detention_event:%B %-d, %Y}.
+# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {city_q6_latest_detention_event:%B %-d, %Y}.
 #
 #
 # **How were {CITY_NAME} arrest incidents identified?** An arrest is included when the recorded apprehension city is Novi, or when the arrest landmark is exactly `NOVI, MI`, among Michigan records not flagged as source duplicates. Records where the two fields disagree (for example a city of Ypsilanti with a Novi landmark) are included and flagged in the data sheet. A city name or landmark alone does not establish where an individual arrest occurred, and this approach does not use the Census place-to-county crosswalk.
@@ -971,12 +971,12 @@ for _sheet_name, _sheet in handoff_tables.items():
 #
 # **How were landmark types assigned in the arrest chart?** Records are grouped by the exact `event_landmark` text: `NOVI, MI`, `ERO STREET ARREST`, or anything else. No landmark in these records names the Novi Police Department or a jail, so the chart does not claim any arrests took place at a specific facility.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the recorded landmark type described above (`NOVI, MI`, ERO street arrest, or other/missing). A matched detainer does not determine the starting location. Landmark-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted Novi arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the recorded landmark type described above (`NOVI, MI`, ERO street arrest, or other/missing). A matched detainer does not determine the starting location. Landmark-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted Novi arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {city_q4_records:,} arrest records, {city_q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
 
 # %% [markdown] tags=["markdown-template:novi-guide-methods", "novi-data-guide:07-methods", "report_internal"]
 # ## Methods and source records
 #
-# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {q6_latest_detention_event:%B %-d, %Y}.
+# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {city_q6_latest_detention_event:%B %-d, %Y}.
 #
 #
 # **How were {CITY_NAME} arrest incidents identified?** An arrest is included when the recorded apprehension city is Novi, or when the arrest landmark is exactly `NOVI, MI`, among Michigan records not flagged as source duplicates. Records where the two fields disagree (for example a city of Ypsilanti with a Novi landmark) are included and flagged in the data sheet. A city name or landmark alone does not establish where an individual arrest occurred, and this approach does not use the Census place-to-county crosswalk.
@@ -993,25 +993,25 @@ for _sheet_name, _sheet in handoff_tables.items():
 #
 # **How were landmark types assigned in the arrest chart?** Records are grouped by the exact `event_landmark` text: `NOVI, MI`, `ERO STREET ARREST`, or anything else. No landmark in these records names the Novi Police Department or a jail, so the chart does not claim any arrests took place at a specific facility.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the recorded landmark type described above (`NOVI, MI`, ERO street arrest, or other/missing). A matched detainer does not determine the starting location. Landmark-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted Novi arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {q4_records:,} arrest records, {q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `novi_city_arrests` and `novi_city_detention_stints`, including source coordinates, facility codes, and timestamps.
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the recorded landmark type described above (`NOVI, MI`, ERO street arrest, or other/missing). A matched detainer does not determine the starting location. Landmark-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted Novi arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {city_q4_records:,} arrest records, {city_q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. Review `novi_city_arrests` and `novi_city_detention_stints`, including source coordinates, facility codes, and timestamps.
 #
 # **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `novi_city_detainer_requests` for facility selection and dispositions, `novi_city_arrests` for county and jail classification, and `novi_city_arrest_detainer_matches` for candidate arrest-detainer comparisons. The notebook records the facility and geographic references used for these choices.
 
 # %%
 # All three Novi questions have completed report entries by this point.
-expected_report_keys = [f'question_{number}' for number in range(1, 4)]
-missing_report_keys = [key for key in expected_report_keys if key not in report_sections]
-if missing_report_keys:
-    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {missing_report_keys}')
-report_faq = render_markdown_template('novi-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
-report_data_table_lines = [
+city_expected_report_keys = [f'question_{number}' for number in range(1, 4)]
+city_missing_report_keys = [key for key in city_expected_report_keys if key not in city_report_sections]
+if city_missing_report_keys:
+    raise RuntimeError(f'Missing {REPORT_NAME} report sections: {city_missing_report_keys}')
+city_report_faq = render_markdown_template('novi-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)
+city_report_data_table_lines = [
     '## Data tables',
     '',
     'The analysis is accompanied by three data sheets. Each has one row per event or candidate match at the grain described below. The paired documentation files provide the meaning of every field and how the field was derived. Names are shown without file extensions so they can be used as spreadsheet or document names.',
     '',
 ]
-for _table_name, _table_spec in handoff_table_specs.items():
-    report_data_table_lines.extend([
+for _table_name, _table_spec in city_handoff_table_specs.items():
+    city_report_data_table_lines.extend([
         f'### {_table_name}',
         '',
         _table_spec.description,
@@ -1032,7 +1032,7 @@ for _table_name, _table_spec in handoff_table_specs.items():
         _table_spec.docs_to_output(template='* **{{column_name}}**: {{column_derivation}}'),
         '',
     ])
-report_data_tables = '\n'.join(report_data_table_lines).rstrip()
+city_report_data_tables = '\n'.join(city_report_data_table_lines).rstrip()
 
 # %% [markdown] tags=["novi-data-guide:01-introduction", "report_internal"]
 # # {CITY_NAME} Data and Methods Guide
@@ -1043,10 +1043,10 @@ report_data_tables = '\n'.join(report_data_table_lines).rstrip()
 # ## Supporting data by report question
 
 # %% [markdown] tags=["novi-data-guide:08-data-tables", "report_internal"]
-# {report_data_tables}
+# {city_report_data_tables}
 
 # %%
-display(Markdown(report_faq))
+display(Markdown(city_report_faq))
 
 # %%
 # Copy the project-maintained Michigan aliases alongside the report outputs so
@@ -1057,18 +1057,18 @@ print(f'Copied Michigan place aliases to {ALIAS_EXPORT_PATH}')
 
 # Export the validated, previewed sheets. Dates use ISO notation and source
 # timestamp timezone offsets remain available in date-time columns.
-for _sheet_name, _sheet in handoff_tables.items():
-    if _sheet_name in handoff_table_specs:
-        handoff_table_specs[_sheet_name].to_csv(_sheet, HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
+for _sheet_name, _sheet in city_handoff_tables.items():
+    if _sheet_name in city_handoff_table_specs:
+        city_handoff_table_specs[_sheet_name].to_csv(_sheet, CITY_HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
     else:
-        _sheet.to_csv(HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
-    print(f'Wrote {HANDOFF_PATHS[_sheet_name]}')
+        _sheet.to_csv(CITY_HANDOFF_PATHS[_sheet_name], sep='\t', index=False)
+    print(f'Wrote {CITY_HANDOFF_PATHS[_sheet_name]}')
 
 # Validate handoff outputs after creating the tables in this cell. Figure files
 # are produced earlier in the notebook; table files are produced here.
-for required_path in [*HANDOFF_PATHS.values(), ALIAS_EXPORT_PATH, Q4_FIGURE_PATH, Q5_FIGURE_PATH, Q6_JOURNEY_FIGURE_PATH]:
-    if not required_path.is_file():
-        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {required_path}')
+for city_required_path in [*CITY_HANDOFF_PATHS.values(), ALIAS_EXPORT_PATH, CITY_Q4_FIGURE_PATH, CITY_Q5_FIGURE_PATH, CITY_Q6_JOURNEY_FIGURE_PATH]:
+    if not city_required_path.is_file():
+        raise FileNotFoundError(f'Missing {REPORT_NAME} handoff artifact: {city_required_path}')
 
 
 # The first production table owns separate definition and derivation documents.
@@ -1077,7 +1077,7 @@ import subprocess
 _pandoc = shutil.which("pandoc")
 if _pandoc is None:
     raise RuntimeError("Pandoc is required to generate per-table DOCX documentation.")
-for _table_name, _table_spec in handoff_table_specs.items():
+for _table_name, _table_spec in city_handoff_table_specs.items():
     _doc_variants = {
         "definitions": (
             "Column definitions",
@@ -1109,18 +1109,18 @@ for _table_name, _table_spec in handoff_table_specs.items():
 from deportation.data_methods_export import write_data_and_methods_guide
 from deportation.report_templates import render_tagged_markdown_cells
 
-report_guide = '\n\n'.join(text for _, text in sorted(render_tagged_markdown_cells(
+city_report_guide = '\n\n'.join(text for _, text in sorted(render_tagged_markdown_cells(
     'novi-data-guide',
     globals(),
     notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH,
 )))
-GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
-    report_guide, ANALYSIS_DIR,
+CITY_GUIDE_PATH, CITY_GUIDE_DOCX_PATH = write_data_and_methods_guide(
+    city_report_guide, ANALYSIS_DIR,
     title=f'{CITY_NAME} Data and Methods Guide',
     stem='Novi_City_Data_and_Methods_Guide',
 )
-print(f'Wrote {GUIDE_PATH}')
-print(f'Wrote {GUIDE_DOCX_PATH}')
+print(f'Wrote {CITY_GUIDE_PATH}')
+print(f'Wrote {CITY_GUIDE_DOCX_PATH}')
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Report final output
@@ -1128,12 +1128,12 @@ print(f'Wrote {GUIDE_DOCX_PATH}')
 # %%
 from deportation.novi_report_export import NOVI_CITY_FIGURE_ALT, write_novi_report
 
-REPORT_PATH, REPORT_DOCX_PATH = write_novi_report(
+CITY_REPORT_PATH, CITY_REPORT_DOCX_PATH = write_novi_report(
     REPORT_TEMPLATE_NOTEBOOK_PATH, ANALYSIS_DIR,
     report_stem="ANALYSIS-NOVI-CITY",
     figure_alt=NOVI_CITY_FIGURE_ALT,
 )
-print(f'Wrote {REPORT_PATH}')
-print(f'Wrote {REPORT_DOCX_PATH}')
+print(f'Wrote {CITY_REPORT_PATH}')
+print(f'Wrote {CITY_REPORT_DOCX_PATH}')
 
 # %%
