@@ -1,9 +1,10 @@
-"""The template's runner, compare, reproduce and publish commands, run with this project's snapshot adapter.
+"""This project's runner, compare, reproduce and publishing commands.
 
-The copied modules build the template's `SnapshotAdapter` by name. This project's reports name their guide
-files differently (`project_snapshot.ProjectSnapshotAdapter`), so for the duration of a command the name is
-replaced, in each module that builds one, and put back afterwards. The copied files are not edited for this.
-(`snapshot` needs none of this: `commands.py` gives it the project adapter.)
+The copied runner, compare and reproduce modules build the template's `SnapshotAdapter` by name. This project's
+reports name their guide files differently (`project_snapshot.ProjectSnapshotAdapter`), so for the duration of a
+command the name is replaced, in each module that builds one, and put back afterwards. The copied files are not
+edited for this. (`snapshot` needs none of this: `commands.py` gives it the project adapter.) `publications` and
+`data` are the library's command groups, as `commands.py` makes them.
 
     python -m deportation.project_cli execute --report analysis-macomb --output-root ../exports
     python -m deportation.project_cli clean-exports --report analysis-macomb
@@ -36,15 +37,15 @@ import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from . import cli, compare, publish_cli, reproduce, runner, snapshot_adapter
+from civic_notebook_tools.storage.locations import local_overrides
+
+from . import cli, compare, publish_cli, reproduce, runner
+from .commands import DATA, PUBLICATIONS
 from .config import load_reports
 from .project_snapshot import ProjectSnapshotAdapter
-from .storage import cli as publications_cli
-from .storage import data_cli, locations
 
-# Every module that builds a `SnapshotAdapter` by name: the three copied commands, and `snapshot_adapter` itself
-# (`storage/data_cli.py` imports the name from there inside its `main`).
-ADAPTER_MODULES = (runner, reproduce, compare, snapshot_adapter)
+# Every module that builds a `SnapshotAdapter` by name: the three copied commands.
+ADAPTER_MODULES = (runner, reproduce, compare)
 
 
 @contextlib.contextmanager
@@ -92,7 +93,7 @@ def declared_locations(argv: list[str]) -> dict[str, dict]:
     root = Path(option_value(argv, "--project-root") or Path.cwd())
     config = root / (option_value(argv, "--config") or "config/reports.toml")
     declared: dict[str, dict] = {}
-    for path in (config, locations.local_overrides(config)):
+    for path in (config, local_overrides(config)):
         if path.is_file():
             for name, table in (tomllib.loads(path.read_text()).get("locations") or {}).items():
                 declared[name] = {**declared.get(name, {}), **table}
@@ -149,8 +150,8 @@ COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "clean-exports": run_template_cli,
     "compare-exports": compare.main,
     "reproduce": reproduce.main,
-    "publications": publications_cli.main,
-    "data": data_cli.main,
+    "publications": PUBLICATIONS.main,
+    "data": DATA.main,
     "build-and-publish": publish_cli.main,
     "reproduce-published": publish_cli.main,
 }

@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header and its imports.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/gdrive.py
 """Google Drive as a storage host: a folder of files with Drive's revision history.
 
@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .base import Entry, NothingPublished, NotFound, Storage, StorageError, Version, normalize_path
+from civic_notebook_tools.storage.base import Entry, NothingPublished, NotFound, Storage, StorageError, Version, normalize_path
 
 if TYPE_CHECKING:
     from .gdrive_google import GDriveClient

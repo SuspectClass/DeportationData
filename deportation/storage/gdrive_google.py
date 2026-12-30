@@ -1,4 +1,4 @@
-# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header.
+# Copied from ScottDataNotebookTemplate on 2026-12-29, unchanged apart from this header and its imports.
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e75cb00/src/notebook_project/storage/gdrive_google.py
 """Sign in to Google and connect `GDriveStorage` to the real Drive API.
 
@@ -22,8 +22,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .base import NotFound, StorageAuthError, StorageError
-from .bootstrap import REPOSITORY
+from civic_notebook_tools.storage.base import NotFound, StorageAuthError, StorageError
+
+from ..publishing import REPOSITORY
 from .gdrive import FOLDER_CONTENT_TYPE
 
 CONFIG_DIR = Path(os.environ.get("NOTEBOOK_PROJECT_CONFIG_DIR", "~/.config/notebook-project")).expanduser()  # one sign-in per person, shared by their projects

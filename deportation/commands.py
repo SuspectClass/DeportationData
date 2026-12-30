@@ -1,18 +1,46 @@
-"""The command groups this project takes from the library. `snapshot` is `poe snapshot`.
+"""The command groups this project takes from the library: `snapshot` (`poe snapshot`), and `publications` and
+`data`, which `project_cli.py` runs.
 
 Change a command by overriding it in the group's subclass here.
 """
-from civic_notebook_tools.commands.command_line import CommandLine
-from civic_notebook_tools.snapshot.cli import SnapshotCommands
+from dataclasses import replace
 
+from civic_notebook_tools.commands.command_line import CommandLine
+from civic_notebook_tools.provenance.run_manifest import read_manifest
+from civic_notebook_tools.snapshot.cli import SnapshotCommands
+from civic_notebook_tools.storage.cli import PublicationCommands, default_source
+from civic_notebook_tools.storage.data_cli import DataCommands
+from civic_notebook_tools.storage.publication import PublishError
+
+from .config import SOURCES_FILE
 from .project_snapshot import ProjectSnapshotAdapter
+from .publishing import PUBLISHING
 
 
 class ProjectSnapshot(SnapshotCommands):
     adapter_class = ProjectSnapshotAdapter
 
 
-COMMANDS = CommandLine([ProjectSnapshot()])
+class ProjectData(DataCommands):
+    def run_push(self, args, location, project_root, entry, data_dir, exports) -> int:
+        """Refuse a run that does not list the input sources table whenever the data folder holds one.
+
+        The library's own check goes by the report's `input_sources` setting instead, so it is not given that.
+        """
+        run = args.source or default_source(exports)
+        manifest = read_manifest(run)
+        if (manifest is not None and manifest.get("report_id") in (None, entry.id)
+                and (data_dir / SOURCES_FILE).is_file() and SOURCES_FILE not in manifest.get("inputs", {})):
+            raise PublishError(f"{run} was sealed before runs listed {SOURCES_FILE} among their inputs, "
+                               "so it does not say which inputs are links, or carry that file (a run will not start "
+                               "without it): pushing it would upload every input, large ones included. "
+                               "Run the report again, then push.")
+        return super().run_push(args, location, project_root, replace(entry, input_sources=None), data_dir, exports)
+
+
+PUBLICATIONS = PublicationCommands(PUBLISHING)
+DATA = ProjectData(PUBLISHING)
+COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA])
 
 
 def snapshot(argv: list[str] | None = None) -> int:

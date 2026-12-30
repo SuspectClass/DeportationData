@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from deportation import publish_cli
-from deportation.storage.guide import reproduce_section
-from tests.test_storage_publication import make_folder
+from deportation.publishing import PUBLISHING
+from tests.publication_helpers import make_folder
 
 COMMIT = "a" * 40
 
@@ -37,7 +37,7 @@ def project(tmp_path, monkeypatch):
         return run
 
     monkeypatch.setattr(publish_cli.cli, "main", step("cli"))
-    monkeypatch.setattr(publish_cli.publications_cli, "main", step("publications"))
+    monkeypatch.setattr(publish_cli.PUBLICATIONS, "main", step("publications"))
 
     def fake_reproduce(baseline, **options):
         calls.append(("reproduce", options))
@@ -124,8 +124,8 @@ def test_another_commit_is_rerun_with_a_note_and_a_difference_is_kept(project, t
 
 
 def test_the_guide_has_no_section_without_a_publication():
-    assert reproduce_section("", "reproduce-v1") == ""
-    text = reproduce_section("gdrive:1AbC/publication.json", "reproduce-v1")
+    assert PUBLISHING.reproduce_section("", "reproduce-v1") == ""
+    text = PUBLISHING.reproduce_section("gdrive:1AbC/publication.json", "reproduce-v1")
     assert text.startswith("### Reproducibility check")
     assert "sh -s -- reproduce-v1 'gdrive:1AbC/publication.json'" in text
 
@@ -140,7 +140,7 @@ def test_the_input_data_is_published_before_the_report(project, monkeypatch):
         calls.append(("data", argv))
         return codes.get("data", 0)
 
-    monkeypatch.setattr(publish_cli.data_cli, "main", data)
+    monkeypatch.setattr(publish_cli.DATA, "main", data)
     assert run(root, "build-and-publish", "--to", "first", "--yes", "--no-check-reproduce") == 0
     assert names(calls) == ["cli", "cli", "data", "publications", "publications"]
     assert calls[2][1][-4:] == ["push", "--to", "inputs", "--yes"]

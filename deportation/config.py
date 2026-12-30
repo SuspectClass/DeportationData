@@ -171,7 +171,7 @@ class Report(BaseReport):
     required_templates: list[str]
     guide_sections: list[str] = field(default_factory=list)
     input_sources: str | None = None  # a table under the input root that every input a run reads must have a row in
-    guide_location: str | None = None  # the location whose publication the guide's reproduce command names (see storage/guide.py)
+    guide_location: str | None = None  # the location whose publication the guide's reproduce command names (see civic_notebook_tools.storage.guide)
 
     @property
     def report_files(self) -> list[str]:
