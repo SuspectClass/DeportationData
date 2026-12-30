@@ -290,8 +290,25 @@ city_county_locality = Locality(
     state_name="MICHIGAN",
     alias_view="mi_place_aliases",
 )
-novi_city_cohort = get_novi_city_arrests(con)
-novi_pd_cohort = get_novi_pd_arrests(con)
+START_DATE = pd.Timestamp('2025-01-01')
+latest_detainer_prepare_date = pd.to_datetime(con.execute(
+    "SELECT MAX(CAST(detainer_prepare_date AS DATE)) FROM detainers WHERE facility_state = 'MICHIGAN'").fetchone()[0])
+END_DATE = latest_detainer_prepare_date.to_period('M').start_time - pd.Timedelta(days=1)
+
+
+def _in_window(frame):
+    return frame.loc[pd.to_datetime(frame.apprehension_date, errors='coerce').between(START_DATE, END_DATE)]
+
+
+_city_in_window = _in_window(get_novi_city_arrests(con))
+# Records without a person identifier are left out, so that the report counts people.
+unidentified_records = int(_city_in_window.unique_identifier.isna().sum())
+novi_city_cohort = _city_in_window.loc[_city_in_window.unique_identifier.notna()].copy()
+novi_pd_cohort = _in_window(get_novi_pd_arrests(con)).dropna(subset=['unique_identifier']).copy()
+novi_pd_cohort['pd_evidence'] = novi_pd_cohort.pd_evidence.map({
+    'local-custody arrest with Novi PD detainer': 'With a detainer request',
+    'local-custody arrest, no Novi PD detainer': 'No detainer request',
+})
 city_cohort_counts = cohort_overlap(novi_city_cohort, novi_pd_cohort)
 overlap_both_people = city_cohort_counts["both_people"]
 overlap_city_people = city_cohort_counts["city_people"]
@@ -361,12 +378,7 @@ display(city_county_journeys.loc[city_county_journeys.journey_id.isin(city_previ
 # %%
 from collections import OrderedDict
 
-START_DATE = pd.Timestamp('2022-10-01')
-latest_detainer_row = con.execute("SELECT MAX(CAST(detainer_prepare_date AS DATE)) FROM detainers").fetchone()
-latest_detainer_prepare_date = pd.to_datetime(latest_detainer_row[0])
-if pd.isna(latest_detainer_prepare_date):
-    raise RuntimeError('No detainer preparation dates are available.')
-END_DATE = latest_detainer_prepare_date.to_period('M').start_time - pd.Timedelta(days=1)
+
 if END_DATE < START_DATE:
     raise RuntimeError('The detainer source has no complete month on or after October 1, 2022.')
 REPORTING_PERIOD = f"{START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}"
@@ -378,7 +390,7 @@ city_report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
 print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
-print(f'Latest detainer preparation date (all facilities): {latest_detainer_prepare_date:%Y-%m-%d}')
+
 print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 
 # Question 5 groups arrests by the recorded landmark. Novi arrests are all in one
@@ -388,9 +400,9 @@ print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 # Custodial Arrest methods, which suggests local custody but does not prove it.
 Q5_NOVI_LANDMARK = "NOVI, MI"
 Q5_STREET_LANDMARK = "ERO STREET ARREST"
-CITY_Q5_GROUP_NOVI = "Landmark names Novi"
+CITY_Q5_GROUP_NOVI = "Location given as Novi"
 CITY_Q5_GROUP_STREET = "ERO street arrest"
-Q5_GROUP_OTHER = "Other or missing landmark"
+Q5_GROUP_OTHER = "Other or no location"
 
 CITY_HANDOFF_PATHS = OrderedDict([
     (CITY_ARRESTS_TABLE, CITY_ARRESTS_PATH),
@@ -400,13 +412,11 @@ CITY_HANDOFF_PATHS = OrderedDict([
 
 
 # %% [markdown] tags=["markdown-template:novi-city-intro"]
-# This report examines ICE arrests recorded in {CITY_NAME}, detainer requests sent to the {JAIL_NAME}, and what happens to people afterward. Detainer requests and arrests cover the period from {REPORTING_PERIOD}.
+# This report examines ICE detentions in {CITY_NAME}, detainer requests sent to the {JAIL_NAME}, and what happens to people afterward. Detainer requests and detentions cover the period from {REPORTING_PERIOD}.
 #
 # {DETAINER_SENTENCE}
 #
-# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). For details on how we identified arrests in {CITY_NAME} and {JAIL_NAME} custody, along with caveats and limitations, see the frequently asked questions at the end of this document. Supporting data references, detailed methods, field definitions, and derivations are in the companion **Novi ICE Detentions Data and Methods Guide**.
-#
-# {WHAT_IS_A_DETAINER}
+# This analysis is based on data from the [Deportation Data Project](https://deportationdata.org/); for a detailed description of the data and its definitions see [ICE core data codebook](https://deportationdata.org/docs/ice/codebook). For details on how we identified detentions in {CITY_NAME} and {JAIL_NAME} custody, along with caveats and limitations, see the frequently asked questions at the end of this document. Supporting data references, detailed methods, field definitions, and derivations are in the companion **Novi ICE Detentions Data and Methods Guide**.
 #
 # ## Who does ICE detain in {CITY_NAME}?
 
@@ -421,13 +431,11 @@ display(Markdown(city_report_intro))
 
 
 # %% [markdown]
-# ### How many ICE arrests are recorded in Novi?
+# ### How many people did ICE detain in Novi?
 
 
 # %% [markdown] tags=["markdown-template:novi-city-question-1-summary"]
-# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data contains **{city_q4_records:,} arrest records assigned to {CITY_NAME} using the recorded apprehension city or landmark**. The next section shows the recorded landmarks for these arrests.
-#
-# {overlap_both_people:,} of the {overlap_city_people:,} people also show {JAIL_NAME} custody, described below.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE detained **{city_q4_records:,} people in {CITY_NAME}**. {overlap_both_people:,} of them were detained from Novi police custody, described below.
 
 
 # %%
@@ -611,6 +619,43 @@ city_report_sections["question_1"] = city_q4_summary
 display(Markdown(city_q4_summary))
 
 
+# %% [markdown] tags=["markdown-template:novi-city-criminality", "report_internal"]
+# **{crim_none:,} of the {crim_total:,} people ({crim_none_pct:.1f}%) had no criminal charges or convictions**, {crim_pending:,} had pending criminal charges and {crim_convicted:,} had a criminal conviction, as ICE classified them when they were detained.
+
+
+# %%
+CRIMINALITY_LABELS = {
+    '1 Convicted Criminal': ('Criminal conviction', '#7b2cbf'),
+    '2 Pending Criminal Charges': ('Pending criminal charges', '#f28e2b'),
+    '3 Other Immigration Violator': ('No charges or convictions', '#4e79a7'),
+}
+
+
+def criminality_pie(counts, title, unit):
+    """Pie of ICE criminality classifications; anything unrecognized is shown as missing."""
+    counts = counts[counts > 0]
+    labels = [CRIMINALITY_LABELS.get(key, ('Missing / Unknown', '#9e9e9e')) for key in counts.index]
+    fig, ax = plt.subplots(figsize=(10, 5.5))
+    wedges, _, _ = ax.pie(counts, colors=[color for _, color in labels], startangle=90, autopct='%1.0f%%',
+                          textprops={'color': 'white', 'fontsize': 12})
+    ax.legend(wedges, [f'{name}: {n:,} {unit}' for (name, _), n in zip(labels, counts)],
+              loc='center left', bbox_to_anchor=(0.98, 0.5))
+    ax.set_title(title)
+    fig.tight_layout()
+    return fig
+
+
+_crim = city_q4_arrests.apprehension_criminality.fillna('').value_counts()
+crim_total = int(_crim.sum())
+crim_none = int(_crim.get('3 Other Immigration Violator', 0))
+crim_pending = int(_crim.get('2 Pending Criminal Charges', 0))
+crim_convicted = int(_crim.get('1 Convicted Criminal', 0))
+crim_none_pct = 100 * crim_none / crim_total
+display(Markdown(render_markdown_template('novi-city-criminality', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
+figman.render(criminality_pie(_crim, f'People detained by ICE in {CITY_NAME} by criminality classification', 'people'),
+              'novi_city_detentions_criminality')
+
+
 # %% [markdown] tags=["markdown-template:novi-city-question-1-data-sheet-note", "novi-city-data-guide:04-arrests", "report_internal"]
 # #### Arrests
 #
@@ -623,13 +668,11 @@ city_q4_data_sheet_note = render_markdown_template('novi-city-question-1-data-sh
 
 
 # %% [markdown]
-# ### Where in Novi is ICE arresting people?
+# ### Where in Novi is ICE detaining people?
 
 
 # %% [markdown] tags=["markdown-template:novi-city-question-2-summary"]
-# These {city_q5_records:,} records identify {city_q5_people:,} distinct people; {city_q5_missing_person_ids:,} lack{city_q5_missing_s} a person identifier.
-#
-# **{q5_street_records:,} records ({q5_street_share:.1f}%) are labeled `ERO STREET ARREST`**, and **{q5_novi_records:,} ({q5_novi_share:.1f}%) have the city-level landmark `NOVI, MI`**. The remaining {q5_other_records:,} have another landmark or none.
+# ICE recorded the location of **{q5_street_records:,} of the {city_q5_records:,} people ({q5_street_share:.1f}%)** only as `ERO STREET ARREST`, a label that refers to ICE's Enforcement and Removal Operations (ERO) and names no specific place. For **{q5_novi_records:,} ({q5_novi_share:.1f}%)** the location is given only as `NOVI, MI`, and the remaining {q5_other_records:,} have another location or none. ICE's records name Novi as the city or the location for all of these people; the two don't always agree.
 
 
 # %%
@@ -697,11 +740,11 @@ for group in city_q5_group_order:
 _ticks = city_q5_x[::3]
 ax.set_xticks(_ticks)
 ax.set_xticklabels([city_q5_plot.index[i].strftime("%b\n%Y") for i in _ticks], fontsize=8)
-ax.set_title(f"ICE arrest records in {CITY_NAME} by recorded landmark type")
-ax.set_xlabel("Arrest month")
-ax.set_ylabel("Arrest records")
+ax.set_title(f"People detained by ICE in {CITY_NAME} by type of recorded location")
+ax.set_xlabel("Month")
+ax.set_ylabel("People detained")
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
-ax.legend(title="Recorded landmark", loc="upper left")
+ax.legend(title="Recorded location", loc="upper left")
 ax.grid(True, axis="y", alpha=0.3)
 ax.set_axisbelow(True)
 fig.tight_layout()
@@ -812,7 +855,7 @@ TABLE_DOCS_DIR = ANALYSIS_DIR
 PD_REPORT_PATH = ANALYSIS_DIR / 'ANALYSIS-NOVI-PD.md'
 Q1_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_detainer_requests_by_month.png'
 Q2_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_detainer_disposition_groups.png'
-Q3_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_honored_detainers_criminality_by_month.png'
+Q3_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_honored_detainers_criminality.png'
 PD_Q4_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_arrests_by_month.png'
 PD_Q5_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_arrests_by_evidence.png'
 PD_Q6_JOURNEY_FIGURE_PATH = ANALYSIS_DIR / 'novi_pd_arrest_detention_journeys_sankey.png'
@@ -861,8 +904,25 @@ pd_county_locality = Locality(
     state_name="MICHIGAN",
     alias_view="mi_place_aliases",
 )
-novi_city_cohort = get_novi_city_arrests(con)
-novi_pd_cohort = get_novi_pd_arrests(con)
+START_DATE = pd.Timestamp('2025-01-01')
+latest_detainer_prepare_date = pd.to_datetime(con.execute(
+    "SELECT MAX(CAST(detainer_prepare_date AS DATE)) FROM detainers WHERE facility_state = 'MICHIGAN'").fetchone()[0])
+END_DATE = latest_detainer_prepare_date.to_period('M').start_time - pd.Timedelta(days=1)
+
+
+def _in_window(frame):
+    return frame.loc[pd.to_datetime(frame.apprehension_date, errors='coerce').between(START_DATE, END_DATE)]
+
+
+_city_in_window = _in_window(get_novi_city_arrests(con))
+# Records without a person identifier are left out, so that the report counts people.
+unidentified_records = int(_city_in_window.unique_identifier.isna().sum())
+novi_city_cohort = _city_in_window.loc[_city_in_window.unique_identifier.notna()].copy()
+novi_pd_cohort = _in_window(get_novi_pd_arrests(con)).dropna(subset=['unique_identifier']).copy()
+novi_pd_cohort['pd_evidence'] = novi_pd_cohort.pd_evidence.map({
+    'local-custody arrest with Novi PD detainer': 'With a detainer request',
+    'local-custody arrest, no Novi PD detainer': 'No detainer request',
+})
 pd_cohort_counts = cohort_overlap(novi_city_cohort, novi_pd_cohort)
 overlap_both_people = pd_cohort_counts["both_people"]
 overlap_city_people = pd_cohort_counts["city_people"]
@@ -909,12 +969,7 @@ display(pd_county_journeys.loc[pd_county_journeys.journey_id.isin(pd_preview_ids
 # %%
 from collections import OrderedDict
 
-START_DATE = pd.Timestamp('2022-10-01')
-latest_detainer_row = con.execute("SELECT MAX(CAST(detainer_prepare_date AS DATE)) FROM detainers").fetchone()
-latest_detainer_prepare_date = pd.to_datetime(latest_detainer_row[0])
-if pd.isna(latest_detainer_prepare_date):
-    raise RuntimeError('No detainer preparation dates are available.')
-END_DATE = latest_detainer_prepare_date.to_period('M').start_time - pd.Timedelta(days=1)
+
 if END_DATE < START_DATE:
     raise RuntimeError('The detainer source has no complete month on or after October 1, 2022.')
 REPORTING_PERIOD = f"{START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}"
@@ -926,7 +981,7 @@ pd_report_sections = OrderedDict()
 months = pd.date_range(START_DATE, END_DATE, freq='MS')
 
 print(f'{REPORT_NAME} reporting window: {START_DATE:%Y-%m-%d} through {END_DATE:%Y-%m-%d}')
-print(f'Latest detainer preparation date (all facilities): {latest_detainer_prepare_date:%Y-%m-%d}')
+
 print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 
 # Question 5 groups arrests by the recorded landmark. Novi arrests are all in one
@@ -934,8 +989,8 @@ print(f'{REPORT_NAME} output directory: {ANALYSIS_DIR}')
 # NOVI-TODO: no Novi landmark names a jail or the police department. "NOVI, MI"
 # is a city-level landmark that mostly pairs with CAP Local Incarceration /
 # Custodial Arrest methods, which suggests local custody but does not prove it.
-PD_Q5_GROUP_NOVI = "local-custody arrest with Novi PD detainer"
-PD_Q5_GROUP_STREET = "local-custody arrest, no Novi PD detainer"
+PD_Q5_GROUP_NOVI = "With a detainer request"
+PD_Q5_GROUP_STREET = "No detainer request"
 
 PD_HANDOFF_PATHS = OrderedDict([
     (DETAINER_REQUESTS_TABLE, DETAINER_REQUESTS_PATH),
@@ -1031,7 +1086,7 @@ fig, ax = plt.subplots(figsize=(11, 5))
 ax.plot(q1_monthly['month'], q1_monthly['request_count'], marker='o', linewidth=2.2, color='#3569a8')
 ax.set_title(f'{JAIL_NAME} detainer requests by month')
 ax.set_xlabel('Detainer preparation month')
-ax.set_ylabel('Deduplicated detainer requests')
+ax.set_ylabel('Detainer requests')
 ax.xaxis.set_major_locator(mdates.MonthLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b\n%Y'))
 ax.grid(True, axis='y', alpha=0.3)
@@ -1048,8 +1103,6 @@ figman.render(fig, Q1_FIGURE_PATH.stem)
 # ICE recorded **{q2_booked_request_count:,} of {q1_requests:,} requests ({q2_booked_request_share_pct:.1f}%) as booked into detention**, involving {q2_booked_identified_people:,} individuals. The remaining {q2_non_booked_requests:,} requests have another or missing recorded disposition.
 #
 # {q2_declined_sentence}
-#
-# {q2_table_markdown}
 
 
 # %%
@@ -1273,11 +1326,7 @@ q2_data_sheet_note = render_markdown_template('novi-pd-question-2-data-sheet-not
 
 
 # %% [markdown] tags=["markdown-template:novi-pd-question-3-summary"]
-# **{q3_no_conviction_requests:,} of the {q3_booked_requests:,} requests that resulted in ICE custody ({q3_no_conviction_pct:.1f}%) concerned people ICE classified as having no criminal conviction when the detainer was prepared.** Of those requests, {q3_pending_requests:,} involved pending criminal charges and {q3_other_requests:,} involved neither criminal charges nor convictions. Another {q3_convicted_requests:,} ({q3_convicted_pct:.1f}%) involved people classified as having a criminal conviction. These percentages count requests, not distinct people.
-#
-# {q3_table_markdown}
-#
-# The stacked bar chart shows how the recorded composition changes by detainer request month.
+# **{q3_no_conviction_requests:,} of the {q3_booked_requests:,} requests that resulted in ICE custody ({q3_no_conviction_pct:.1f}%) concerned people ICE classified as having no criminal conviction when the detainer was prepared.** Of those, {q3_pending_requests:,} involved pending criminal charges and {q3_other_requests:,} involved neither charges nor convictions. Another {q3_convicted_requests:,} ({q3_convicted_pct:.1f}%) involved a criminal conviction. These figures count requests, not distinct people.
 
 
 # %%
@@ -1422,38 +1471,17 @@ display(Markdown(q3_summary))
 
 
 # %%
-# Stacked monthly bars show the composition of ICE-recorded criminality classifications.
-q3_plot = q3_monthly.pivot(index='month', columns='criminality', values='request_count').reindex(
-    index=months, columns=q3_categories, fill_value=0
-)
-q3_colors = ['#7b2cbf', '#f28e2b', '#4e79a7', '#9e9e9e']
-fig, ax = plt.subplots(figsize=(11, 5.5))
-q3_x = np.arange(len(q3_plot))
-q3_bottom = np.zeros(len(q3_plot))
-for category, color in zip(q3_categories, q3_colors):
-    values = q3_plot[category].to_numpy()
-    ax.bar(q3_x, values, bottom=q3_bottom, label=category, color=color, width=0.82)
-    q3_bottom += values
-q3_tick_positions = q3_x[::3]
-ax.set_xticks(q3_tick_positions)
-ax.set_title(f'Criminality classifications among {JAIL_NAME} detainers recorded as booked')
-ax.set_xlabel('Detainer preparation month')
-ax.set_ylabel('Detainer requests')
-ax.set_xticklabels([q3_plot.index[position].strftime('%b\n%Y') for position in q3_tick_positions], rotation=0, fontsize=8)
-ax.legend(title='ICE-recorded criminality', bbox_to_anchor=(1.02, 1), loc='upper left')
-ax.grid(True, axis='y', alpha=0.3)
-fig.tight_layout()
-figman.render(fig, Q3_FIGURE_PATH.stem)
+figman.render(criminality_pie(q3_period.set_index('criminality').request_count,
+                              f'{JAIL_NAME} detainer requests booked into detention, by criminality', 'requests'),
+              Q3_FIGURE_PATH.stem)
 
 
 # %% [markdown]
-# ### How many ICE arrests show Novi Police Department custody?
+# ### How many people did ICE detain from Novi police custody?
 
 
 # %% [markdown] tags=["markdown-template:novi-pd-question-4-summary"]
-# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE data contains **{pd_q4_records:,} arrest records ({pd_q4_people:,} people) that show {JAIL_NAME} custody**: local-custody arrests recorded in Novi. 
-#
-# ICE's arrest data does not say where a person was held before ICE took them, so we infer {JAIL_NAME} custody from the recorded arrest method and landmark. See the frequently asked questions and the Data and Methods Guide.
+# From {START_DATE:%B %-d, %Y} through {END_DATE:%B %-d, %Y}, ICE detained **{pd_q4_people:,} people from Novi police custody**. ICE's records don't name the police department, so we infer this from how and where each detention was recorded.
 
 
 # %%
@@ -1663,6 +1691,7 @@ _det = query(f"""
     WHERE detention_facility_code = '{DETAINER_FACILITY_CODE}'
       AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
       AND unique_identifier IS NOT NULL
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}' AND DATE '{END_DATE:%Y-%m-%d}'
     GROUP BY 1
 """, con=con)
 q4_detainer_people = len(_det)
@@ -1670,6 +1699,7 @@ _arr = query("""
     SELECT unique_identifier, apprehension_date
     FROM arrests WHERE NOT COALESCE(duplicate_drop_row, FALSE) AND unique_identifier IS NOT NULL
 """, con=con)
+_arr = _arr.loc[pd.to_datetime(_arr.apprehension_date) <= END_DATE]
 _stays = query("SELECT DISTINCT unique_identifier FROM detention_stays WHERE unique_identifier IS NOT NULL", con=con)
 _pd_people = set(novi_pd_cohort.unique_identifier.dropna())
 _first_arrest = _arr.merge(_det, on="unique_identifier").assign(
@@ -1687,21 +1717,25 @@ q4_followup_table = (_det.groupby("followup").agg(
     people=("unique_identifier", "size"), with_stay=("has_stay", "sum"),
     min_lag=("later_arrest_lag", "min"), max_lag=("later_arrest_lag", "max"))
     .reindex(_order).fillna(0))
-_lines = ["| What the ICE data records | People | With a linked ICE detention stay | Days from first detainer to arrest |", "| --- | ---: | ---: | --- |"]
-for name, r in q4_followup_table.iterrows():
-    lag = "" if name == _order[2] else (f"{int(r.min_lag)} to {int(r.max_lag)}" if r.people else "")
-    _lines.append(f"| {name} | {int(r.people):,} | {int(r.with_stay):,} | {lag} |")
-_lines.append(f"| **Total** | **{len(_det):,}** | **{int(_det.has_stay.sum()):,}** | |")
-q4_followup_table_markdown = "\n".join(_lines)
-_n_later = int(q4_followup_table.loc[_order[1], "people"])
-_n_none = int(q4_followup_table.loc[_order[2], "people"])
-q4_followup_note = (
-    f"{_n_none:,} of the {len(_det):,} people have no ICE arrest record and no linked detention stay in this data. "
-    "Their detainers ended as declined, early release, not amenable to removal, a superseding form, or no longer in custody. "
-    f"The {_n_later:,} people with a later arrest were detained by ICE {int(q4_followup_table.loc[_order[1], 'min_lag']):,} to {int(q4_followup_table.loc[_order[1], 'max_lag']):,} days afterward; "
-    "the ICE data does not show whether that arrest followed the same Novi PD custody, so they are not counted in the cohort. "
-   
-)
+_in, _later, _none = (q4_followup_table.loc[name] for name in _order)
+_none_ids = _det.loc[_det.followup.eq(_order[2]), 'unique_identifier'].tolist()
+_reasons = query(f"""
+    SELECT DISTINCT COALESCE(NULLIF(TRIM(detainer_lift_reason), ''), 'no reason recorded') AS reason
+    FROM detainers
+    WHERE detention_facility_code = '{DETAINER_FACILITY_CODE}'
+      AND NOT COALESCE(TRY_CAST(duplicate_drop_row AS BOOLEAN), FALSE)
+      AND CAST(detainer_prepare_date AS DATE) BETWEEN DATE '{START_DATE:%Y-%m-%d}' AND DATE '{END_DATE:%Y-%m-%d}'
+      AND unique_identifier IN ({', '.join("'" + person + "'" for person in _none_ids) or "''"})
+    ORDER BY 1
+""", con=con).reason.tolist()
+_bullets = [
+    f"- **{int(_in.people):,} people** were detained from Novi police custody (counted above).",
+    f"- **{int(_later.people):,} people** were detained by ICE later, {int(_later.min_lag):,} to {int(_later.max_lag):,} days after the first request. "
+    "The data does not show whether this followed the same police custody, so we don't count them as detained from police custody." if _later.people else "",
+    f"- **{int(_none.people):,} people** have no detention by ICE recorded through {END_DATE:%B %-d, %Y}. "
+    f"Their detainer requests were closed with these recorded reasons: {', '.join(reason if reason == 'no reason recorded' else f'`{reason}`' for reason in _reasons)}." if _none.people else "",
+]
+q4_followup_list = "\n".join(line for line in _bullets if line)
 
 
 # %%
@@ -1722,7 +1756,7 @@ pd_q4_data_sheet_note = render_markdown_template('novi-pd-question-4-data-sheet-
 
 
 # %% [markdown] tags=["markdown-template:novi-pd-question-5-summary"]
-# **{q5_with_detainer_records:,} records ({q5_with_detainer_share:.1f}%) are local-custody arrests that also have a {JAIL_NAME} detainer**, and {q5_no_detainer_records:,} are local-custody arrests with no {JAIL_NAME} detainer.
+# Of these, {q5_with_detainer_records:,} also had a detainer request from ICE, and {q5_no_detainer_records:,} did not.
 
 
 # %%
@@ -1784,11 +1818,11 @@ for group in pd_q5_group_order:
 _ticks = pd_q5_x[::3]
 ax.set_xticks(_ticks)
 ax.set_xticklabels([pd_q5_plot.index[i].strftime("%b\n%Y") for i in _ticks], fontsize=8)
-ax.set_title(f"ICE arrest records showing {JAIL_NAME} custody, by type of evidence")
-ax.set_xlabel("Arrest month")
-ax.set_ylabel("Arrest records")
+ax.set_title("People detained by ICE from Novi police custody")
+ax.set_xlabel("Month")
+ax.set_ylabel("People detained")
 ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
-ax.legend(title="Evidence", loc="upper left")
+ax.legend(title="Detainer request", loc="upper left")
 ax.grid(True, axis="y", alpha=0.3)
 ax.set_axisbelow(True)
 fig.tight_layout()
@@ -1820,13 +1854,13 @@ display(pd_q5_landmark_review)
 
 
 # %% [markdown]
-# ## What happens to them next?
+# ## What happens to detained individuals next?
 #
-# ### What happens to everyone arrested by ICE in Novi?
+# ### What happens to everyone detained by ICE in Novi?
 
 
 # %% [markdown] tags=["markdown-template:novi-city-question-3-summary"]
-# **{city_q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_street_starts:,} of their journeys beginning as a recorded ERO (Enforcement and Removal Operations) street arrest, and {city_q6_journeys_with_first_detention_stint:,} resulting in ICE detention.
+# **{city_q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_street_starts:,} of their journeys beginning as a recorded `ERO STREET ARREST`, and {city_q6_journeys_with_first_detention_stint:,} then held in a detention facility.
 #
 # For most people in this group, the detention journey ended in removal: **ICE recorded removals in {city_q6_removed:,} of the {city_q6_journey_records:,} journeys ({city_q6_removed_pct:.1f}%)**. Another {city_q6_bonded:,} ended with release on bond. For {city_q6_exit_unknown:,} journeys, the available records do not show how detention ended.
 #
@@ -1987,8 +2021,8 @@ display(Markdown(city_q6_summary))
 total = city_q6_chart_journeys.loc[city_q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
 city_q6_fig = create_journey_sankey(
     city_q6_flows, total,
-    title=f"{CITY_NAME} arrest-to-ICE-detention journeys",
-    footnote="Width = arrest journeys. Starts use the recorded arrest landmark type. Gray nodes are recorded outcomes.",
+    title=f"{CITY_NAME} ICE detention journeys",
+    footnote="Width = people. Starts use the type of recorded location. Gray nodes are recorded outcomes.",
     first_stage_label="Entry location",
 )
 if city_q6_fig is None:
@@ -2076,15 +2110,15 @@ for _sheet_name, _sheet in city_handoff_tables.items():
 # %% [markdown] tags=["markdown-template:novi-city-guide-methods", "novi-city-data-guide:07-methods", "report_internal"]
 # ### Methods and source records
 #
-# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {city_q6_latest_detention_event:%B %-d, %Y}.
+# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in Michigan's ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {city_q6_latest_detention_event:%B %-d, %Y}.
 #
-# **How were {CITY_NAME} arrest incidents identified?** An arrest is included when the recorded apprehension city is Novi, or when the arrest landmark is exactly `NOVI, MI`, among Michigan records not flagged as source duplicates. Records where the two fields disagree (for example a city of Ypsilanti with a Novi landmark) are included; the data sheet shows both fields. A city name or landmark alone does not establish where an individual arrest occurred.
+# **How were {CITY_NAME} arrest incidents identified?** An arrest is included when the recorded apprehension city is Novi, or when the arrest landmark is exactly `NOVI, MI`, among Michigan records not flagged as source duplicates. Records without a person identifier are not counted ({unidentified_records:,} in this period). Records where the two fields disagree (for example a city of Ypsilanti with a Novi landmark) are included; the data sheet shows both fields. A city name or landmark alone does not establish where an individual arrest occurred.
 #
-# **What does “Other or missing landmark” mean in the arrest-landmark chart?** It groups records whose landmark is blank or names somewhere other than `ERO STREET ARREST` or `NOVI, MI` (for example another city).
+# **What does “Other or no location” mean in the location chart?** It groups records whose landmark is blank or names somewhere other than `ERO STREET ARREST` or `NOVI, MI` (for example another city).
 #
 # **How were landmark types assigned in the arrest chart?** Records are grouped by the exact `event_landmark` text: `NOVI, MI`, `ERO STREET ARREST`, or anything else. No landmark in these records names the Novi Police Department or a jail, so the chart does not claim any arrests took place at a specific facility.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the recorded landmark type described above (`NOVI, MI`, ERO street arrest, or other/missing). A matched detainer does not determine the starting location. Landmark-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted Novi arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {city_q4_records:,} arrest records, {city_q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. See `novi_city_arrests` and `novi_city_detention_stints`, including source coordinates, facility codes, and timestamps.
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the recorded landmark type described above (`NOVI, MI`, ERO street arrest, or other/missing). A matched detainer does not determine the starting location. Landmark-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted Novi arrest into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. A journey may end at the initial detention when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. See `novi_city_arrests` and `novi_city_detention_stints`, including source coordinates, facility codes, and timestamps.
 #
 # **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `novi_pd_detainer_requests` for facility selection and dispositions, `novi_city_arrests` for arrest classification, and `novi_city_arrest_detainer_matches` for candidate arrest-detainer comparisons.
 
@@ -2197,7 +2231,7 @@ for _table_name, _table_spec in city_handoff_table_specs.items():
 
 
 # %% [markdown] tags=["markdown-template:novi-pd-question-6-summary"]
-# **{pd_q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_with_detainer_starts:,} of their journeys having a Novi PD detainer on record, and {pd_q6_journeys_with_first_detention_stint:,} resulting in ICE detention.
+# **{pd_q6_people:,} individuals** enter the ICE deportation pipeline in this analysis, with {q6_with_detainer_starts:,} of their journeys having a detainer request on record, and {pd_q6_journeys_with_first_detention_stint:,} then held in a detention facility.
 #
 # For most people in this group, the detention journey ended in removal: **ICE recorded removals in {pd_q6_removed:,} of the {pd_q6_journey_records:,} journeys ({pd_q6_removed_pct:.1f}%)**.
 #
@@ -2350,8 +2384,8 @@ display(Markdown(pd_q6_summary))
 total = pd_q6_chart_journeys.loc[pd_q6_chart_journeys.stop_order.eq(0), "journey_id"].nunique()
 pd_q6_fig = create_journey_sankey(
     pd_q6_flows, total,
-    title=f"{JAIL_NAME} custody-to-ICE-detention journeys",
-    footnote="Width = arrest journeys. Starts use the type of Novi PD custody evidence. Gray nodes are recorded outcomes.",
+    title="ICE detention journeys from Novi police custody",
+    footnote="Width = people. Starts show whether there was a detainer request. Gray nodes are recorded outcomes.",
     first_stage_label="Entry location",
 )
 if pd_q6_fig is None:
@@ -2362,11 +2396,9 @@ figman.render(pd_q6_fig, PD_Q6_JOURNEY_FIGURE_PATH.stem)
 # %% [markdown] tags=["markdown-template:novi-pd-followup", "report_internal"]
 # ### What became of everyone with a {JAIL_NAME} detainer?
 #
-# The {q1_requests:,} detainer requests cover {q4_detainer_people:,} people. Only some of them have a {JAIL_NAME} custody arrest, because a detainer asks the jail to hold someone for ICE and does not always lead to an ICE arrest. The table shows what the ICE data records for each person.
+# The {q1_requests:,} detainer requests cover {q4_detainer_people:,} people. A detainer asks the jail to hold someone for ICE and does not always lead to ICE detaining them. ICE's data records the following.
 #
-# {q4_followup_table_markdown}
-#
-# {q4_followup_note}
+# {q4_followup_list}
 
 
 # %%
@@ -2490,7 +2522,7 @@ print(_example_tsv.splitlines()[0])
 # %% [markdown] tags=["markdown-template:novi-pd-guide-methods", "novi-pd-data-guide:07-methods", "report_internal"]
 # ### Methods and source records
 #
-# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {pd_q6_latest_detention_event:%B %-d, %Y}.
+# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in Michigan's ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {pd_q6_latest_detention_event:%B %-d, %Y}.
 #
 # **How did we identify {JAIL_NAME} detainer requests?** The analysis selects detainer records with facility code `NVIPDMI`, whose label is `NOVI POLICE DEPT.` and city is `NOVI`. Detainer counts are small, so percentages should be read with caution.
 #
@@ -2524,11 +2556,11 @@ print(_example_tsv.splitlines()[0])
 #
 # These are ICE-recorded classifications at detainer preparation, not independent findings by this report. Counts describe recorded classifications among requests with a recorded `Booked into Detention` outcome; they do not establish why ICE took custody or whether a charge led to detention. See `detainer_prepared_criminality` and `criminality_group` in `novi_pd_detainer_requests`.
 #
-# **What do the evidence types in the custody evidence chart mean?** Both types are local-custody arrests in Novi. `Local-custody arrest with Novi PD detainer` means the person also has a {JAIL_NAME} detainer on some date; `local-custody arrest, no Novi PD detainer` means no detainer is recorded for them.
+# **What do the two groups in the police custody chart mean?** Both are detentions in Novi inferred to be from police custody. `With a detainer request` means the person also has a {JAIL_NAME} detainer on some date; `No detainer request` means none is recorded for them.
 #
 # **Can the data show how many people were held at the {JAIL_NAME} lockup?** No. No arrest landmark names the {JAIL_NAME}; `NOVI, MI` is a city-level landmark. Counts here are best read as people with evidence of {JAIL_NAME} custody.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the type of {JAIL_NAME} custody evidence described above. A matched detainer does not determine the starting location. Evidence-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted arrest record into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {pd_q4_records:,} arrest records, {pd_q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. See `novi_pd_arrests` and `novi_pd_detention_stints`, including source coordinates, facility codes, and timestamps.
+# **How were arrest-to-detention journeys identified, and what do they show?** Starting locations use the type of {JAIL_NAME} custody evidence described above. A matched detainer does not determine the starting location. Evidence-type starts do not identify a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted arrest record into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. A journey may end at the initial detention when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure. See `novi_pd_arrests` and `novi_pd_detention_stints`, including source coordinates, facility codes, and timestamps.
 #
 # **How can I check the source records behind a classification?** The companion data sheets retain relevant original fields and source file, sheet, and row coordinates. Use `novi_pd_detainer_requests` for facility selection and dispositions, `novi_pd_arrests` for arrest classification, and `novi_pd_arrest_detainer_matches` for candidate arrest-detainer comparisons.
 
@@ -2645,15 +2677,17 @@ for _table_name, _table_spec in pd_handoff_table_specs.items():
 # %% [markdown] tags=["markdown-template:novi-faq", "report_internal"]
 # # Frequently asked questions
 #
-# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in the ICE detainer data; requests are selected by detainer preparation date and arrests by arrest date within that same period. Linked detention records are followed beyond the arrest cutoff and contain events through {latest_detention_event:%B %-d, %Y}.
+# **What period does the report cover?** The report covers {REPORTING_PERIOD}. The end date is the last day of the latest complete month in Michigan's ICE detainer data; requests are selected by detainer preparation date and detentions by the date ICE recorded within that same period. Linked detention records are followed beyond the end date and contain events through {latest_detention_event:%B %-d, %Y}.
 #
-# **How were {CITY_NAME} arrest incidents identified?** An arrest is included when the recorded apprehension city is Novi, or when the arrest landmark is exactly `NOVI, MI`, among Michigan records not flagged as source duplicates. Records where the two fields disagree (for example a city of Ypsilanti with a Novi landmark) are included; the data sheet shows both fields. A city name or landmark alone does not establish where an individual arrest occurred.
+# **How were detentions in {CITY_NAME} identified?** A detention is included when ICE's arrest record gives Novi as the city, or gives `NOVI, MI` as the location, among Michigan records not flagged as duplicates. The two don't always agree (for example, a city of Ypsilanti with a Novi location); those records are included. Records without a person identifier are not counted ({unidentified_records:,} in this period). Neither field alone establishes exactly where someone was detained.
+#
+# {WHAT_IS_A_DETAINER_FAQ}
 #
 # **How did we identify {JAIL_NAME} detainer requests?** The analysis selects detainer records with facility code `NVIPDMI`, whose label is `NOVI POLICE DEPT.` and city is `NOVI`. Detainer counts are small, so percentages should be read with caution.
 #
-# **How were people held by the {JAIL_NAME} identified in the arrest data?** The arrest data does not name {JAIL_NAME} directly, so custody is inferred. An arrest record is included when it is in the Novi city cohort (Michigan, city Novi or landmark `NOVI, MI`) and carries a local-custody signature: arrest method `CAP Local Incarceration`, or method `Custodial Arrest` with the exact landmark `NOVI, MI`. Detainers do not decide inclusion. Records are labeled by whether the person has a {JAIL_NAME} detainer on any date. Source-flagged duplicates are excluded. These are inferences from recorded fields, not confirmation of where a person was held.
+# **How were detentions from Novi police custody identified?** ICE's records don't name the {JAIL_NAME}, so we infer it. A detention in Novi counts when ICE records the method as `CAP Local Incarceration`, or as `Custodial Arrest` with the location `NOVI, MI`. A detainer request is not required. These are inferences from recorded fields, not confirmation of where a person was held.
 #
-# **Why do the detainer and arrest counts not match?** Detainer requests are counted by the receiving facility; arrest records are counted separately. Many detainers have no arrest record in the cohort (for example declined or superseded detainers, or subjects arrested elsewhere much later), and some local-custody arrests have no detainer. The table of everyone with a detainer shows what became of each person.
+# **Why do the detainer and detention counts not match?** Detainer requests are counted by the receiving facility, and detentions are counted separately. Many requests do not lead to a detention from police custody (for example declined or superseded requests, or people detained elsewhere much later), and some detentions from police custody had no detainer request.
 #
 # **What do detainer dispositions establish?** The [DDP ICE codebook](https://deportationdata.org/docs/ice/codebook.html) describes `Detainer Lift Reason` as the “reason detainer lifted.” The field records ICE's disposition; DDP cautions that it does not by itself establish local agency policy or action.
 #
@@ -2664,7 +2698,7 @@ for _table_name, _table_spec in pd_handoff_table_specs.items():
 # {q2_other_reason_bullets}
 #   - The DDP codebook gives “ICE decided not to pursue the case” as an example of another reason a detainer may be lifted. It does not define each `Other` source label separately.
 #
-# Candidate arrest-detainer overlaps use recorded person identifiers and dates; they show association and timing, not that a detainer caused an arrest or that a local action enabled it.
+# Links between detainers and detentions use recorded person identifiers and dates; they show association and timing, not that a detainer caused a detention or that a local action enabled it.
 #
 # {BOOKED_IS_NOT_DEPORTED_FAQ}
 #
@@ -2679,14 +2713,15 @@ for _table_name, _table_spec in pd_handoff_table_specs.items():
 # - **`3 Other Immigration Violator`** — “no charges or convictions.”
 # - **`Missing / Unknown`** — this report's group for blank values or values outside the three recognized source labels.
 #
-# These are ICE-recorded classifications at detainer preparation, not independent findings by this report. Counts describe recorded classifications among requests with a recorded `Booked into Detention` outcome; they do not establish why ICE took custody or whether a charge led to detention.
+# For detentions, this is the classification on ICE's arrest record; for detainer requests, the one recorded when the request was prepared. Neither is an independent finding of this report. Counts describe recorded classifications among requests with a recorded `Booked into Detention` outcome; they do not establish why ICE took custody or whether a charge led to detention.
 #
-# **How were arrest-to-detention journeys identified, and what do they show?** For all arrests in {CITY_NAME}, starting locations use the recorded landmark type (`NOVI, MI`, ERO street arrest, or other/missing); for people held by the {JAIL_NAME}, they use the type of custody evidence. A matched detainer does not determine the starting location, and neither kind of start identifies a specific facility. Arrests are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one accepted arrest record into its linked stay and stints. Journey IDs require a person identifier and source-row coordinates, so arrests missing those fields are excluded from journey construction. Of the {city_q4_records:,} {CITY_NAME} arrest records, {city_q6_excluded_arrests:,} could not be included because the person identifier was missing; excluded records remain included in the arrest totals. A journey may end at apprehension when no stay is linked, and some stays have no successfully matched arrest. Booking can precede the recorded apprehension. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused an arrest, detention, transfer, release, or departure.
+# **How were detention journeys identified, and what do they show?** For everyone detained in {CITY_NAME}, a journey starts from the type of location ICE recorded; for people detained from police custody, from whether there was a detainer request. Neither identifies a specific facility. ICE arrest records are linked to stays within the source matching window described in the [Deportation Data Project codebook](https://deportationdata.org/docs/ice/codebook.html#arrests-joined-with-detention-stays). A stay is a continuous detention episode that may contain multiple facility stints; a journey follows one detention into its linked stay and stints. A journey may end at the initial detention when no stay is linked, and some stays have no successfully matched arrest record. Booking can precede the recorded time of detention. Ties or missing event times make event order uncertain; the journey records retain quality flags and the chart uses the constructed event order; source-flagged duplicates are excluded but repeated visits to a facility remain. Later facilities are generally outside {CITY_NAME}. Journey outcomes use a hierarchy of recorded departure, open detention record, recorded release or transfer, and `Unknown` when the fields do not support a clearer label. The charts show recorded administrative sequences, not proof that a detainer or local agency caused a detention, transfer, release, or departure.
 #
 # **Where are the detailed definitions and calculation rules?** See the companion **Novi ICE Detentions Data and Methods Guide**.
 
 
 # %%
+WHAT_IS_A_DETAINER_FAQ = '**What is a detainer?** ' + WHAT_IS_A_DETAINER.split('\n\n', 1)[1]
 latest_detention_event = max(city_q6_latest_detention_event, pd_q6_latest_detention_event)
 display(Markdown(render_markdown_template('novi-faq', globals(), notebook_path=REPORT_TEMPLATE_NOTEBOOK_PATH)))
 
@@ -2707,7 +2742,7 @@ guide_introduction = (
     "including source selection, field definitions, and derivations. The main report presents the findings and their limitations."
 )
 GUIDE_PATH, GUIDE_DOCX_PATH = write_data_and_methods_guide(
-    '\n\n'.join([guide_introduction, f'## Arrests in {CITY_NAME}', city_guide, f'## {JAIL_NAME} detainers and custody', pd_guide]), ANALYSIS_DIR,
+    '\n\n'.join([guide_introduction, f'## Detentions in {CITY_NAME}', city_guide, f'## {JAIL_NAME} detainers and custody', pd_guide]), ANALYSIS_DIR,
     title='Novi ICE Detentions Data and Methods Guide',
     stem='Novi_ICE_Detentions_Data_and_Methods_Guide',
 )

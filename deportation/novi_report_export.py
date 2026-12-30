@@ -16,15 +16,16 @@ from .novi_compat import write_report
 NOVI_PD_FIGURE_ALT = {
     "novi_pd_detainer_requests_by_month.png": "Monthly Novi Police Department detainer requests",
     "novi_pd_detainer_disposition_groups.png": "Novi Police Department detainer disposition groups",
-    "novi_pd_honored_detainers_criminality_by_month.png": "Monthly criminality classifications for requests that resulted in ICE custody",
+    "novi_pd_honored_detainers_criminality.png": "Criminality classifications for requests that resulted in ICE custody",
     "novi_pd_arrests_by_month.png": "ICE arrest records showing Novi Police Department custody, by month",
-    "novi_pd_arrests_by_evidence.png": "ICE arrest records showing Novi Police Department custody, by type of evidence",
-    "novi_pd_arrest_detention_journeys_sankey.png": "Novi Police Department custody-to-ICE-detention journeys",
+    "novi_pd_arrests_by_evidence.png": "People detained by ICE from Novi police custody",
+    "novi_pd_arrest_detention_journeys_sankey.png": "ICE detention journeys from Novi police custody",
 }
 NOVI_CITY_FIGURE_ALT = {
+    "novi_city_detentions_criminality.png": "People detained by ICE in Novi by criminality classification",
     "novi_city_arrests_by_month.png": "Novi ICE arrest records by month",
-    "novi_city_arrests_by_landmark_type.png": "ICE arrest records in Novi by recorded landmark type",
-    "novi_city_arrest_detention_journeys_sankey.png": "Novi arrest-to-ICE-detention journeys",
+    "novi_city_arrests_by_landmark_type.png": "People detained by ICE in Novi by type of recorded location",
+    "novi_city_arrest_detention_journeys_sankey.png": "Novi ICE detention journeys",
 }
 
 
