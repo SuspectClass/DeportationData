@@ -1,11 +1,13 @@
 """The command groups this project takes from the library: `snapshot` (`poe snapshot`), and `publications` and
-`data`, which `project_cli.py` runs.
+`data`, which `project_cli.py` runs, and `gdrive-login` with `gdrive-token`.
 
 Change a command by overriding it in the group's subclass here.
 """
 from dataclasses import replace
+import sys
 
 from civic_notebook_tools.commands.command_line import CommandLine
+from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
 from civic_notebook_tools.provenance.run_manifest import read_manifest
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands, default_source
@@ -40,12 +42,20 @@ class ProjectData(DataCommands):
 
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = ProjectData(PUBLISHING)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA])
+COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING)])
 
 
 def snapshot(argv: list[str] | None = None) -> int:
     return COMMANDS.run_group("snapshot", argv)
 
 
+def main(argv: list[str] | None = None) -> int:
+    """`GROUP ...` runs one group as a program named after it, so its usage line starts with that name."""
+    args = sys.argv[1:] if argv is None else argv
+    if args and args[0] in COMMANDS.groups:
+        return COMMANDS.run_group(args[0], args[1:])
+    return COMMANDS.main(args)
+
+
 if __name__ == "__main__":
-    raise SystemExit(COMMANDS.main())
+    raise SystemExit(main())
