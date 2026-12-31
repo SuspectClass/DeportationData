@@ -68,7 +68,7 @@ Run these from the main checkout, then work in the new folder. A worktree shares
 When asked to set up your worktree for VS Code, do the setup steps above, then in the worktree:
 
 1. `poetry run poe vscode`
-2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run python -m deportation.cli materialize --report <report id>`. It refuses, and changes nothing, when the file exists.
+2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run poe materialize --report <report id>`. It refuses, and changes nothing, when the file exists.
 
 Then tell the user what is left to do in VS Code: install the extensions `poe vscode` printed, open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
 

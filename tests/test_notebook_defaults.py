@@ -5,6 +5,7 @@ project does not have. These build a small project in a temporary folder.
 """
 import pytest
 
+from deportation.commands import main
 from deportation.config import load_report
 from deportation.runner import ProjectRunner
 
@@ -62,15 +63,10 @@ def test_defaults_left_as_none_are_not_checked(project):
     check(project)
 
 
-def test_materialize_writes_beside_the_reports_own_source(project, monkeypatch):
+def test_materialize_writes_beside_the_reports_own_source(project):
     """Not to one fixed name: a second report's copy would take the first's, and `jupytext --sync` would then
     write it over the first notebook's source."""
-    import sys
-
-    from deportation import cli
-
     parameters(project, 'REPORT_ID = "second"')
-    monkeypatch.setattr(sys, "argv", ["notebook-project", "--project-root", str(project), "materialize", "--report", "second"])
-    assert cli.main() == 0
+    assert main(["materialize", "--project-root", str(project), "--report", "second"]) == 0
     assert (project / "second.ipynb").is_file()
     assert not (project / "notebooks").exists()

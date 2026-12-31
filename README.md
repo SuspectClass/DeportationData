@@ -193,29 +193,28 @@ The tracked sources of truth are [`pax_report.py`](pax_report.py),
 [`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py), and
 [`ice_detainer_responses_oakland_vs_washtenaw_report.py`](ice_detainer_responses_oakland_vs_washtenaw_report.py), in Jupytext percent
 format. Their paired `.ipynb` files are local working copies ignored by Git.
-Create or refresh them after a clean checkout with:
+Create any that are missing after a clean checkout (an existing copy is kept) with:
 
 ```bash
-poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py ice_detainer_responses_oakland_vs_washtenaw_report.py
+poetry run poe materialize
 ```
 
 If you edit cells in the notebook UI, sync the changes back to the corresponding
 tracked text source before committing:
 
 ```bash
-poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py ice_detainer_responses_oakland_vs_washtenaw_report.py
+poetry run poe sync
 ```
+
+Both cover every report; `--report <id>` picks one.
 
 ### 3. Launch Jupyter
 ```bash
-poetry run jupyter lab
-# or:
-poetry run jupyter notebook pax_report.ipynb
-# or:
-poetry run jupyter notebook oakland_cafe_report.ipynb
-# or:
-poetry run jupyter notebook macomb_county_report.ipynb
+poetry run poe notebook
+# or one report:
+poetry run poe notebook --report analysis-cafe
 ```
+This opens the working copies in JupyterLab, creating any that are missing.
 Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### Using VS Code

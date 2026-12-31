@@ -19,7 +19,7 @@ from tests.publication_helpers import CONFIG, OFFICIAL, make_folder, project, ru
 
 SOURCE = Path(__file__).resolve().parents[1] / "deportation"
 # every module of this project that can open a location, or is run to do so
-ENTRY_POINTS = ("cli", "commands", "guide_reproduce", "publishing", "runner")
+ENTRY_POINTS = ("commands", "guide_reproduce", "publishing", "runner")
 
 
 @pytest.mark.parametrize("module", ENTRY_POINTS)
