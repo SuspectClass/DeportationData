@@ -12,7 +12,7 @@ from .config import Report, effective_parameters, load_report, load_reports, loc
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from civic_notebook_tools.provenance.run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
 from civic_notebook_tools.provenance.seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
-from .snapshot_adapter import SnapshotAdapter
+from .project_snapshot import ProjectSnapshotAdapter
 from civic_notebook_tools.storage.guide import PARAMETER, guide_publication
 
 
@@ -112,7 +112,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         raise ValueError("Output directory and input directory must not contain each other")
     if not (root / config).resolve().is_relative_to(root):
         raise ValueError("Report config must be inside the project root")
-    adapter = SnapshotAdapter(root, config, report_id)
+    adapter = ProjectSnapshotAdapter(root, config, report_id)
     adapter.configure_input_dir(inputs)
     adapter.timeout, adapter.skip_git, adapter.check_lock = timeout, skip_git, check_lock
     adapter.log_output = False  # a single run reports progress, not the notebook's printed output

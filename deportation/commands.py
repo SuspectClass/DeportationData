@@ -1,5 +1,5 @@
-"""The command groups this project takes from the library: `snapshot` (`poe snapshot`), and `publications` and
-`data`, which `project_cli.py` runs, and `gdrive-login` with `gdrive-token`.
+"""The command groups this project takes from the library: `snapshot` (`poe snapshot`); `publications`, `data` and the
+compare, reproduce and publish commands, which `project_cli.py` runs; and `gdrive-login` with `gdrive-token`.
 
 Change a command by overriding it in the group's subclass here.
 """
@@ -9,6 +9,7 @@ import sys
 from civic_notebook_tools.commands.command_line import CommandLine
 from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
 from civic_notebook_tools.provenance.run_manifest import read_manifest
+from civic_notebook_tools.reproduction.commands import ReproductionCommands
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands, default_source
 from civic_notebook_tools.storage.data_cli import DataCommands
@@ -40,9 +41,14 @@ class ProjectData(DataCommands):
         return super().run_push(args, location, project_root, replace(entry, input_sources=None), data_dir, exports)
 
 
+class ProjectReproduction(ReproductionCommands):
+    adapter_class = ProjectSnapshotAdapter
+
+
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = ProjectData(PUBLISHING)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING)])
+REPRODUCTION = ProjectReproduction(PUBLISHING, publications=PUBLICATIONS, data=DATA)
+COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
 
 
 def snapshot(argv: list[str] | None = None) -> int:
@@ -52,7 +58,7 @@ def snapshot(argv: list[str] | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     """`GROUP ...` runs one group as a program named after it, so its usage line starts with that name."""
     args = sys.argv[1:] if argv is None else argv
-    if args and args[0] in COMMANDS.groups:
+    if args and args[0] in COMMANDS.commands:
         return COMMANDS.run_group(args[0], args[1:])
     return COMMANDS.main(args)
 

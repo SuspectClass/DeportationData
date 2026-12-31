@@ -140,7 +140,7 @@ def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_pat
     pulled = tmp_path / "pulled"
     checkout.run("publications", "pull", "--from", "official", "--to", str(pulled))
     checkout.run("compare-exports", str(pulled), str(checkout.exports / REPORT))
-    output = checkout.run("reproduce", "run", str(pulled))
+    output = checkout.run("reproduce", str(pulled))
     assert "Downloading the input data the publication names" in output
     assert "identical" in output
 
