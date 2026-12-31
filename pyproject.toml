@@ -14,7 +14,7 @@ dependencies = [
     "scipy>=1.15.0,<1.18.0; python_version < '3.12'",
     "scipy>=1.18.0,<2.0.0; python_version >= '3.12'",
     "tqdm>=4.67.0,<5.0.0",
-    "civic-notebook-tools[authoring,notebooks,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@f18a6b661b48bc51bf0d9a0335b295dd4c51f443",
+    "civic-notebook-tools[authoring,export,notebooks,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@56a63f8e4607d20c88a566a0ca04875574c9c7c8",
 ]
 
 [project.scripts]
