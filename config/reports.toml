@@ -37,6 +37,16 @@ output_root = "../exports"
 required_templates = []
 guide_location = "macomb"  # the location (in reports.local.toml) whose publication the guide's reproduce command names
 
+[reports.analysis-novi]
+source = "novi_report.py"
+slug = "Novi_ICE_Detentions"
+title = "Novi ICE Detentions"
+guide_sections = ["introduction", "detentions", "police-custody"]
+input_root = ".."
+output_root = "../exports"
+required_templates = []
+input_sources = "data/input_sources.csv"  # every input the run reads must have a row here
+
 # The production publication locations, by name, with the report each holds and the location that holds its input data
 # (`poe data push`). Only names go here: each location's Drive folder (`url = "gdrive:<folder id>"`) is in the untracked
 # config/reports.local.toml, which must define all of them; test locations are local too. A report's guide names its location
