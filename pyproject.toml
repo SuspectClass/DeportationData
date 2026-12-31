@@ -14,7 +14,7 @@ dependencies = [
     "scipy>=1.15.0,<1.18.0; python_version < '3.12'",
     "scipy>=1.18.0,<2.0.0; python_version >= '3.12'",
     "tqdm>=4.67.0,<5.0.0",
-    "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@4a48a3ade55e14583f4ccf540b5da8087de1d9ad",
+    "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@1cf6d43a5b6e1264fba93f0402175d3803f948ac",
 ]
 
 [project.scripts]
@@ -83,39 +83,39 @@ cmd = "python -m deportation.generate_mi_detainer_agencies"
 help = "Show how regenerating mi_detainer_agencies.csv would change it (--write replaces it)."
 
 [tool.poe.tasks.execute]
-cmd = "python -m deportation.project_cli execute"
-help = "Run one report into its sealed folder <output_root>/<report id>/ (needs --report; options: --output-root, --input-root, --parameters)."
+cmd = "python -m deportation.commands execute"
+help = "Run every report (or one with --report) into its sealed folder <output_root>/<report id>/ (options: --output-root, --input-root, --parameters)."
 
 [tool.poe.tasks.clean-exports]
-cmd = "python -m deportation.project_cli clean-exports"
+cmd = "python -m deportation.commands clean-exports"
 help = "Delete one report's output directory (needs --report; it removes that folder entirely)."
 
 [tool.poe.tasks.publications]
-cmd = "python -m deportation.project_cli publications"
+cmd = "python -m deportation.commands publications"
 help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)."
 
 [tool.poe.tasks.build-and-publish]
-cmd = "python -m deportation.project_cli build-and-publish"
-help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]."
+cmd = "python -m deportation.commands build-and-publish"
+help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--output-root DIR] [--dry-run] [--yes]."
 
 [tool.poe.tasks.reproduce-published]
-cmd = "python -m deportation.project_cli reproduce-published"
+cmd = "python -m deportation.commands reproduce-published"
 help = "Pull a publication (--from LOCATION), rerun its report from this checkout and compare; never moves the checkout (--dir, --keep)."
 
 [tool.poe.tasks.data]
-cmd = "python -m deportation.project_cli data"
+cmd = "python -m deportation.commands data"
 help = "Publish or fetch the data a run read: data push|pull (--help). Not used: this project does not publish its inputs."
 
 [tool.poe.tasks.reproduce]
-cmd = "python -m deportation.project_cli reproduce"
+cmd = "python -m deportation.commands reproduce"
 help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force]."
 
 [tool.poe.tasks.checkout-run]
-cmd = "python -m deportation.project_cli checkout-run"
+cmd = "python -m deportation.commands checkout-run"
 help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE."
 
 [tool.poe.tasks.compare-exports]
-cmd = "python -m deportation.project_cli compare-exports"
+cmd = "python -m deportation.commands compare-exports"
 help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]."
 
 [tool.poe.tasks.gdrive-login]

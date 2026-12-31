@@ -1,7 +1,7 @@
 """The publishing commands, run for real on a synthetic report that publishes to local folders.
 
 Snapshots do not exercise publishing, so this is what says a change to it still works: each step goes
-through `deportation.project_cli`, as its poe task does, in its own process, in a throwaway Git checkout
+through `deportation.commands`, as its poe task does, in its own process, in a throwaway Git checkout
 holding this project's package. It writes only to the temporary directory, and its processes cannot look
 up other hosts (a push otherwise asks GitHub whether the reproduce script can be fetched).
 """
@@ -119,7 +119,7 @@ class Checkout:
         (self.root / name).write_text(text)
 
     def run(self, *args: str, status: int = 0) -> str:
-        done = subprocess.run([sys.executable, "-m", "deportation.project_cli", *args], cwd=self.root,
+        done = subprocess.run([sys.executable, "-m", "deportation.commands", *args], cwd=self.root,
                               env=self.environment, capture_output=True, text=True, timeout=600)
         output = done.stdout + done.stderr
         assert done.returncode == status, f"{' '.join(args)} exited {done.returncode}:\n{output[-4000:]}"

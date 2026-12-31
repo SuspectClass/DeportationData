@@ -502,7 +502,11 @@ poetry run poe compare-exports <an earlier sealed folder>              # compare
 
 Read before running it:
 
-- `--report` is required (`execute` and `clean-exports` refuse without it).
+- Without `--report`, `execute` runs every report, each replacing the files of its own exports folder.
+  `clean-exports` deletes, so it refuses without `--report`.
+- `--output-root DIR` writes to `DIR/<report id>/`; `build-and-publish` takes it too, and then builds and publishes
+  from there, leaving `exports/` alone. `--input-root`, `--parameters`, `--no-git`, `--no-lock-check` and
+  `--timeout` are described by `poe execute --help`.
 - The git working tree must be clean (anything modified, staged or untracked and not ignored makes the run
   `unclean`, and a published run must be clean), and the installed packages must match `poetry.lock` (`poetry sync`).
 - The folder should be empty: files the run did not write (older exports, a Word `~$` lock file) make its status
