@@ -15,11 +15,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from deportation.storage import LocalStorage, publish
-from deportation.storage.base import sha256_hex
-from deportation.storage.bootstrap import REPOSITORY
-from deportation.storage.data import plan_data, publish_data
-from tests.test_storage_publication import make_folder
+from civic_notebook_tools.storage import LocalStorage, publish
+from civic_notebook_tools.storage.base import sha256_hex
+from deportation.publishing import REPOSITORY
+from civic_notebook_tools.storage.data import plan_data, publish_data
+from tests.publication_helpers import make_folder
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "bootstrap.py"
 spec = importlib.util.spec_from_file_location("bootstrap_script", SCRIPT)
@@ -338,7 +338,7 @@ def test_a_publication_whose_data_has_no_download_address_says_what_to_do(world,
 
 
 def test_the_script_and_the_tool_agree_about_where_the_code_lives():
-    from deportation.storage.publication import SCHEMA
+    from civic_notebook_tools.storage.publication import SCHEMA
 
     assert bootstrap_script.REPOSITORY == f"https://github.com/{REPOSITORY}.git"
     assert bootstrap_script.SCHEMA == SCHEMA

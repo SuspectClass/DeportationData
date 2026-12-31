@@ -10,8 +10,8 @@ import tempfile
 from . import labels
 from .config import load_report
 from civic_notebook_tools.project.ignore_patterns import matches_ignore_patterns
-from .storage.base import StorageError
-from .storage.guide import PARAMETER
+from civic_notebook_tools.storage.base import StorageError
+from civic_notebook_tools.storage.guide import PARAMETER
 from .runner import clean_exports, commit_summary, execute, materialize
 
 

@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from deportation import compare, reproduce, runner, snapshot_adapter
+from deportation import compare, reproduce, runner
 from deportation.project_cli import ADAPTER_MODULES, COMMANDS, main, project_adapter
 from deportation.project_snapshot import ProjectSnapshotAdapter
 from deportation.snapshot_adapter import SnapshotAdapter
@@ -36,11 +36,9 @@ def run_report(root, output="exports", extra=()):
 
 def test_the_adapter_is_swapped_in_every_module_that_builds_one_and_put_back():
     assert {module.__name__ for module in ADAPTER_MODULES} == {
-        "deportation.runner", "deportation.reproduce", "deportation.compare", "deportation.snapshot_adapter"}
+        "deportation.runner", "deportation.reproduce", "deportation.compare"}
     with project_adapter():
         assert all(module.SnapshotAdapter is ProjectSnapshotAdapter for module in ADAPTER_MODULES)
-        from deportation.snapshot_adapter import SnapshotAdapter as late  # what storage/data_cli.py does inside main
-        assert late is ProjectSnapshotAdapter
     assert all(module.SnapshotAdapter is SnapshotAdapter for module in ADAPTER_MODULES)
 
 
@@ -49,7 +47,6 @@ def test_the_adapter_is_put_back_when_the_command_fails():
         with project_adapter():
             raise RuntimeError("boom")
     assert runner.SnapshotAdapter is SnapshotAdapter is reproduce.SnapshotAdapter is compare.SnapshotAdapter
-    assert snapshot_adapter.SnapshotAdapter is SnapshotAdapter
 
 
 def test_the_commands_run_with_the_project_adapter(monkeypatch):
