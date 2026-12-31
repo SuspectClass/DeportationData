@@ -37,7 +37,7 @@ def layout(tmp_path, monkeypatch):
     def stop(*args, **kwargs):
         raise PastTheCheck
 
-    monkeypatch.setattr(runner, "SnapshotAdapter", stop)
+    monkeypatch.setattr(runner, "ProjectSnapshotAdapter", stop)
     return data, project
 
 

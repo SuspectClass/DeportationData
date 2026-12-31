@@ -1,4 +1,4 @@
-"""The project wrapper around the template's runner, compare, reproduce and publish commands, on the fake project.
+"""The project wrapper around the runner and the library's compare, reproduce and publish commands, on the fake project.
 
 Notebook execution is faked by the `project` fixture of `test_project_snapshot` (no real data, no network).
 """
@@ -7,10 +7,10 @@ import subprocess
 
 import pytest
 
-from deportation import compare, reproduce, runner
-from deportation.project_cli import ADAPTER_MODULES, COMMANDS, main, project_adapter
+from deportation import runner
+from deportation.commands import REPRODUCTION
+from deportation.project_cli import COMMANDS, main
 from deportation.project_snapshot import ProjectSnapshotAdapter
-from deportation.snapshot_adapter import SnapshotAdapter
 from tests.test_project_snapshot import GUIDE, project  # noqa: F401  (the fixture)
 
 
@@ -34,32 +34,9 @@ def run_report(root, output="exports", extra=()):
     return code, root / output / "analysis-fake"
 
 
-def test_the_adapter_is_swapped_in_every_module_that_builds_one_and_put_back():
-    assert {module.__name__ for module in ADAPTER_MODULES} == {
-        "deportation.runner", "deportation.reproduce", "deportation.compare"}
-    with project_adapter():
-        assert all(module.SnapshotAdapter is ProjectSnapshotAdapter for module in ADAPTER_MODULES)
-    assert all(module.SnapshotAdapter is SnapshotAdapter for module in ADAPTER_MODULES)
-
-
-def test_the_adapter_is_put_back_when_the_command_fails():
-    with pytest.raises(RuntimeError):
-        with project_adapter():
-            raise RuntimeError("boom")
-    assert runner.SnapshotAdapter is SnapshotAdapter is reproduce.SnapshotAdapter is compare.SnapshotAdapter
-
-
-def test_the_commands_run_with_the_project_adapter(monkeypatch):
-    seen = {}
-
-    def spy(*args, **kwargs):
-        seen["compare"], seen["runner"], seen["reproduce"] = compare.SnapshotAdapter, runner.SnapshotAdapter, reproduce.SnapshotAdapter
-        raise compare.CompareError("stop")
-
-    monkeypatch.setattr(compare, "compare_exports", spy)
-    assert main(["compare-exports", "--project-root", ".", "a", "b"]) == 2
-    assert set(seen.values()) == {ProjectSnapshotAdapter}
-    assert compare.SnapshotAdapter is SnapshotAdapter
+def test_the_runner_and_the_library_commands_use_the_project_adapter():
+    assert runner.ProjectSnapshotAdapter is ProjectSnapshotAdapter
+    assert REPRODUCTION.adapter_class is ProjectSnapshotAdapter
 
 
 @pytest.mark.parametrize("command", ["execute", "clean-exports"])
@@ -132,24 +109,24 @@ def test_reproduce_reruns_with_the_recorded_settings_and_compares(repo, capsys, 
     root, state = repo
     _, published = run_report(root, "out/published", ["--parameters", '{"VALUE": 41}'])
     capsys.readouterr()
-    monkeypatch.setattr("deportation.reproduce.require_locked_environment", lambda root: None)
-    assert main(["reproduce", "--project-root", str(root), "run", str(published)]) == 0
+    monkeypatch.setattr("civic_notebook_tools.reproduction.reproduce.require_locked_environment", lambda root: None)
+    assert main(["reproduce", "--project-root", str(root), str(published)]) == 0
     output = capsys.readouterr().out
     assert "Rerunning with the run's settings: {" in output and "'VALUE': 41" in output
     assert "identical" in output.rstrip().splitlines()[-1]
     assert "Removed the rerun" in output  # a temporary folder, deleted after an identical result
     state["count"] = 2  # the code no longer gives the published answer
-    assert main(["reproduce", "--project-root", str(root), "run", str(published)]) == 1
+    assert main(["reproduce", "--project-root", str(root), str(published)]) == 1
     assert "different" in capsys.readouterr().out
 
 
 def test_reproduce_does_not_rerun_from_a_checkout_the_run_was_not_made_from(repo, capsys, monkeypatch):
     root, _ = repo
     _, published = run_report(root, "out/published")
-    monkeypatch.setattr("deportation.reproduce.require_locked_environment", lambda root: None)
+    monkeypatch.setattr("civic_notebook_tools.reproduction.reproduce.require_locked_environment", lambda root: None)
     (root / "fake_report.py").write_text("# changed\n")  # an uncommitted change
     capsys.readouterr()
-    assert main(["reproduce", "--project-root", str(root), "run", str(published)]) == 2
+    assert main(["reproduce", "--project-root", str(root), str(published)]) == 2
     assert "a rerun would prove nothing" in capsys.readouterr().err
     assert not (root / "exports/reproduced").exists()
 
@@ -214,10 +191,10 @@ def test_a_folder_is_a_rehearsal_and_help_is_not_blocked(located):
 # `build-and-publish` checks first, then cleans, runs and pushes.
 
 
-@pytest.mark.parametrize("command", ["build-and-publish", "reproduce-published"])
-def test_the_publish_commands_get_their_name_and_the_project_adapter(command, monkeypatch):
-    """The template's `publish_cli.main` picks the command from the first argument."""
+@pytest.mark.parametrize("command", ["compare-exports", "reproduce", "checkout-run", "build-and-publish",
+                                     "reproduce-published"])
+def test_the_library_commands_get_their_arguments(command, monkeypatch):
     seen = []
-    monkeypatch.setitem(COMMANDS, command, lambda argv: seen.append((argv, runner.SnapshotAdapter)) or 0)
+    monkeypatch.setattr(REPRODUCTION, "run_command", lambda name, argv: seen.append((name, argv)) or 0)
     assert main([command, "--to", "somewhere"]) == 0
-    assert seen == [([command, "--to", "somewhere"], ProjectSnapshotAdapter)]
+    assert seen == [(command, ["--to", "somewhere"])]

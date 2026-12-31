@@ -5,8 +5,8 @@ tests do not have.
 """
 import json
 
-from deportation.compare import compare_provenance, describe
-from deportation.reproduce import Facts, check_checkout, checkout_run
+from civic_notebook_tools.reproduction.compare import compare_provenance, describe
+from civic_notebook_tools.reproduction.reproduce import Facts, check_checkout, checkout_run
 
 UNKNOWN = {"commit": None, "clean": None, "changed_files": []}
 

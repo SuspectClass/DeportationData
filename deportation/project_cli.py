@@ -1,16 +1,14 @@
-"""This project's runner, compare, reproduce and publishing commands.
+"""This project's runner and publishing commands.
 
-The copied runner, compare and reproduce modules build the template's `SnapshotAdapter` by name. This project's
-reports name their guide files differently (`project_snapshot.ProjectSnapshotAdapter`), so for the duration of a
-command the name is replaced, in each module that builds one, and put back afterwards. The copied files are not
-edited for this. (`snapshot` needs none of this: `commands.py` gives it the project adapter.) `publications` and
-`data` are the library's command groups, as `commands.py` makes them.
+`execute` and `clean-exports` are the copied `cli.py`; the compare, reproduce, publish, `publications` and `data`
+commands are the library's, as `commands.py` makes them. This module adds what this project asks of them first: a
+report name where one is needed, and a location that holds that report.
 
     python -m deportation.project_cli execute --report analysis-macomb --output-root ../exports
     python -m deportation.project_cli clean-exports --report analysis-macomb
     python -m deportation.project_cli compare-exports BASELINE [CANDIDATE] [--review FILE]
-    python -m deportation.project_cli reproduce run BASELINE [--review FILE] [--force]
-    python -m deportation.project_cli reproduce checkout BASELINE
+    python -m deportation.project_cli reproduce BASELINE [--review FILE] [--force] [--input-root DIR] [--keep]
+    python -m deportation.project_cli checkout-run BASELINE
     python -m deportation.project_cli publications push|pull|list|verify|rollback|reserve ...
     python -m deportation.project_cli data push|pull ...
 
@@ -26,40 +24,19 @@ not checked.
 
     python -m deportation.project_cli build-and-publish --to oakland-test | --all
     python -m deportation.project_cli reproduce-published --from oakland-test [--dir DIR] [--keep]
-
-`build-and-publish` and `reproduce-published` are the template's `publish_cli`, run with the same adapter.
 """
 from __future__ import annotations
 
-import contextlib
 import sys
 import tomllib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 from civic_notebook_tools.storage.locations import local_overrides
 
-from . import cli, compare, publish_cli, reproduce, runner
-from .commands import DATA, PUBLICATIONS
+from . import cli
+from .commands import DATA, PUBLICATIONS, REPRODUCTION
 from .config import load_reports
-from .project_snapshot import ProjectSnapshotAdapter
-
-# Every module that builds a `SnapshotAdapter` by name: the three copied commands.
-ADAPTER_MODULES = (runner, reproduce, compare)
-
-
-@contextlib.contextmanager
-def project_adapter() -> Iterator[None]:
-    """Make the copied commands build `ProjectSnapshotAdapter` until the block ends."""
-    original = [getattr(module, "SnapshotAdapter") for module in ADAPTER_MODULES]
-    for module in ADAPTER_MODULES:
-        setattr(module, "SnapshotAdapter", ProjectSnapshotAdapter)
-    try:
-        yield
-    finally:
-        for module, adapter in zip(ADAPTER_MODULES, original):
-            setattr(module, "SnapshotAdapter", adapter)
-
 
 def option_value(argv: list[str], name: str) -> str | None:
     """The value given for `--name` (as `--name value` or `--name=value`), if any."""
@@ -145,18 +122,18 @@ def run_template_cli(argv: list[str]) -> int:
     return cli.main(argv)
 
 
+def reproduction(command: str) -> Callable[[list[str]], int]:
+    return lambda argv: REPRODUCTION.run_command(command, argv)
+
+
 COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "execute": run_template_cli,
     "clean-exports": run_template_cli,
-    "compare-exports": compare.main,
-    "reproduce": reproduce.main,
     "publications": PUBLICATIONS.main,
     "data": DATA.main,
-    "build-and-publish": publish_cli.main,
-    "reproduce-published": publish_cli.main,
+    **{command: reproduction(command) for command in REPRODUCTION.command_names},
 }
-SUBCOMMANDS = {"build-and-publish", "reproduce-published"}  # their module takes the command name first
-NEEDS_REPORT = {"execute", "clean-exports"}
+NEEDS_REPORT = {"execute", "clean-exports"}  # also subcommands of `cli`'s one command, which takes their name first
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,9 +150,7 @@ def main(argv: list[str] | None = None) -> int:
         if problem:
             print(f"error: {problem}", file=sys.stderr)
             return 2
-    with project_adapter():
-        # `execute` and `clean-exports` are subcommands of the template's one command
-        return COMMANDS[command]([command, *rest] if command in NEEDS_REPORT | SUBCOMMANDS else rest)
+    return COMMANDS[command]([command, *rest] if command in NEEDS_REPORT else rest)
 
 
 if __name__ == "__main__":
