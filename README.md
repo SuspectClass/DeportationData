@@ -501,7 +501,8 @@ Read before running it:
   `unclean`, and a published run must be clean), and the installed packages must match `poetry.lock` (`poetry sync`).
 - The folder should be empty: files the run did not write (older exports, a Word `~$` lock file) make its status
   `mixed`, which cannot be published. `clean-exports` deletes the whole report folder, including anything you made
-  by hand there, so do not run it casually over interactive work.
+  by hand there, so do not run it casually over interactive work. `build-and-publish` does not clear the folder
+  either: after such a file, run `clean-exports` by hand first.
 - Running the notebook interactively afterwards writes into the same folder and makes it `mixed` again; run
   `clean-exports` and `execute` again to get a `complete` folder.
 - A run records its settings, inputs, git state and a hash of every file; it reads the inputs in place. The run
@@ -537,9 +538,9 @@ push that wrote nothing all passed):
 
    `update` keeps one Drive folder, overwritten by each push, so there are no piles of copies. A command that names a
    location (`--to`, `--from`, `--at`) needs no `--report`: the report is read from the location, and a `--report`
-   that is given must agree. A location with no `report`, or one that holds another report, is refused before
-   anything is sent (`deportation/project_cli.py`). A folder given to `--to` (a rehearsal) is not checked and needs
-   `--report`.
+   that is given must agree. An `update` location with no `report`, or any location that holds another report, is
+   refused before anything is sent. A `new` location (a folder of dated snapshots) may leave `report` out. A folder
+   given to `--to` (a rehearsal) needs `--report`.
 
    Every file a push writes to a Drive location is locked against edits (Drive's lock icon), so opening a published
    file in Google Docs and typing in it cannot change it; a push or a rollback unlocks it
@@ -569,8 +570,9 @@ poetry run poe build-and-publish --to oakland-test
 ```
 
 It first checks what it can (the location, the Git tree, the Google packages and sign-in), so a mistake costs
-nothing. Then it deletes `exports/<report id>` and runs the report as a sealed run into it. Every later check is on
-unless you turn it off, and the first failure stops the rest:
+nothing. Then it runs the report as a sealed run into `exports/<report id>`. It deletes nothing first, so a file
+there that the run did not write makes the run `mixed` and stops it before publishing (`clean-exports` removes the
+folder). Every later check is on unless you turn it off, and the first failure stops the rest:
 
 | Step | What it does | Turn off with |
 | --- | --- | --- |
