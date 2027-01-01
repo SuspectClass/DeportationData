@@ -12,6 +12,7 @@ Jupyter notebooks and Python analysis tools for exploring administrative immigra
 - [Notebook Contents](#notebook-contents)
 - [Reusable Library (`deportation`)](#reusable-library-deportation)
 - [Spreadsheet Exports](#spreadsheet-exports)
+- [Shared library](#shared-library)
 - [Running Tests](#running-tests)
 - [References](#references)
 
@@ -672,6 +673,24 @@ writes its report-specific artifacts under `exports/analysis-cafe/`; the Macomb
 report writes to `exports/analysis-macomb/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
 [`EXPORTS.md`](EXPORTS.md).
+
+## Shared library
+
+Shared code comes from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). `pyproject.toml`
+names its `main` branch, and `poetry.lock` records the exact commit, so installs repeat and the library moves only when
+you ask. To take newer library code:
+
+```bash
+poetry update --lock civic-notebook-tools
+poetry sync --with storage   # leave out `--with storage` if you never publish
+```
+
+`poetry lock` alone keeps the locked commit. Then run `poetry run poe check`, compare a snapshot from before with one
+from after, and commit `pyproject.toml` and `poetry.lock`.
+
+To try library changes you have not committed, run `poetry run pip install -e ../CivicNotebookTools` with a path to
+your checkout; runs then refuse to seal, because the lockfile cannot say which library code ran, until `poetry sync`
+restores the locked one.
 
 ## Running Tests
 
