@@ -1,4 +1,4 @@
-"""Tests for the project adapter around the template's exporter (project-written)."""
+"""Tests for the project adapter around the library's exporter (project-written)."""
 
 import re
 import zipfile
@@ -79,7 +79,7 @@ def test_a_later_export_replaces_the_files_of_the_same_names(executed, upper, tm
     assert (destination / "notes.txt").read_text() == "mine"
 
 
-def test_the_template_exporters_checks_still_apply(executed, upper, tmp_path):
+def test_the_library_exporters_checks_still_apply(executed, upper, tmp_path):
     notebook = nbformat.read(executed, as_version=4)
     notebook.cells = [cell for cell in notebook.cells if cell.cell_type != "code" or not cell.outputs]
     with pytest.raises(ValueError, match="Missing required rendered content"):
@@ -113,3 +113,27 @@ def test_figures_keep_matplotlibs_software_text_chunk(executed, upper, tmp_path)
         data = (tmp_path / "out" / f"{name}.png").read_bytes()
         assert f"Software\x00Matplotlib version{matplotlib.__version__}, https://matplotlib.org/".encode() in data
         assert b"notebook-report" not in data
+
+
+def test_a_partial_export_from_a_session_uses_this_projects_layout(tmp_path, upper):
+    shell = InteractiveShell.instance()
+    path = tmp_path / "demo.ipynb"
+    cells = [nbformat.v4.new_markdown_cell("T", metadata={"tags": [f"markdown-template:{name}", "report_internal"]})
+             for name in ("intro", "later")]
+    cells += [nbformat.v4.new_code_cell(source, id=name) for name, source in
+              (("setup", SETUP), ("intro", "markdown('Hello', 'intro')"), ("later", "markdown('More', 'later')"))]
+    nbformat.write(nbformat.v4.new_notebook(cells=cells), path)
+    report = replace(upper, required_templates=["intro", "later"], guide_sections=[])
+    session = ProjectInteractiveReport(path, shell=shell)
+    try:
+        shell.run_cell(SETUP, cell_id="setup")
+        shell.run_cell("markdown('Hello', 'intro')", cell_id="intro")
+        with pytest.raises(ValueError, match="Cells not run"):
+            session.export(report, project_root=tmp_path, preview=False, guide_stem="Guide")
+        destination = session.export(report, project_root=tmp_path, allow_partial=True, preview=False)
+    finally:
+        session.close()
+    assert destination == tmp_path.resolve() / "exports" / report.id
+    text = (destination / "ANALYSIS-1.md").read_text(encoding="utf-8")
+    assert text.startswith("> **Partial preview, not a finished report.**") and "Hello" in text
+    assert (destination / "ANALYSIS-1.docx").is_file()

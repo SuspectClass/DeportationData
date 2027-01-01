@@ -5,7 +5,7 @@ import pytest
 
 from civic_notebook_tools.authoring import deferred_markdown
 from civic_notebook_tools.authoring.report_display import MIME, deferred_markdown as publish
-from deportation.report_export import export_notebook
+from civic_notebook_tools.export.report_export import export_notebook
 
 
 def export_report(path, destination, report):
