@@ -1,4 +1,4 @@
-"""The project wrapper around the runner and the library's compare, reproduce and publish commands, on the fake project.
+"""This project's run, compare, reproduce and publish commands, on the fake project.
 
 Notebook execution is faked by the `project` fixture of `test_project_snapshot` (no real data, no network).
 """
@@ -8,15 +8,14 @@ import subprocess
 import pytest
 
 from deportation import runner
-from deportation.commands import REPRODUCTION
-from deportation.project_cli import main
+from deportation.commands import COMMANDS, REPRODUCTION, main
 from deportation.project_snapshot import ProjectSnapshotAdapter
 from tests.test_project_snapshot import GUIDE, project  # noqa: F401  (the fixture)
 
 
 @pytest.fixture(autouse=True)
 def no_lock_check(monkeypatch):
-    monkeypatch.setattr("deportation.runner.require_locked_environment", lambda root: None)
+    monkeypatch.setattr("civic_notebook_tools.runner.runner.require_locked_environment", lambda root: None)
 
 
 @pytest.fixture
@@ -35,28 +34,9 @@ def run_report(root, output="exports", extra=()):
 
 
 def test_the_runner_and_the_library_commands_use_the_project_adapter():
-    assert runner.ProjectSnapshotAdapter is ProjectSnapshotAdapter
+    assert runner.ProjectRunner.adapter_class is ProjectSnapshotAdapter
+    assert COMMANDS.groups["execute"].runner_class is runner.ProjectRunner
     assert REPRODUCTION.adapter_class is ProjectSnapshotAdapter
-
-
-@pytest.mark.parametrize("command", ["execute", "clean-exports"])
-def test_a_command_that_needs_a_report_fails_clearly_without_one(command, project, capsys):  # noqa: F811
-    root, _ = project
-    assert main([command, "--project-root", str(root)]) == 2
-    error = capsys.readouterr().err
-    assert f"{command} needs --report <id> (analysis-fake)" in error
-    assert not (root / "exports").exists()
-
-
-def test_help_needs_no_report(capsys):
-    with pytest.raises(SystemExit) as stopped:
-        main(["execute", "--help"])
-    assert stopped.value.code == 0 and "--output-root" in capsys.readouterr().out
-
-
-def test_an_unknown_command_is_refused(capsys):
-    assert main(["frobnicate"]) == 2 and main([]) == 2
-    assert "usage: python -m deportation.project_cli" in capsys.readouterr().err
 
 
 def test_execute_seals_the_report_folder_with_the_projects_guide_names(project, capsys):  # noqa: F811
@@ -129,15 +109,3 @@ def test_reproduce_does_not_rerun_from_a_checkout_the_run_was_not_made_from(repo
     assert main(["reproduce", "--project-root", str(root), str(published)]) == 2
     assert "a rerun would prove nothing" in capsys.readouterr().err
     assert not (root / "exports/reproduced").exists()
-
-
-# `build-and-publish` checks first, then cleans, runs and pushes.
-
-
-@pytest.mark.parametrize("command", ["compare-exports", "reproduce", "checkout-run", "build-and-publish",
-                                     "reproduce-published"])
-def test_the_library_commands_get_their_arguments(command, monkeypatch):
-    seen = []
-    monkeypatch.setattr(REPRODUCTION, "run_command", lambda name, argv: seen.append((name, argv)) or 0)
-    assert main([command, "--to", "somewhere"]) == 0
-    assert seen == [(command, ["--to", "somewhere"])]

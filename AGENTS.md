@@ -30,7 +30,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 ## Project guidance
 
-- Keep report ID, parameters and required templates aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs. Name a figure or table only where the notebook renders it.
+- Keep report ID, parameters and required templates aligned across `config/reports.toml`, notebook source, helpers, test expectations, and docs. Name a figure or table only where the notebook renders it.
 - Do not add a runtime dependency on sibling repositories or on the template. The one exception is
   [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools), pinned to a commit in `pyproject.toml`.
 - Keep wording and design decisions (layout, captions, titles, prose) in the notebook, and reusable, unit-testable logic in libraries. Where practical, keep reusable logic general, so it could be contributed back to the template.
@@ -118,7 +118,7 @@ Remove every worktree you create once you are done with it, using `poetry run po
 - To check a change that should not alter the output, commit it and run `poetry run poe snapshot repeat` (`--report <id>` for one report). Report every difference from the accepted baseline, blank-line-only ones included, and ask before accepting. The capture includes uncommitted edits, so start from a clean tree, and it can delete older captures (see cleanup above; `--no-cleanup` keeps them). Skip it for changes that cannot affect the output, such as docs, tests and plans. While still writing, it is enough to run `poe execute --report <id> --output-root <new folder>` before and after a change and compare the two report folders with `poe compare-exports <before> <after>`.
 - Compare the report content, tables, figures and every file the run wrote. Keep provenance differences distinct from analytical differences. Normalize only documented incidental variation; do not relax tolerances or exclusions to conceal a substantive regression.
 - Avoid raw DOCX ZIP-byte comparison. Use the configured content/structure checks and inspect layout for material export changes. Markdown is the primary narrative review surface.
-- Use focused unit tests for reusable logic and failure contracts, plus a fresh-kernel synthetic smoke run for execution/export. Keep private-data integration tests explicit. Do not duplicate a costly notebook run when an existing check already covers the same behavior.
+- Use focused unit tests for reusable logic and failure contracts, plus a snapshot comparison for execution/export. Keep private-data integration tests explicit. Do not duplicate a costly notebook run when an existing check already covers the same behavior.
 - `check-static` means Ruff/MyPy; `check` adds unit tests, without private inputs or an accepted snapshot. `check-full` adds `snapshot repeat` against the owner's accepted snapshot, which needs the local report inputs. Inspect actual task definitions before invoking them.
 - When you replace the example's data, validate your real input contract: update the checks to your required columns, types and expected counts, and run the project's documented checks against them.
 - Report actual checks and results, skipped checks and why, expected output changes, and remaining limitations. Never describe successful execution alone as proof that outputs are unchanged.

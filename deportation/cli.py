@@ -2,17 +2,11 @@
 # https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/2b60bbf413791487b421e2c86ce54b7eace69ef5/src/notebook_project/cli.py
 """Small CLI behind Poe tasks; paths resolve relative to --project-root."""
 import argparse
-import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
-from . import labels
 from .config import load_report
-from civic_notebook_tools.project.ignore_patterns import matches_ignore_patterns
-from civic_notebook_tools.storage.base import StorageError
-from civic_notebook_tools.storage.guide import PARAMETER
-from .runner import clean_exports, commit_summary, execute, materialize
+from .runner import materialize
 
 
 def hygiene(root: Path) -> None:
@@ -44,69 +38,20 @@ def versions() -> dict[str, str]:
     return found
 
 
-def smoke(root: Path) -> Path:
-    # Outputs go to a throwaway directory so a check does not touch your real exports. No publication is looked up
-    # (the guide's address is given as empty), so a developer's config/reports.local.toml cannot change the check.
-    with tempfile.TemporaryDirectory(prefix="notebook-smoke-") as scratch:
-        return _smoke(root, execute(root, output_root=Path(scratch), parameters={PARAMETER: ""}))
-
-
-def _smoke(root: Path, run: Path) -> Path:
-    import csv
-    manifest = json.loads((run / "manifest.json").read_text())
-    if manifest["status"] != "complete" or sorted(manifest["artifacts"]) != sorted(
-            str(path.relative_to(run)) for path in run.rglob("*")
-            if path.is_file() and path.name != "manifest.json" and not matches_ignore_patterns(path)):
-        raise AssertionError("A fresh run must be complete and list exactly the files it wrote")
-    with (run / "tables" / "election_summary.tsv").open() as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
-    if [(row["Participants"], row["Roster members"]) for row in rows] != [("45", "60"), ("40", "60")]:
-        raise AssertionError("Synthetic totals differ from independent fixture expectations")
-    markdown = (run / "synthetic-voting.md").read_text()
-    if "INTERNAL_DIAGNOSTIC" in markdown or "{roster_size" in markdown or "{focus_" in markdown:
-        raise AssertionError("Internal output or unresolved template leaked into report")
-    # The summary is calculated late but must sit before the first section that follows the introduction.
-    if not 0 <= markdown.find("**Summary.**") < markdown.find("The frozen roster contains"):
-        raise AssertionError("The deferred summary must appear in its slot, before the overview")
-    guide = (run / "synthetic-voting-data-and-methods.md").read_text()
-    if "## Input tables and validation" in markdown or "## Precinct calculations and Table 2" in markdown:
-        raise AssertionError("Guide details leaked into main report")
-    generated = ("Table `election_summary`:", "Artifact: `tables/precinct_summary.tsv`.", "* **`Participation (%)`**", "Unit: percent (0-100), one decimal.")
-    if any(text not in guide for text in generated) or "The roster has 60 rows" not in guide or "numerators sum to 40" not in guide or "{roster_size" in guide:
-        raise AssertionError("Guide calculations missing or unresolved")
-    if (run / "snapshot").exists():
-        raise AssertionError("Inputs and source are not copied into the run")
-    return run
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Explicit project root; defaults to invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
     summaries = {
-        "execute": "Run the example report in a fresh kernel and write its outputs to <output_root>/<report>/",
-        "clean-exports": "Delete the output directories of the configured reports (all, or one with --report)",
         "materialize": "Create the local .ipynb working copy from the tracked source (never overwrites)",
-        "smoke": "Run the synthetic report end to end and check its outputs",
         "hygiene": "Check that generated or private files are not tracked by Git",
         "versions": "Print the Python, package and tool versions a run depends on",
     }
     for command, summary in summaries.items():
         sub = commands.add_parser(command, help=summary, description=summary)
-        if command in {"execute", "materialize", "clean-exports"}:
-            sub.add_argument("--config", default="config/reports.toml")
-        if command in {"execute", "materialize"}:
-            sub.add_argument("--report", default="synthetic-voting")
-        if command == "clean-exports":
-            sub.add_argument("--report", help="Only this report (default: every configured report)")
-        if command == "execute":
-            sub.add_argument("--input-root", type=Path)
-            sub.add_argument("--output-root", type=Path, help="Where report directories go (default: the report's output_root, exports)")
-            sub.add_argument("--no-git", action="store_true", help="Do not record Git provenance (for a broken Git)")
-            sub.add_argument("--no-lock-check", action="store_true", help="Run even if the installed packages differ from poetry.lock")
-            sub.add_argument("--parameters", default="{}", help="JSON object of declared non-secret report parameters")
-            sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
+            sub.add_argument("--config", default="config/reports.toml")
+            sub.add_argument("--report", default="synthetic-voting")
             sub.add_argument("--destination", type=Path, help="Default: beside the report's source, as .ipynb")
     args = parser.parse_args(argv)
     root = args.project_root.resolve()
@@ -115,25 +60,11 @@ def main(argv: list[str] | None = None) -> int:
             hygiene(root)
         elif args.command == "versions":
             print("\n".join(f"{name}: {value}" for name, value in versions().items()))
-        elif args.command == "smoke":
-            print(smoke(root))
         elif args.command == "materialize":
             report = load_report(root, args.config, args.report)
             destination = root / (args.destination or Path(report.source).with_suffix(".ipynb"))
             materialize(root / report.source, destination)
             print(destination)
-        elif args.command == "execute":
-            exports = execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
-                              output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,
-                              skip_git=args.no_git, check_lock=not args.no_lock_check)
-            print("\nRun successful")
-            labels.show(("Commit", commit_summary(exports)), ("Exports", exports))
-        elif args.command == "clean-exports":
-            removed = clean_exports(root, config=args.config, report_id=args.report)
-            print("\n".join(f"Removed {path}" for path in removed) or "Nothing to remove.")
-    except StorageError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 2
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2

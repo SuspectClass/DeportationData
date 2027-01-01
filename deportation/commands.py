@@ -1,5 +1,6 @@
-"""The command groups this project takes from the library: `snapshot` (`poe snapshot`); `publications`, `data` and the
-compare, reproduce and publish commands, which `project_cli.py` runs; and `gdrive-login` with `gdrive-token`.
+"""The command groups this project takes from the library: `snapshot`, `publications` and `data`, each the poe task of
+the same name; `execute` and `clean-exports`; `compare-exports`, `reproduce`, `checkout-run`, `build-and-publish` and
+`reproduce-published`; and `gdrive-login` with `gdrive-token`.
 
 Change a command by overriding it in the group's subclass here.
 """
@@ -10,6 +11,7 @@ from civic_notebook_tools.commands.command_line import CommandLine
 from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
 from civic_notebook_tools.provenance.run_manifest import read_manifest
 from civic_notebook_tools.reproduction.commands import ReproductionCommands
+from civic_notebook_tools.runner.commands import RunCommands
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands, default_source
 from civic_notebook_tools.storage.data_cli import DataCommands
@@ -18,6 +20,7 @@ from civic_notebook_tools.storage.publication import PublishError
 from .config import SOURCES_FILE
 from .project_snapshot import ProjectSnapshotAdapter
 from .publishing import PUBLISHING
+from .runner import ProjectRunner
 
 
 class ProjectSnapshot(SnapshotCommands):
@@ -41,6 +44,10 @@ class ProjectData(DataCommands):
         return super().run_push(args, location, project_root, replace(entry, input_sources=None), data_dir, exports)
 
 
+class ProjectRun(RunCommands):
+    runner_class = ProjectRunner
+
+
 class ProjectReproduction(ReproductionCommands):
     adapter_class = ProjectSnapshotAdapter
 
@@ -48,7 +55,7 @@ class ProjectReproduction(ReproductionCommands):
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = ProjectData(PUBLISHING)
 REPRODUCTION = ProjectReproduction(PUBLISHING, publications=PUBLICATIONS, data=DATA)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
+COMMANDS = CommandLine([ProjectSnapshot(), ProjectRun(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
 
 
 def snapshot(argv: list[str] | None = None) -> int:
