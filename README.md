@@ -12,6 +12,7 @@ Jupyter notebooks and Python analysis tools for exploring administrative immigra
 - [Notebook Contents](#notebook-contents)
 - [Reusable Library (`deportation`)](#reusable-library-deportation)
 - [Spreadsheet Exports](#spreadsheet-exports)
+- [Shared library](#shared-library)
 - [Running Tests](#running-tests)
 - [References](#references)
 
@@ -193,29 +194,28 @@ The tracked sources of truth are [`pax_report.py`](pax_report.py),
 [`michigan_ice_detainer_responses_report.py`](michigan_ice_detainer_responses_report.py), and
 [`ice_detainer_responses_oakland_vs_washtenaw_report.py`](ice_detainer_responses_oakland_vs_washtenaw_report.py), in Jupytext percent
 format. Their paired `.ipynb` files are local working copies ignored by Git.
-Create or refresh them after a clean checkout with:
+Create any that are missing after a clean checkout (an existing copy is kept) with:
 
 ```bash
-poetry run jupytext --to ipynb pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py ice_detainer_responses_oakland_vs_washtenaw_report.py
+poetry run poe materialize
 ```
 
 If you edit cells in the notebook UI, sync the changes back to the corresponding
 tracked text source before committing:
 
 ```bash
-poetry run jupytext --sync pax_report.py oakland_cafe_report.py macomb_county_report.py michigan_ice_detainer_responses_report.py ice_detainer_responses_oakland_vs_washtenaw_report.py
+poetry run poe sync
 ```
+
+Both cover every report; `--report <id>` picks one.
 
 ### 3. Launch Jupyter
 ```bash
-poetry run jupyter lab
-# or:
-poetry run jupyter notebook pax_report.ipynb
-# or:
-poetry run jupyter notebook oakland_cafe_report.ipynb
-# or:
-poetry run jupyter notebook macomb_county_report.ipynb
+poetry run poe notebook
+# or one report:
+poetry run poe notebook --report analysis-cafe
 ```
+This opens the working copies in JupyterLab, creating any that are missing.
 Select the **`Python (DeportationData)`** kernel in your notebook runner.
 
 ### Using VS Code
@@ -293,8 +293,8 @@ restricted execution environments may need permission to create that socket.
     │   ├── lag.py                    # Same-stay county-jail-to-North-Lake intervals
     │   ├── population.py             # Daily population coverage and completeness audits
     │   ├── pax.py                    # Pax Questions facility cohorts and paths
-    │   ├── baseline_runner.py        # Template notebook capture and comparison workflow
-    │   └── project_snapshot.py       # The `snapshot` command with this project's adapter
+    │   ├── commands.py               # The `snapshot` command, from CivicNotebookTools
+    │   └── project_snapshot.py       # This project's snapshot adapter
     └── tests/
         └── test_deportation.py       # Pytest unit test suite
 ```
@@ -502,12 +502,17 @@ poetry run poe compare-exports <an earlier sealed folder>              # compare
 
 Read before running it:
 
-- `--report` is required (`execute` and `clean-exports` refuse without it).
+- Without `--report`, `execute` runs every report, each replacing the files of its own exports folder.
+  `clean-exports` deletes, so it refuses without `--report`.
+- `--output-root DIR` writes to `DIR/<report id>/`; `build-and-publish` takes it too, and then builds and publishes
+  from there, leaving `exports/` alone. `--input-root`, `--parameters`, `--no-git`, `--no-lock-check` and
+  `--timeout` are described by `poe execute --help`.
 - The git working tree must be clean (anything modified, staged or untracked and not ignored makes the run
   `unclean`, and a published run must be clean), and the installed packages must match `poetry.lock` (`poetry sync`).
 - The folder should be empty: files the run did not write (older exports, a Word `~$` lock file) make its status
   `mixed`, which cannot be published. `clean-exports` deletes the whole report folder, including anything you made
-  by hand there, so do not run it casually over interactive work.
+  by hand there, so do not run it casually over interactive work. `build-and-publish` does not clear the folder
+  either: after such a file, run `clean-exports` by hand first.
 - Running the notebook interactively afterwards writes into the same folder and makes it `mixed` again; run
   `clean-exports` and `execute` again to get a `complete` folder.
 - A run records its settings, inputs, git state and a hash of every file; it reads the inputs in place. The run
@@ -543,9 +548,9 @@ push that wrote nothing all passed):
 
    `update` keeps one Drive folder, overwritten by each push, so there are no piles of copies. A command that names a
    location (`--to`, `--from`, `--at`) needs no `--report`: the report is read from the location, and a `--report`
-   that is given must agree. A location with no `report`, or one that holds another report, is refused before
-   anything is sent (`deportation/project_cli.py`). A folder given to `--to` (a rehearsal) is not checked and needs
-   `--report`.
+   that is given must agree. An `update` location with no `report`, or any location that holds another report, is
+   refused before anything is sent. A `new` location (a folder of dated snapshots) may leave `report` out. A folder
+   given to `--to` (a rehearsal) needs `--report`.
 
    Every file a push writes to a Drive location is locked against edits (Drive's lock icon), so opening a published
    file in Google Docs and typing in it cannot change it; a push or a rollback unlocks it
@@ -575,8 +580,9 @@ poetry run poe build-and-publish --to oakland-test
 ```
 
 It first checks what it can (the location, the Git tree, the Google packages and sign-in), so a mistake costs
-nothing. Then it deletes `exports/<report id>` and runs the report as a sealed run into it. Every later check is on
-unless you turn it off, and the first failure stops the rest:
+nothing. Then it runs the report as a sealed run into `exports/<report id>`. It deletes nothing first, so a file
+there that the run did not write makes the run `mixed` and stops it before publishing (`clean-exports` removes the
+folder). Every later check is on unless you turn it off, and the first failure stops the rest:
 
 | Step | What it does | Turn off with |
 | --- | --- | --- |
@@ -667,6 +673,24 @@ writes its report-specific artifacts under `exports/analysis-cafe/`; the Macomb
 report writes to `exports/analysis-macomb/`. The
 file descriptions, row grains, column conventions, and duplicate rules are in
 [`EXPORTS.md`](EXPORTS.md).
+
+## Shared library
+
+Shared code comes from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). `pyproject.toml`
+names its `main` branch, and `poetry.lock` records the exact commit, so installs repeat and the library moves only when
+you ask. To take newer library code:
+
+```bash
+poetry update --lock civic-notebook-tools
+poetry sync --with storage   # leave out `--with storage` if you never publish
+```
+
+`poetry lock` alone keeps the locked commit. Then run `poetry run poe check`, compare a snapshot from before with one
+from after, and commit `pyproject.toml` and `poetry.lock`.
+
+To try library changes you have not committed, run `poetry run pip install -e ../CivicNotebookTools` with a path to
+your checkout; runs then refuse to seal, because the lockfile cannot say which library code ran, until `poetry sync`
+restores the locked one.
 
 ## Running Tests
 

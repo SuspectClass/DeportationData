@@ -1,20 +1,10 @@
-"""`InputFiles` that also remembers which files were read, so a guide can say where each one came from."""
-from pathlib import Path
+"""The library's `InputFiles`, with this project's input sources table as the one a guide lists from."""
+from civic_notebook_tools.provenance.input_files import InputFiles
 
-from . import input_sources
-from .input_files import InputFiles
+from .config import SOURCES_FILE
 
 
 class ReadInputs(InputFiles):
-    def __init__(self, input_root, output_root=None):
-        super().__init__(input_root, output_root)
-        self.read: set[str] = set()
-
-    def files(self, *patterns: str) -> list[Path]:
-        found = super().files(*patterns)
-        self.read.update(path.relative_to(self.input_root).as_posix() for path in found)
-        return found
-
-    def sources_markdown(self) -> str:
-        """A Markdown list of the files read so far and where each came from (see `input_sources.markdown_list`)."""
-        return input_sources.markdown_list(self.input_root, sorted(self.read))
+    def sources_markdown(self, table: str = SOURCES_FILE) -> str:
+        """A Markdown list of the files read so far and where each came from."""
+        return super().sources_markdown(table)

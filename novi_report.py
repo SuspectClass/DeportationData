@@ -1,29 +1,17 @@
 # ---
 # jupyter:
 #   jupytext:
+#     cell_metadata_filter: tags
 #     formats: ipynb,py:percent
-#     notebook_metadata_filter: all
+#     notebook_metadata_filter: -kernelspec
 #     text_representation:
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
-#   kernelspec:
-#     display_name: .venv
-#     language: python
-#     name: python3
-#   language_info:
-#     codemirror_mode:
-#       name: ipython
-#       version: 3
-#     file_extension: .py
-#     mimetype: text/x-python
-#     name: python
-#     nbconvert_exporter: python
-#     pygments_lexer: ipython3
-#     version: 3.14.7
 # ---
 
+# %%
 
 # %% [markdown] tags=["report_internal"]
 # This notebook produces the combined Novi report and its supporting data sheets:
@@ -94,13 +82,13 @@ from deportation.config import (
     output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.figures import FigureManager
+from civic_notebook_tools.authoring.figures import FigureManager
 from deportation.guide_reproduce import reproduce_section
 from deportation.read_inputs import ReadInputs
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.report_display import emit, markdown
+from civic_notebook_tools.authoring.report_display import emit, markdown
 from deportation.report_figures import create_journey_sankey
-from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
+from civic_notebook_tools.authoring.report_templates import render_markdown_template, render_tagged_markdown_cells
 from deportation.analysis import (
     get_dataset_inventory,
     fmt_table,
@@ -2362,7 +2350,7 @@ for _sheet_name, _sheet in pd_handoff_tables.items():
 # %% tags=["novi_table_example"]
 # Small example of the metadata-aware Table interface.
 # The production builders will register each field beside its calculation.
-from deportation.table_metadata import Column, Table
+from civic_notebook_tools.authoring.table_metadata import Column, Table
 
 _example_table = Table(
     "novi_table_example",

@@ -6,7 +6,7 @@ which this project does not have yet.
 
 import pytest
 
-from deportation.kernel import local_address
+from civic_notebook_tools.snapshot.kernel import local_address
 
 
 @pytest.mark.parametrize("address", [("127.0.0.1", 5555), ("::1", 5555), ("localhost", 80), "/tmp/unix.sock"])

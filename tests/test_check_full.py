@@ -34,7 +34,7 @@ def test_help_prints_and_runs_no_step(ran, capsys):
 
 def test_the_check_runs_before_the_snapshot_repeat(ran):
     assert check_full.main([]) == 0
-    assert ran == [["check"], ["deportation.project_snapshot", "repeat"]]
+    assert ran == [["check"], ["snapshot", "repeat"]]
 
 
 def test_a_failed_check_stops_before_the_snapshot_repeat(ran, capsys):

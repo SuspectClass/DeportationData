@@ -67,11 +67,11 @@ from deportation.config import (
 )
 from deportation.db import get_default_con, query
 from deportation.guide_reproduce import reproduce_section
-from deportation.figures import FigureManager
+from civic_notebook_tools.authoring.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.report_adapter import ProjectInteractiveReport
-from deportation.report_display import emit, markdown
-from deportation.report_templates import render_markdown_template, render_tagged_markdown_cells
+from civic_notebook_tools.authoring.report_display import emit, markdown
+from civic_notebook_tools.authoring.report_templates import render_markdown_template, render_tagged_markdown_cells
 from deportation.maps import albers, arc, draw_states, label_point, load_state_outlines, project_point
 from deportation.report_figures import create_layered_sankey
 from deportation.analysis import fmt_table

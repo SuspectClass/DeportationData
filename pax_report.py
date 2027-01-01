@@ -78,13 +78,13 @@ from deportation.config import (
     output_directory,
 )
 from deportation.db import get_default_con, query
-from deportation.figures import FigureManager
+from civic_notebook_tools.authoring.figures import FigureManager
 from deportation.read_inputs import ReadInputs
 from deportation.guide_reproduce import reproduce_section
 from deportation.report_adapter import ProjectInteractiveReport
 from deportation.shared_text import DETAINER_SENTENCE, WHAT_IS_A_DETAINER, BOOKED_IS_NOT_DEPORTED_FAQ, OAKLAND_COUNTS_DIFFER_FAQ  # noqa: F401 (the report templates use these)
-from deportation.report_display import emit, markdown
-from deportation.report_templates import render_tagged_markdown_cells, render_markdown_template
+from civic_notebook_tools.authoring.report_display import emit, markdown
+from civic_notebook_tools.authoring.report_templates import render_tagged_markdown_cells, render_markdown_template
 from deportation.report_figures import create_journey_sankey
 from deportation.analysis import (
     get_dataset_inventory,
@@ -763,7 +763,7 @@ four_jail_admissions = (
 #
 #
 # Question 1 concerns Oakland County Jail. Questions 2, 4, and 5 cover selected facilities in Michigan’s detention network, with arrest origins potentially outside Michigan. These are facility-based analyses, not a comprehensive statewide arrest report; they do not inherit the shared Oakland city filter.
-
+#
 # Supporting data references, detailed methods, field definitions, and derivations are in the companion **Pax Data and Methods Guide**.
 
 # %%
@@ -823,7 +823,7 @@ print(
 # %% [markdown] tags=["markdown-template:pax-question-1-summary"]
 # **Finding.** The current extract contains **{q1_records:,} deduplicated ICE arrest records** at the recorded Oakland County Jail landmark, identifying **{q1_people:,} distinct people**; {q1_arrests_missing_person_id:,} records lack a person identifier.
 #
-
+#
 #
 # **Definition and limitation.**  The detention-stints source represents ICE detention facilities and does not provide a supported Oakland County Jail stint-start measure. Therefore these counts answer how many ICE arrest records begin at the jail; they should not be interpreted as a count of detention stays or stints beginning there, or as evidence that no such interactions occurred.
 
@@ -840,7 +840,7 @@ print(
 # {question_1_heading}
 #
 # **Spreadsheet check.** To verify the all-month arrest-record total, sum the monthly `arrest_records` rows while excluding the `ALL MONTHS` total row. The all-month `identified_people` value is a distinct-person count and should not be reconstructed by summing monthly distinct counts.
-
+#
 #
 # #### Selection and interpretation rules
 #
@@ -1257,14 +1257,14 @@ figman.render(fig, Q2_FIGURE_PATH.stem,
 # {question_2_heading}
 #
 # **Spreadsheet check.** To verify admission totals, sum the `admissions` rows in the displayed summaries, excluding any total row if one is added. The `people` columns are distinct-person counts and should be checked separately rather than added across jails.
-
+#
 #
 # #### Selection and interpretation rules
 #
 # A known non-Michigan state is classified as `out_of_state` even when the county lookup fails; `origin_county` remains unresolved in those rows.
 #
 # The compact chart keeps all admissions in the denominator and makes unresolved geography visible.
-
+#
 #
 # #### Selection and interpretation rules
 #
@@ -1611,9 +1611,9 @@ display(county_north_lake_lag.head(10))
 #
 # **Follow-up and denominator.** The latest event observed in the selected detention paths is **{q4_followup_end_text}**. Follow-up varies by admission date, and this date does not establish complete follow-up for every person. **{q4_eligible:,}** entries have at least 30 days of observable follow-up. **{q4_within30:,}** of those valid observations reached North Lake within 30 days. The analysis keeps **{q4_open:,}** open or right-censored records, **{q4_incomplete:,}** incomplete-follow-up records, and **{q4_closed:,}** closed records without a later North Lake stint separate. These categories explain why the 30-day result is conditional and should not be read as an arrival rate for every entry.
 #
-
 #
-
+#
+#
 #
 
 
@@ -1621,7 +1621,7 @@ display(county_north_lake_lag.head(10))
 # {question_4_heading}
 #
 # **Supporting data and spreadsheet check.** The data sheet `county_jail_north_lake_lags` contains one row per first qualifying county-jail visit per person and stay, including the dates, route type, follow-up status, and lag fields. First filter `in_main_period` to true for every cohort check. Count the remaining rows to verify admissions. To verify the observed-arrival total, count rows with `north_lake_entry_at` filled in; for the 30-day result, count rows where `eligible_for_30_day_followup` and `north_lake_within_30_days` are both true. The median entry-to-entry lag can be checked by taking the median of `entry_to_north_lake_days` after excluding blank values and rows where `valid_duration_observation` is false.
-
+#
 #
 # #### Selection and interpretation rules
 #
@@ -1850,8 +1850,8 @@ assert capacity_duplicate_facility_days == 0
 #
 # {q5_month_table}
 #
-
-
+#
+#
 # Missing facility-days are not evidence of zero population. The comparison does not establish that county-jail beds caused North Lake occupancy.
 
 # %%
@@ -1980,7 +1980,7 @@ figman.render(fig, Q5_FIGURE_PATH.stem,
 # {question_5_heading}
 #
 # **Spreadsheet check.** To reproduce the monthly average, average the daily `daily_pop` values for the relevant facility group within each month. To reproduce population-days, sum those daily values. To check the transition counts, sum the monthly `county_jail_entries` and `observed_north_lake_arrivals` rows; these are event counts from the separate recorded-stint analysis, not unique people.
-
+#
 #
 # #### Selection and interpretation rules
 #
@@ -1999,7 +1999,7 @@ markdown(q5_data_sheet_note, 'pax-question-5-data-sheet-note')
 # Register the Pax data sheets with the shared metadata-aware export boundary.
 # These schemas live here, beside the Pax calculations and report assembly, so
 # changes to a derived field require updating its analyst-facing documentation.
-from deportation.table_metadata import Column, Table
+from civic_notebook_tools.authoring.table_metadata import Column, Table
 import shutil
 import subprocess
 

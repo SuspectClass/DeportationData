@@ -1,6 +1,6 @@
-"""Project adapter around the template's exporter (`report_export.py`, `interactive_report.py`).
+"""Project adapter around the library's exporter (`civic_notebook_tools.export`).
 
-Project-owned; the template files it wraps are unmodified. It runs the template's exporter into a
+It runs the library's exporter into a
 temporary folder inside the destination, then lays the files out the way this project's reports
 always have been:
 
@@ -8,11 +8,11 @@ always have been:
 - the Markdown ends with exactly one newline;
 - the report files are named from the slug as given (`ANALYSIS-1.md`, upper case allowed);
 - the Data and Methods Guide keeps this project's file names (`guide_stem`), when one is given;
-- the PNG files keep matplotlib's own `Software` text (the template's figure manager sets it to
+- the PNG files keep matplotlib's own `Software` text (the library's figure manager sets it to
   `notebook-report`), so the pictures are byte for byte what this project's reports always had;
-- the `tables/` TSV files the template writes are left out (they are taken later).
+- the `tables/` TSV files the exporter writes are left out (they are taken later).
 
-The Word files are the template's, made from its Markdown (the same images and alt text; only the
+The Word files are the library's, made from its Markdown (the same images and alt text; only the
 link text differs from what is written here).
 """
 
@@ -31,11 +31,12 @@ from pathlib import Path
 
 import matplotlib
 import nbformat
+from civic_notebook_tools.authoring.report_display import MIME
+from civic_notebook_tools.export.interactive_report import InteractiveReport
+from civic_notebook_tools.export.report import DocumentReport
+from civic_notebook_tools.export.report_export import export_notebook
 
-from . import interactive_report
-from .config import Report
-from .report_display import MIME
-from .report_export import export_notebook
+from .config import Registry
 
 _MEDIA_LINK = re.compile(r"\]\(media/([^)/]+)\)")
 
@@ -75,11 +76,11 @@ def _replace(source: Path, target: Path) -> None:
     shutil.move(source, target)  # replaces an existing file of the same name
 
 
-def export_project_layout(notebook: nbformat.NotebookNode, destination: Path, report: Report, *,
+def export_project_layout(notebook: nbformat.NotebookNode, destination: Path, report: DocumentReport, *,
                           guide_stem: str | None = None, partial: bool = False) -> list[str]:
     """Write ``report``'s files from ``notebook`` into ``destination`` in this project's layout.
 
-    Same contract as the template's ``export_notebook`` (including what ``partial`` returns), plus
+    Same contract as the library's ``export_notebook`` (including what ``partial`` returns), plus
     ``guide_stem``: the file name, without extension, for the Data and Methods Guide instead of
     ``<slug>-data-and-methods``.
     """
@@ -101,36 +102,35 @@ def export_project_layout(notebook: nbformat.NotebookNode, destination: Path, re
     return missing
 
 
-@contextmanager
-def _template_exporter_replaced(guide_stem: str | None) -> Iterator[None]:
-    """Make the template's `InteractiveReport` call `export_project_layout` for the duration."""
-    original = interactive_report.export_notebook
+class ProjectInteractiveReport(InteractiveReport):
+    """The library's `InteractiveReport`, writing this project's file layout.
 
-    def export(notebook, destination, report, *, partial=False):
-        return export_project_layout(notebook, destination, report, guide_stem=guide_stem, partial=partial)
-
-    interactive_report.export_notebook = export
-    try:
-        yield
-    finally:
-        interactive_report.export_notebook = original
-
-
-class ProjectInteractiveReport(interactive_report.InteractiveReport):
-    """The template's `InteractiveReport`, writing this project's file layout.
-
-    Created the same way (its constructor is the template's). ``guide_stem`` is passed to
+    Created the same way (its constructor is the library's). ``guide_stem`` is passed to
     `write` and `export`, as for `export_project_layout`.
     """
 
-    def write(self, report: Report, destination, *, allow_partial: bool = False,
+    registry_class = Registry
+    _guide_stem: str | None = None  # the `guide_stem` of the `write` or `export` under way
+
+    def export_documents(self, notebook, destination: Path, report: DocumentReport, *, partial: bool) -> list[str]:
+        return export_project_layout(notebook, destination, report, guide_stem=self._guide_stem, partial=partial)
+
+    @contextmanager
+    def _guide_named(self, guide_stem: str | None) -> Iterator[None]:
+        self._guide_stem = guide_stem
+        try:
+            yield
+        finally:
+            self._guide_stem = None
+
+    def write(self, report: DocumentReport, destination, *, allow_partial: bool = False,
               guide_stem: str | None = None) -> list[str]:
-        with _template_exporter_replaced(guide_stem):
+        with self._guide_named(guide_stem):
             return super().write(report, destination, allow_partial=allow_partial)
 
-    def export(self, report: Report, *, project_root, allow_partial: bool = False, preview: bool = True,
+    def export(self, report: DocumentReport, *, project_root, allow_partial: bool = False, preview: bool = True,
                guide_stem: str | None = None) -> Path:
-        with _template_exporter_replaced(guide_stem):
+        with self._guide_named(guide_stem):
             return super().export(report, project_root=project_root, allow_partial=allow_partial, preview=preview)
 
 

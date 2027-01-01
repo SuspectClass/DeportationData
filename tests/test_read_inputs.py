@@ -1,5 +1,5 @@
 """`ReadInputs`: `InputFiles` that remembers what was read, for the guide's list of inputs."""
-from deportation.input_sources import COLUMNS
+from civic_notebook_tools.provenance.input_sources import COLUMNS
 from deportation.read_inputs import ReadInputs
 
 

@@ -4,6 +4,8 @@ Utilities, configurations, and analytical tools for exploring ICE enforcement,
 arrest, detainer, and detention data.
 """
 
+# Every command and notebook imports this package first, so Google Drive locations work in all of them.
+from deportation import publishing  # noqa: F401  (enables Google Drive)
 from deportation.config import (
     BASE_DIR,
     CODE_DIR,

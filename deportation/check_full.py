@@ -9,7 +9,7 @@ import sys
 
 STEPS = (
     ("check", [sys.executable, "-m", "poethepoet", "check"]),
-    ("snapshot repeat", [sys.executable, "-m", "deportation.project_snapshot", "repeat"]),
+    ("snapshot repeat", [sys.executable, "-m", "deportation.commands", "snapshot", "repeat"]),
 )
 
 

@@ -35,6 +35,11 @@ def test_the_registry_lists_the_reports_whose_notebooks_are_tracked():
         assert (ROOT / report.source).is_file()
 
 
+def test_every_report_checks_where_its_inputs_came_from():
+    """The setting is per report, so a new report without it would run unchecked."""
+    assert {report.input_sources for report in load_reports(ROOT)} == {"data/input_sources.csv"}
+
+
 def test_each_report_writes_to_the_folder_its_notebook_already_uses():
     # Each notebook names its report id (REPORT_ID) and writes to that report's own folder.
     for report in load_reports(ROOT):
